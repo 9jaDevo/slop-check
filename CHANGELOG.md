@@ -16,6 +16,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- The GitLab Code Quality recipe in the README compares a merge request with its target branch, not always the
+  default branch. It runs in merge request pipelines, on the default branch and on protected branches
+  ([#543](https://github.com/tisankanj/slop-check/pull/543), [@jay23606](https://github.com/jay23606)).
 - In HTML, Vue and Svelte, a comment right after a tag is read, and so is every comment on a line. A `<!--` in a
   quoted attribute stays text
   ([#531](https://github.com/tisankanj/slop-check/pull/531), [@25mohit](https://github.com/25mohit)).
@@ -40,6 +43,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
   comments ([#527](https://github.com/tisankanj/slop-check/pull/527), [@arthurMPBBY](https://github.com/arthurMPBBY)).
 - `empty-catch` finds a block that holds only blank lines, in every language it reads
   ([#532](https://github.com/tisankanj/slop-check/pull/532), [@Amaann190](https://github.com/Amaann190)).
+- `empty-catch` flags an empty Go check that assigns more than the error, such as
+  `if _, err := w.Write(data); err != nil {}`
+  ([#545](https://github.com/tisankanj/slop-check/pull/545), [@DonFazen](https://github.com/DonFazen)).
 
 ## [1.10.0] - 2026-12-28
 
