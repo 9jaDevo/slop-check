@@ -28,6 +28,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `catch-rethrow` flags a catch that only rethrows in Kotlin (`catch (e: IOException) { throw e }`),
+  typed TypeScript (`catch (error: unknown)`) and PHP (`catch (Exception $e) { throw $e; }`), on one line
+  or over several, and still leaves a catch that throws another error or is followed by another catch alone
+  ([#477](https://github.com/tisankanj/slop-check/issues/477)).
 - Bumping a submodule no longer scores files inside it when Git's `diff.submodule` is set to `diff`
   ([#547](https://github.com/tisankanj/slop-check/pull/547), [@Pybsama](https://github.com/Pybsama)).
 - The GitLab Code Quality recipe in the README compares a merge request with its target branch, not always the

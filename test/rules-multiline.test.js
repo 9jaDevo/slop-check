@@ -348,6 +348,18 @@ describe('catch-rethrow', () => {
     assert.ok(ruleIds('a.cs', lines('} catch (Exception e) {', '  throw;')).includes('catch-rethrow'));
     assert.ok(ruleIds('a.java', lines('} catch (IOException e) {', '  throw e;', '} finally {')).includes('catch-rethrow'));
   });
+
+  test('flags Kotlin, typed TypeScript and PHP catches that only rethrow', () => {
+    assert.ok(ruleIds('a.ts', lines('try {', '  run();', '} catch (error: unknown) {', '  throw error;', '}')).includes('catch-rethrow'));
+    assert.ok(ruleIds('A.kt', lines('try {', '    run()', '} catch (e: IOException) {', '    throw e', '}')).includes('catch-rethrow'));
+    assert.ok(ruleIds('A.kt', lines('} catch (e: Exception) { throw e }')).includes('catch-rethrow'));
+    assert.ok(ruleIds('a.php', lines('try {', '    run();', '} catch (Exception $e) {', '    throw $e;', '}')).includes('catch-rethrow'));
+    assert.ok(ruleIds('b.php', lines('try { run(); } catch (Exception $e) { throw $e; }')).includes('catch-rethrow'));
+    assert.ok(!ruleIds('A.kt', lines('} catch (e: IOException) {', '    throw Wrapped(e)', '}')).includes('catch-rethrow'));
+    assert.ok(!ruleIds('a.php', lines("} catch (Exception $e) { throw new DomainException('x', 0, $e); }")).includes('catch-rethrow'));
+    assert.ok(!ruleIds('a.ts', lines('} catch (error: unknown) {', '  throw error;', '} catch (other) {')).includes('catch-rethrow'));
+    assert.ok(!ruleIds('A.java', lines('} catch (IOException e) { throw e; }')).includes('catch-rethrow'));
+  });
   test('preserves a rethrow before a sibling Python handler', () => {
     for (const statement of ['raise', 'raise e']) {
       const block = ['  except PermissionError as e:', '    ' + statement];
