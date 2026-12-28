@@ -251,6 +251,14 @@
           ],
           "description": "Marketing words where plain words would do."
         },
+        "chat-reply-commit": {
+          "type": "string",
+          "enum": [
+            "on",
+            "off"
+          ],
+          "description": "Remove the pasted chat reply from the commit message."
+        },
         "ai-attribution": {
           "type": "string",
           "enum": [

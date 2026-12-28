@@ -214,6 +214,38 @@ async function findOwnComment(comments, getTokenLogin, marker = MARKER) {
   return undefined;
 }
 
+function commentHttpFailure(response) {
+  const status = response.status;
+  if (status === 429 || (status === 403 && (
+    response.headers?.get('retry-after') != null
+    || response.headers?.get('x-ratelimit-remaining') === '0'
+  ))) {
+    return `HTTP ${status}: GitHub API rate limit reached; wait for it to reset.`;
+  }
+  if (status === 403) {
+    return 'HTTP 403: check permissions: pull-requests: write. Tokens for fork pull requests are normally read-only.';
+  }
+  if (status === 401) {
+    return 'HTTP 401: token invalid or expired; check the github-token input.';
+  }
+  return `HTTP ${status}`;
+}
+
+function commentRequestFailure(error, token) {
+  if (error?.name === 'AbortError' || error?.name === 'TimeoutError') {
+    return 'Request timed out.';
+  }
+  if (error?.message === 'Invalid or repeated comment pagination link') {
+    return 'Invalid or repeated comment pagination link.';
+  }
+  const code = error?.cause?.code ?? error?.code;
+  // Error text can contain credentials or workflow commands; only show a short system error code.
+  const safeCode = typeof code === 'string' && /^[A-Z][A-Z0-9_]{1,79}$/.test(code) && !code.includes(token)
+    ? ` (${code})`
+    : '';
+  return `Request failed${safeCode}; check the network, proxy and TLS certificate.`;
+}
+
 async function upsertComment(env, inputs, prNumber, body, fetchFn, createIfMissing, marker = MARKER) {
   const apiRoot = env.GITHUB_API_URL || 'https://api.github.com';
   const api = `${apiRoot}/repos/${env.GITHUB_REPOSITORY}`;
@@ -247,7 +279,7 @@ async function upsertComment(env, inputs, prNumber, body, fetchFn, createIfMissi
     visited.add(url.href);
     const list = await fetchFn(url.href, { headers, signal: AbortSignal.timeout(API_TIMEOUT_MS) });
     if (!list.ok) {
-      return list.status;
+      return commentHttpFailure(list);
     }
     const comments = await list.json();
     existing = await findOwnComment(comments, getTokenLogin, marker);
@@ -268,7 +300,7 @@ async function upsertComment(env, inputs, prNumber, body, fetchFn, createIfMissi
   const response = await fetchFn(request.url, {
     method: request.method, headers, body: JSON.stringify({ body }), signal: AbortSignal.timeout(API_TIMEOUT_MS),
   });
-  return response.ok ? null : response.status;
+  return response.ok ? null : commentHttpFailure(response);
 }
 
 // Returns the folder to check and its path inside the workspace, with `/`
@@ -417,16 +449,16 @@ export async function runAction({ env, fetchFn, cwd }) {
   const prNumber = event.pull_request ? event.pull_request.number : null;
   if (inputs.comment && prNumber && inputs.token) {
     const report = buildReport(result, marker);
-    let failedStatus;
+    let failure;
     try {
       const createIfMissing = inputs.comment === true || result.findings.length > 0;
-      failedStatus = await upsertComment(env, inputs, prNumber, report, fetchFn, createIfMissing, marker);
+      failure = await upsertComment(env, inputs, prNumber, report, fetchFn, createIfMissing, marker);
     } catch (error) {
-      failedStatus = error.message;
+      failure = commentRequestFailure(error, inputs.token);
     }
-    // Fork PRs get a read-only token. The job summary does not need the token.
-    if (failedStatus) {
-      process.stdout.write(`::warning::slop-check could not post the PR comment (${failedStatus}). The job summary has the report.\n`);
+    // Fork PRs get a read-only token. The job summary still has the full report.
+    if (failure) {
+      process.stdout.write(`::warning::slop-check could not post the PR comment (${escapeMessage(failure)}). The job summary has the report.\n`);
     }
   }
 
