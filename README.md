@@ -216,6 +216,7 @@ invalid inputs, Git errors, or a broken `.slopcheckrc.json`.
 | `emoji-in-code` | low | Emoji in log calls and at the start of comments |
 | `buzzword` | low | Brochure phrases in comments, docs and commit messages |
 | `em-dash` | low | The em dash character. **Off by default.** |
+| `chat-reply-commit` | medium | Chat replies such as `Here's a commit message` or `I hope this helps!` at the start of a commit message line |
 | `ai-attribution` | high | Tool credit lines in commits. **Off by default.** |
 
 Every rule, with bad and good examples: [docs/rules.md](docs/rules.md).
@@ -226,10 +227,10 @@ slop-check checks these languages and file types:
 
 | Comment style | Languages |
 | --- | --- |
-| `//` | JavaScript, TypeScript, Java, Kotlin, Scala, Go, Rust, Swift, Dart, C, C++, Objective-C and Objective-C++ (.m, .mm), C#, PHP (also `#`, except `#[Attribute]`), Groovy, Zig, Solidity, SCSS, Less |
+| `//` | JavaScript, TypeScript, Java, Kotlin, Scala, Go, Rust, Swift, Dart, C, C++, Objective-C and Objective-C++ (.m, .mm), C#, PHP (also `#`, except `#[Attribute]`), Groovy (including `Jenkinsfile`), Zig, Solidity, SCSS, Less |
 | `/* */` | CSS |
 | `<!-- -->`, plus `<script>` and `<style>` blocks | HTML, Vue, Svelte |
-| `#` | Python, Ruby, Shell (sh, bash, zsh), PowerShell, YAML, TOML, Terraform, R, Perl, Elixir, Julia, Dockerfile, Containerfile, Makefile (.mk) |
+| `#` | Python, Ruby (including the build files below), Shell (sh, bash, zsh), PowerShell, YAML, TOML, Terraform, R, Perl, Elixir, Julia, Dockerfile, Containerfile, Makefile (.mk) |
 | `--` | SQL (also `/* */`, except `/*+ */` hints), Lua, Haskell |
 | Text | Markdown, MDX and plain text (buzzwords, plus template placeholders and chat replies (`chat-reply-markdown`) in Markdown) |
 | Code cells | Jupyter notebooks (`.ipynb`, CLI only) |
@@ -249,7 +250,8 @@ Swift `catch` blocks. `type-escape` covers TypeScript and Python. `debug-leftove
 `binding.pry`, `binding.irb`, `binding.break`, `binding.b` and `byebug`, PHP `var_dump`, `dd` and `dump`, and
 Python `pdb.set_trace()`, `ipdb.set_trace()`, `pudb.set_trace()`, `print(f"{x=}")` and `print("here")`.
 It also flags plain print calls with debug-only messages in Java, Go, C#, Kotlin, Ruby, Rust and PHP.
-Ruby checks also cover `Rakefile`, `Gemfile`, `.rake`, `.gemspec` and `.ru`
+Ruby checks also cover `Rakefile`, `Gemfile`, `Vagrantfile`, `Podfile`, `Fastfile`,
+`Appfile`, `Brewfile`, `Guardfile`, `.rake`, `.gemspec` and `.ru`
 files, and PHP checks also cover `.phtml` templates. Files in other languages
 are skipped.
 
@@ -460,7 +462,7 @@ To check commit messages too, add the `slop-check-commit-msg` hook under `hooks`
 Run `pre-commit install --hook-type commit-msg` so pre-commit also runs the
 `slop-check-commit-msg` hook on commit messages (it skips Git comment lines,
 respecting `core.commentChar` and `core.commentString`, and checks commit rules
-such as `buzzword` and, when enabled, `ai-attribution`).
+such as `chat-reply-commit`, `buzzword` and, when enabled, `ai-attribution`).
 
 The `slop-check` hook checks the staged diff itself, so it does not need filenames passed by pre-commit.
 With these arguments, each hook blocks the commit when the score exceeds its limit. Without a
@@ -700,17 +702,26 @@ that moves to another line gets a new fingerprint.
 ```yaml
 slop-check:
   image: node:20
+  rules:
+    # GitLab compares a merge request with the last report of its target branch, so the job also runs
+    # on the default branch and on protected branches, such as a release branch.
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"
   script:
-    # GitLab checks out only the pipeline's branch, so fetch the default branch and its history.
-    - git fetch --quiet origin "+refs/heads/$CI_DEFAULT_BRANCH:refs/remotes/origin/$CI_DEFAULT_BRANCH"
+    # In a merge request, compare with its target branch; otherwise with the default branch.
+    - BASE="${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-$CI_DEFAULT_BRANCH}"
+    # GitLab checks out only the pipeline's branch, so fetch the base branch and the history.
+    - git fetch --quiet origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
     - git fetch --quiet --unshallow || true
-    - npx @tisankan/slop-check "origin/$CI_DEFAULT_BRANCH" --format gitlab --output gl-code-quality-report.json
+    - npx @tisankan/slop-check "origin/$BASE" --format gitlab --output gl-code-quality-report.json
   artifacts:
     reports:
       codequality: gl-code-quality-report.json
 ```
 
-`--output` also shows the findings in the job log. It needs v1.10.0 or later.
+In a merge request, the report covers only the commits the merge request adds to its target branch, so a release
+branch's own findings are not listed. `--output` also shows the findings in the job log. It needs v1.10.0 or later.
 
 Commit-level findings have no file and line, so they are not in the report. `--format` cannot be combined
 with `--json` or `--badge`; use one of them per run.
