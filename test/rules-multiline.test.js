@@ -996,7 +996,7 @@ describe('Terraform comments (#473)', () => {
     }
   });
   test('a heredoc opens only outside strings and comments', () => {
-    for (const text of ['a = "<<EOF"', '# run cat <<EOF', '// run cat <<EOF', '/* run cat <<EOF', 'a = "x <<EOF']) {
+    for (const text of ['a = "<<EOF"', '# run cat <<EOF', '// run cat <<EOF', '/* run cat <<EOF', 'a = "x <<EOF', 'a = 1//<<EOF', 'a = 1#<<EOF', 'a = 1/* <<EOF']) {
       const [close, ...rest] = text.startsWith('/*') ? ['*/'] : [''];
       assert.deepEqual(findingLines('main.tf', text, close, ...rest, '# Let me add the role'), [['narration-comment', 3]], text);
     }

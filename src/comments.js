@@ -896,6 +896,8 @@ function scanBlockLine(line, extension, state) {
   const codeParts = [];
   let codeStart = 0;
   let sawBlock = false;
+  // Where a Terraform comment ends, also one that is not read because it touches a value.
+  let noteEnd = 0;
 
   if (blockDepth > 0) {
     const { closeAt, depth } = scanBlockComment(text, 0, block, blockDepth);
@@ -952,7 +954,15 @@ function scanBlockLine(line, extension, state) {
         continue;
       }
     }
-    if (state && isTerraform && text.startsWith('<<', i)) {
+    if (state && isTerraform && i >= noteEnd) {
+      if (char === '#' || text.startsWith('//', i)) {
+        noteEnd = text.length;
+      } else if (text.startsWith('/*', i)) {
+        const close = text.indexOf('*/', i + 2);
+        noteEnd = close === -1 ? text.length : close + 2;
+      }
+    }
+    if (state && isTerraform && i >= noteEnd && text.startsWith('<<', i)) {
       const heredoc = TERRAFORM_HEREDOC.exec(text.slice(i));
       if (heredoc) {
         state.heredocs.push({ word: heredoc[2], indent: heredoc[1] });

@@ -44,7 +44,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
   as `Note:` or `TODO`
   ([#521](https://github.com/tisankanj/slop-check/pull/521), [@maxrodes74-dot](https://github.com/maxrodes74-dot)).
 - Terraform files are checked for `//` and `/* */` comments too
-  ([#473](https://github.com/tisankanj/slop-check/issues/473), [@Amaann190](https://github.com/Amaann190)).
+  ([#539](https://github.com/tisankanj/slop-check/pull/539), [@Amaann190](https://github.com/Amaann190)).
 - In Markdown and MDX, `slop-check-ignore-file`, `-start` and `-end` in a code fence are examples. They no
   longer hide findings outside the fence, and `--report-unused-ignores` does not list them
   ([#522](https://github.com/tisankanj/slop-check/pull/522), [@jayantkjais](https://github.com/jayantkjais)).
