@@ -8,8 +8,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 ### Added
 
 - `chat-reply-commit` catches chat replies pasted into commit messages, including
-  `Here's a commit message` and `I hope this helps!` ([#495](https://github.com/tisankanj/slop-check/issues/495)).
-
+  `Here's a commit message` and `I hope this helps!`
+  ([#540](https://github.com/tisankanj/slop-check/pull/540), [@Pybsama](https://github.com/Pybsama)).
 - `debug-leftover` catches Python `ipdb.set_trace()` and `pudb.set_trace()` and Ruby
   `binding.break` and `binding.b`, also with arguments such as `context=5`. It skips mentions of these calls
   in strings and comments

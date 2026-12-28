@@ -72,6 +72,7 @@ test('chat-reply-commit flags pasted replies on the subject and body lines', () 
   assert.deepEqual(ruleIds(message, DEFAULT_RULES), ['chat-reply-commit', 'chat-reply-commit']);
   for (const line of [
     'Here is the commit message:',
+    'Here is the commit message',
     "Here's a commit message for this change:",
     '  Here’s the updated code:',
     'Let me know if you would like me to add tests.',
@@ -86,6 +87,7 @@ test('chat-reply-commit leaves ordinary prose and quoted replies alone', () => {
     'Let me explain why this is needed.',
     'I have added a regression test.',
     'Here is the commit history.',
+    'Here is the commit message parser.',
     'The error says: Here is the commit message:',
     '> Certainly! Here is the commit message:',
     'fixup! I hope this helps!',
