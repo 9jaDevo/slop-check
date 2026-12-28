@@ -26,6 +26,11 @@ describe('empty-catch', () => {
     assert.ok(ruleIds('a.go', lines('if err != nil {', '}')).includes('empty-catch'));
     assert.ok(ruleIds('a.go', lines('if err := write(); err != nil {', '}')).includes('empty-catch'));
     assert.ok(ruleIds('a.go', lines('if err := read(); err != nil {}')).includes('empty-catch'));
+    for (const names of ['_, err :=', 'n, err =', 'a, b, err :=', '_,err:=']) {
+      const check = `if ${names} r.Read(buf); err != nil {`;
+      assert.ok(ruleIds('a.go', lines(`${check}}`)).includes('empty-catch'), check);
+      assert.ok(ruleIds('a.go', lines(check, '}')).includes('empty-catch'), check);
+    }
     assert.ok(ruleIds('a.cs', lines('} catch (Exception e)', '{', '}')).includes('empty-catch'));
     assert.ok(ruleIds('a.java', lines('} catch (Exception e)', '{', '}')).includes('empty-catch'));
   });
@@ -135,6 +140,10 @@ describe('empty-catch', () => {
     assert.ok(!ruleIds('a.go', lines('if err != nil { return err }')).includes('empty-catch'));
     assert.ok(!ruleIds('a.go', lines('if err != nil {', '  return err')).includes('empty-catch'));
     assert.ok(!ruleIds('a.go', lines('if err := run(); err != nil {', '  return err')).includes('empty-catch'));
+    assert.ok(!ruleIds('a.go', lines('if _, err := run(); err != nil {', '  return err')).includes('empty-catch'));
+    assert.ok(!ruleIds('a.go', lines('if _, err := run(); err != nil {', '  // best effort', '}')).includes('empty-catch'));
+    assert.ok(!ruleIds('a.go', lines('if _, err := run(); err != nil { return err }')).includes('empty-catch'));
+    assert.ok(!ruleIds('a.go', lines('if _, ok := cache[key]; !ok {}')).includes('empty-catch'));
     assert.ok(!ruleIds('a.go', lines('if err != nil {', '} else {', '  fallback()', '}')).includes('empty-catch'));
     assert.ok(!ruleIds('a.cs', lines('} catch (Exception e)', '{', '  Log(e);', '}')).includes('empty-catch'));
     assert.ok(!ruleIds('a.cs', lines('} catch (Exception e)', '{', '  // ignore: not found yet', '}')).includes('empty-catch'));

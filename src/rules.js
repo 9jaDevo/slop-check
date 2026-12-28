@@ -431,8 +431,10 @@ const PROMISE_CATCH_OPENS_BLOCK = new RegExp(String.raw`${PROMISE_CATCH_OPENS}\s
 const PROMISE_CATCH_CLOSES_BLOCK = /^\}\s*,?\s*\)/;
 const PROMISE_RESULT_USED = /^\s*(?:return|yield)\b|[^=!<>]=(?![=>])|=>/;
 const JS_COMMENT_MARKER = /\/\/|\/\*/;
-const GO_EMPTY_ERR_SAME_LINE = /\bif\s+(?:err\s*(?::=|=)[^;]+;\s*)?err\s*!=\s*nil\s*\{\s*\}/;
-const GO_ERR_OPENS_BLOCK = /\bif\s+(?:err\s*(?::=|=)[^;]+;\s*)?err\s*!=\s*nil\s*\{\s*$/;
+// `if err != nil {`, also after `err := f();` or `n, err := f();`.
+const GO_ERR_CHECK = String.raw`\bif\s+(?:(?:\w+\s*,\s*)*err\s*(?::=|=)[^;]+;\s*)?err\s*!=\s*nil\s*\{`;
+const GO_EMPTY_ERR_SAME_LINE = new RegExp(String.raw`${GO_ERR_CHECK}\s*\}`);
+const GO_ERR_OPENS_BLOCK = new RegExp(String.raw`${GO_ERR_CHECK}\s*$`);
 const BROAD_EXCEPT = String.raw`except(?:\s+(?:Exception|BaseException)(?:\s+as\s+\w+)?)?`;
 const PYTHON_EXCEPT_PASS = new RegExp(String.raw`^\s*${BROAD_EXCEPT}\s*:\s*pass\s*$`);
 const PYTHON_BROAD_EXCEPT_OPENS = new RegExp(String.raw`^\s*${BROAD_EXCEPT}\s*:\s*$`);
