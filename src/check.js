@@ -452,7 +452,7 @@ function readComments(lines, style, extension = '') {
     const trimmed = line.text.trim();
 
     if (consumeHeredocLine(line.text, extension, stringState)) {
-      result.push({ comment: null, isCommentLine: false, isDoc: false });
+      result.push({ comment: null, isCommentLine: false, isDoc: false, startsInString: true });
       continue;
     }
 
