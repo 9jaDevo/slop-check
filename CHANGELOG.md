@@ -10,7 +10,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 - A rule in `.slopcheckrc.json` (`rules` and `overrides`) can now be set to `"warn"`: its findings
   are reported (`[warn]` in text, `"level": "warn"` in JSON, `note` in SARIF, `info` in GitLab,
   and `::notice` in GitHub Actions) without counting in the score, `--max-score` or `--fail-on`
-  ([#283](https://github.com/tisankanj/slop-check/issues/283), [@monchorox](https://github.com/monchorox)).
+  ([#546](https://github.com/tisankanj/slop-check/pull/546), [@monchorox](https://github.com/monchorox)).
 - `secret-fallback` catches `process.env` destructuring defaults, TypeScript casts, `<script>`
   blocks in Vue and Svelte files (leaving templates alone), and Python bytes fallbacks such as
   `b'dev'`

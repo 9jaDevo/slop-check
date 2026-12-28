@@ -255,7 +255,8 @@
           "type": "string",
           "enum": [
             "on",
-            "off"
+            "off",
+            "warn"
           ],
           "description": "Remove the pasted chat reply from the commit message."
         },

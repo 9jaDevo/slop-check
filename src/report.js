@@ -98,9 +98,10 @@ function summarize(findings) {
   const rules = new Map();
   const files = new Map();
   for (const { rule, file, weight, level } of findings) {
-    if (!rules.has(rule)) rules.set(rule, { rule, findings: 0, files: new Set() });
+    if (!rules.has(rule)) rules.set(rule, { rule, findings: 0, warnings: 0, files: new Set() });
     const byRule = rules.get(rule);
     byRule.findings += 1;
+    if (level === 'warn') byRule.warnings += 1;
     if (!file) continue;
 
     byRule.files.add(file);
@@ -111,7 +112,12 @@ function summarize(findings) {
   }
   return {
     rules: [...rules.values()]
-      .map((row) => ({ rule: row.rule, findings: row.findings, files: row.files.size }))
+      .map((row) => ({
+        rule: row.rule,
+        findings: row.findings,
+        files: row.files.size,
+        ...(row.warnings > 0 && { warnings: row.warnings }),
+      }))
       .sort((a, b) => b.findings - a.findings || (a.rule < b.rule ? -1 : 1)),
     files: [...files.values()]
       .sort((a, b) => b.points - a.points || (a.file < b.file ? -1 : 1))
@@ -121,12 +127,14 @@ function summarize(findings) {
 
 function formatStats(findings) {
   const { rules, files } = summarize(findings);
-  const width = Math.max(RULE_COLUMN, ...files.map((row) => row.file.length), ...rules.map((row) => row.rule.length));
+  // An override can warn in some files only, so the mark holds a count.
+  const ruleNames = rules.map((row) => (row.warnings ? `${row.rule} [${row.warnings} warn]` : row.rule));
+  const width = Math.max(RULE_COLUMN, ...files.map((row) => row.file.length), ...ruleNames.map((name) => name.length));
   function row(name, count, total) {
     return `${name.padEnd(width)}  ${String(count).padStart(8)}  ${String(total).padStart(6)}`;
   }
   const out = [row('Rule', 'Findings', 'Files')];
-  for (const rule of rules) out.push(row(rule.rule, rule.findings, rule.files));
+  rules.forEach((rule, index) => out.push(row(ruleNames[index], rule.findings, rule.files)));
   if (files.length) {
     out.push('', row('File', 'Findings', 'Points'));
     for (const file of files) out.push(row(file.file, file.findings, file.points));

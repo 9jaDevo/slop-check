@@ -293,4 +293,9 @@ test('warn findings are marked across text, JSON, GitLab, SARIF, annotations, Ma
 
   const statsJson = JSON.parse(formatJson(mixed, { stats: true }));
   assert.deepEqual(statsJson.stats.files, [{ file: 'src/user.js', findings: 2, points: 1 }]);
+  assert.deepEqual(statsJson.stats.rules, [
+    { rule: 'empty-catch', findings: 1, files: 1, warnings: 1 },
+    { rule: 'restating-comment', findings: 1, files: 1 },
+  ]);
+  assert.match(formatText(mixed, { color: false, stats: true }), /^empty-catch \[1 warn\]\s+1\s+1$/m);
 });

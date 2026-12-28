@@ -145,7 +145,7 @@ on the [GitHub Marketplace](https://github.com/marketplace/actions/slop-check).
 
 Outputs: `score`, `findings` (the number of findings), `label` (for example
 `Mostly human`) and, when `sarif-file` is set, `sarif-file` (the absolute path of the report).
-Since v1.9.0: `high`, `medium` and `low` (the number of findings of each level) and `passed`
+Since v1.9.0: `high`, `medium` and `low` (the number of findings of each level, without `"warn"` rules) and `passed`
 (`true` or `false`, after `max-score` and `fail-on`). Give the step an `id`, such as `id: slop`, to
 read them in later steps as `${{ steps.slop.outputs.score }}`. A later step runs after a failed check only
 with a condition such as `if: always() && steps.slop.outputs.high > 0`. After a usage or Git error the outputs
@@ -295,7 +295,7 @@ Run `slop-check --init` to create a starter file in the repository root. It neve
 ```json
 {
   "$schema": "https://raw.githubusercontent.com/tisankanj/slop-check/v1.10.0/schema/slopcheckrc.schema.json",
-  "rules": { "em-dash": "on", "restating-comment": "off", "buzzword": "warn" },
+  "rules": { "em-dash": "on", "restating-comment": "off" },
   "ignore": ["docs/legacy/**", "**/*.generated.ts"],
   "overrides": [
     { "files": ["docs/**"], "rules": { "em-dash": "off" } },
@@ -312,7 +312,8 @@ Schema, and it works from v1.6.0 on.
 Each rule in `rules` or `overrides` accepts `"on"`, `"off"` or `"warn"`. Setting a rule to
 `"warn"` keeps it running and reports its findings (marked `[warn]` in text, `"level": "warn"` in
 JSON, `note` in SARIF, `info` in GitLab, and `::notice` in GitHub Actions), without counting them
-toward the score, `--max-score` or `--fail-on`.
+toward the score, `--max-score` or `--fail-on`. In the Action, the same holds for `max-score` and
+`fail-on`, and `comment: on-findings` still posts a comment for a warning. `"warn"` needs v1.11.0 or later.
 
 `ignore` supports `**`, `*` and `?` glob patterns. You can use folder names such as
 `docs` or `docs/` to ignore a folder and its contents at any depth, or explicit
@@ -654,7 +655,8 @@ or path order.
 
 The score, severity counts, exit codes and clean report stay the same. With `--stats --json`, you get the
 full `findings` list plus `stats.rules` (each with `rule`, `findings`, `files`) and `stats.files` (each with
-`file`, `findings`, `points`). Both arrays are empty on a clean run. Use `--stats` with text or JSON only.
+`file`, `findings`, `points`). A rule set to `"warn"` also has `warnings`, and the table shows the count after
+its name. Both arrays are empty on a clean run. Use `--stats` with text or JSON only.
 Needs v1.10.0 or later.
 
 `--fail-on <level>` (or `failOn` in the config) fails the run when any finding
@@ -676,6 +678,7 @@ limits failed, `passed` stays `false` in JSON, and errors still exit 2.
 level (`"high"`, `"medium"`, `"low"` or `null`), and `passed` is `true` when the score does
 not exceed `maxScore` and no finding is at or above `failOn`. Each finding has `rule`, `weight`, `severity` (`"high"`, `"medium"` or `"low"`),
 `message`, and either `file` and `line` or `commit`. `severity` needs v1.10.0 or later.
+A finding of a rule set to `"warn"` also has `level: "warn"`.
 
 ## GitHub Actions annotations
 
