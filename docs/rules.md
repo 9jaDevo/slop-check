@@ -250,9 +250,10 @@ with `>>>`, consists of `debug` or `here`, or starts with `debug:` or a similar
 `debug`/`here` label. Bare `test` and `testing` messages can include a number or
 punctuation, such as `"test 2"` or `"TEST!"`.
 
-In Rust it flags the `dbg!` macro. In Ruby it flags `binding.pry`, `binding.irb`
-and `byebug`. In PHP it flags calls to `var_dump`, `dd` and `dump`.
-In Python it flags `print(f"{x=}")` and `print` calls whose first string matches
+In Rust it flags the `dbg!` macro. In Ruby it flags `binding.pry`, `binding.irb`,
+`binding.break`, `binding.b` and `byebug`. In PHP it flags calls to `var_dump`, `dd` and `dump`.
+In Python it flags `ipdb.set_trace()` and `pudb.set_trace()`.
+It also flags `print(f"{x=}")` and `print` calls whose first string matches
 the same rule, such as `print("here")` and `print("debug:", user)`.
 In Java, Go, C#, Kotlin, Ruby, Rust and PHP it flags plain print calls
 (`System.out.println`, `fmt.Println`, `fmt.Printf`, `log.Println`,
@@ -276,6 +277,18 @@ logger.info('user.loaded', { userId: user.id });
 # Bad
 print(f"{user=}")
 print("here")
+ipdb.set_trace()
+
+# Good
+message = "Use ipdb.set_trace() to inspect the request"
+```
+
+```ruby
+# Bad
+binding.break if failed
+
+# Good
+puts "Use binding.b to pause here"
 ```
 
 ```go

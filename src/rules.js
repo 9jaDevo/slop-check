@@ -157,6 +157,8 @@ const DEBUG_PYTHON_PRINT = new RegExp(
   'i',
 );
 
+const PYTHON_DEBUGGER_CALL = /\b(?:ipdb|pudb)\.set_trace\(\)/;
+
 const DEBUG_OUTPUT = [
   /^\s*debugger\s*;?\s*$/,
   /\bbreakpoint\(\)/,
@@ -171,7 +173,7 @@ const DEBUG_BY_EXTENSION = {
   // (`f"{x=}"`) and words such as `here` or `debug` in the printed text.
   py: DEBUG_PYTHON_PRINT,
   rs: /\bdbg!\s*[(\[{]/,
-  rb: /(?:^|[;\s])(?:binding\.(?:pry|irb)|byebug)(?=\s*(?:$|;|#|if\b|unless\b))/,
+  rb: /(?:^|[;\s])(?:binding\.(?:pry|irb|break|b)|byebug)(?=\s*(?:$|;|#|if\b|unless\b))/,
   php: /(?<!\bfunction\s+)(?<![\w$>:])\b(?:var_dump|dd|dump)\s*\(/i,
 };
 
@@ -1084,11 +1086,14 @@ export const RULES = [
       if (!pattern) {
         return false;
       }
-      // Python debug prints live inside string literals, so the pattern reads
-      // the raw line with only the trailing comment removed. Blanked-out
-      // strings would hide the `=` in `f"{x=}"` and the words in `print("here")`.
+      // Keep string contents for print(f"{x=}") and print("here"), but blank them
+      // for debugger calls so a quoted example stays quiet.
       if (ctx.file.extension === 'py') {
-        return pattern.test(ctx.text.split('#')[0]);
+        const code = codeBeforeComment(ctx.text, '#');
+        return pattern.test(code) || (!ctx.startsInString && PYTHON_DEBUGGER_CALL.test(withoutStrings(code)));
+      }
+      if (ctx.file.extension === 'rb' && ctx.startsInString) {
+        return false;
       }
       const code = ctx.file.extension === 'php'
         ? maskStrings(ctx.text).split(marker)[0]

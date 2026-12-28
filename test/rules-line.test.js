@@ -297,9 +297,9 @@ describe('debug-leftover', () => {
   });
   test('flags language-specific debugging calls only in their own files', () => {
     const cases = {
-      py: ['print(f"{user=}")'],
+      py: ['print(f"{user=}")', 'import ipdb; ipdb.set_trace()', 'import pudb; pudb.set_trace()'],
       rs: ['let item = dbg!(value);'],
-      rb: ['binding.pry', 'binding.irb', 'byebug'],
+      rb: ['binding.pry', 'binding.irb', 'binding.break', 'binding.b', 'byebug'],
       php: ['var_dump($value);', 'dd($value);', 'dump($value);'],
     };
     for (const [extension, lines] of Object.entries(cases)) {
@@ -324,6 +324,32 @@ describe('debug-leftover', () => {
     assertClean('debug-leftover', 'a.php', 'echo "dd($value)";');
     assertClean('debug-leftover', 'a.rs', 'let size = 1; // dbg!(size)');
     assertClean('debug-leftover', 'a.rb', 'process(item) # binding.irb');
+  });
+  test('recognizes Python breakpoints in code, including after a quoted hash (#488)', () => {
+    assertFlags('debug-leftover', 'a.py', 'label = "#"; ipdb.set_trace() # inspect');
+    assertFlags('debug-leftover', 'a.py', 'pudb.set_trace()');
+    for (const call of ['ipdb.set_trace()', 'pudb.set_trace()']) {
+      assertClean('debug-leftover', 'a.py', 'run() # ' + call);
+      assertClean('debug-leftover', 'a.py', 'label = "' + call + '"');
+    }
+    assertClean('debug-leftover', 'a.py', 'myipdb.set_trace()');
+  });
+  test('recognizes Ruby debug gem calls without matching longer names (#488)', () => {
+    assertFlags('debug-leftover', 'a.rb', 'binding.break if failed');
+    assertFlags('debug-leftover', 'a.rb', 'save; binding.b # inspect');
+    for (const line of ['binding.bind(x)', 'binding.breakfast', 'work # binding.break', 'puts "binding.b"']) {
+      assertClean('debug-leftover', 'a.rb', line);
+    }
+  });
+  test('ignores breakpoint examples in multiline strings (#488)', () => {
+    for (const [path, lines] of [
+      ['a.py', ['help = """', 'ipdb.set_trace()', '"""', 'pudb.set_trace()']],
+      ['a.rb', ['puts <<~HELP', 'binding.break', 'HELP', 'binding.b']],
+    ]) {
+      const file = { path, lines: lines.map((text, index) => ({ number: index + 1, text })) };
+      const findings = checkFile(file, new Set(['debug-leftover']));
+      assert.deepEqual(findings.map((finding) => finding.line), [4]);
+    }
   });
   test('flags print("here") style calls in Java, Go, C#, Kotlin, Ruby, Rust and PHP', () => {
     const cases = {

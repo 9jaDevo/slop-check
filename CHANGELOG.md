@@ -5,6 +5,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ## [Unreleased]
 
+### Added
+
+- `debug-leftover` catches Python `ipdb.set_trace()` and `pudb.set_trace()` and Ruby
+  `binding.break` and `binding.b`. It skips mentions of these calls in strings and comments
+  ([#488](https://github.com/tisankanj/slop-check/issues/488)).
+
 ### Fixed
 
 - `placeholder-test` flags an empty test whose callback takes a parameter, such as
