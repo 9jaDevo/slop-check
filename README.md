@@ -894,8 +894,9 @@ Thank you to everyone who has made slop-check better:
 [sama Pyb](https://github.com/Pybsama),
 [JP](https://github.com/handcraftedbygod),
 [Abdelazziz Fezani](https://github.com/DonFazen),
-[maxrodes74-dot](https://github.com/maxrodes74-dot) and
-[jayantkjais](https://github.com/jayantkjais).
+[maxrodes74-dot](https://github.com/maxrodes74-dot),
+[jayantkjais](https://github.com/jayantkjais) and
+[mup](https://github.com/arthurMPBBY).
 
 Want your name here? Pick up a [good first issue](https://github.com/tisankanj/slop-check/labels/good%20first%20issue).
 If you have already contributed, starring the repo also helps other developers find it.
