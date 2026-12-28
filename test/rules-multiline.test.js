@@ -1230,3 +1230,68 @@ describe('Markdown ignore examples (#461)', () => {
     assert.deepEqual(ruleIds('README.md', doc), ['buzzword']);
   });
 });
+
+describe('comments inside TOML strings and Terraform and Perl heredocs (#483)', () => {
+  function findings(path, ...texts) {
+    const numbered = lines(...texts).map(([number, text]) => ({ number, text }));
+    return checkFile({ path, lines: numbered }, DEFAULT_RULES)
+      .map((finding) => `${finding.rule}:${finding.line}`);
+  }
+
+  for (const quote of ['"""', "'''"]) {
+    test(`TOML ${quote} strings`, () => {
+      assert.deepEqual(findings('a.toml',
+        `help = ${quote}`, '# Let me show you the options', quote, '# Let me show you the options',
+      ), ['narration-comment:4']);
+      assert.deepEqual(findings('a.toml',
+        `help = ${quote}one line${quote} # Let me check`, '# Let me check',
+      ), ['narration-comment:1', 'narration-comment:2']);
+    });
+  }
+
+  test('a TOML string can end in extra quotes, and a literal string has no escapes', () => {
+    assert.deepEqual(findings('a.toml', 'a = """say "hi"""" # Let me check', '# Let me check'),
+      ['narration-comment:1', 'narration-comment:2']);
+    assert.deepEqual(findings('a.toml', "path = '''", "C:\\''' # Let me check", '# Let me check'),
+      ['narration-comment:2', 'narration-comment:3']);
+    assert.deepEqual(findings('a.toml', "path = 'C:\\' # Let me check"), ['narration-comment:1']);
+  });
+
+  test('Terraform heredocs', () => {
+    for (const path of ['a.tf', 'a.tfvars']) {
+      assert.deepEqual(findings(path,
+        'doc = <<EOT', '# Let me show you the options', 'EOT', '# Let me check',
+      ), ['narration-comment:4']);
+      // Terraform allows an indent before the end word, also without the `-`.
+      assert.deepEqual(findings(path,
+        'doc = trimspace(<<-END-DOC', '  # Let me check', '  END-DOC', ') # Let me check',
+      ), ['narration-comment:4']);
+      assert.deepEqual(findings(path, 'doc = <<EOT', '# Let me check', '  EOT', '# Let me check'), ['narration-comment:4']);
+      assert.deepEqual(findings(path, 'a = "<<EOT"', '# Let me check'), ['narration-comment:2']);
+      assert.deepEqual(findings(path, '// doc = <<EOT', '// EOT', '# Let me check'), ['narration-comment:3']);
+      assert.deepEqual(findings(path, '/* doc = <<EOT */', '# Let me check'), ['narration-comment:2']);
+      assert.deepEqual(findings(path, '/*', ' * doc = <<-EOT', ' */', '# Let me check'), ['narration-comment:4']);
+      assert.deepEqual(findings(path, '/* why */ doc = <<EOT', '# Let me check', 'EOT', '# Let me check'), ['narration-comment:4']);
+      assert.deepEqual(findings(path, 'a = f("https://example.com", <<EOT', '# Let me check', 'EOT', ')'), []);
+    }
+  });
+
+  test('Perl heredocs', () => {
+    for (const path of ['a.pl', 'a.pm']) {
+      for (const opener of ['<<END;', '<<"END";', "<<'END';", '<< "END";']) {
+        assert.deepEqual(findings(path,
+          `my $s = ${opener}`, '# Let me show you the options', '  END', '# Let me check', 'END', '# Let me check',
+        ), ['narration-comment:6'], opener);
+      }
+      assert.deepEqual(findings(path, 'print <<~END;', '  # Let me check', '  END', '# Let me check'), ['narration-comment:4']);
+      assert.deepEqual(findings(path, 'print <<"THE END";', '# Let me check', 'THE END', '# Let me check'), ['narration-comment:4']);
+      assert.deepEqual(findings(path, 'f(<<A, <<B);', '# Let me check', 'A', '# Let me check', 'B', '# Let me check'), ['narration-comment:6']);
+    }
+  });
+
+  test('a Perl shift opens no heredoc, and a # inside code hides no later comment', () => {
+    assert.deepEqual(findings('a.pl', 'my $y = $x << 2;', 'my $z = $x<<WIDTH;', '# Let me check'), ['narration-comment:3']);
+    assert.deepEqual(findings('a.pl', 'my $n = $#list; # Let me check'), ['narration-comment:1']);
+    assert.deepEqual(findings('a.pl', 'my $x = 1;# print <<EOT;', '# Let me check'), ['narration-comment:2']);
+  });
+});
