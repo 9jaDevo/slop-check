@@ -53,6 +53,13 @@ test('skips quoted lines and nested release notes but keeps author text and trai
   assert.deepEqual(ruleIds('supercharge retries <blockquote>quoted</blockquote>', DEFAULT_RULES), ['buzzword']);
 });
 
+test('a blockquote tag that is only named hides nothing below it', () => {
+  const trailer = 'Co-Authored-By: Claude <noreply@anthropic.com>';
+  assert.deepEqual(ruleIds(`fix: style <blockquote> tags\n\nsupercharge retries\n\n${trailer}`, ALL_RULES), ['buzzword', 'ai-attribution']);
+  assert.deepEqual(ruleIds('fix: a\n\n<blockquote>\n<blockquote>supercharge</blockquote>\nsupercharge retries', DEFAULT_RULES), ['buzzword']);
+  assert.deepEqual(ruleIds('fix: a\n\n</blockquote>\nsupercharge retries', DEFAULT_RULES), ['buzzword']);
+});
+
 test('commit findings carry the short sha', () => {
   const findings = checkCommit({ sha: SHA, message: 'feat: supercharge retries' }, DEFAULT_RULES);
   assert.deepEqual(findings, [

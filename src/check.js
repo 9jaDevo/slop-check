@@ -1036,30 +1036,41 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
 // plus the commit-only rules.
 const COMMIT_TEXT = { path: '', style: 'text', extension: '', isTest: false, isExample: false };
 
-function* authoredCommitLines(message) {
-  let depth = 0;
-  for (const [index, raw] of message.split(/\r?\n/).entries()) {
-    // Only the subject can be a title copied by Git.
-    if (index === 0 && /^(?:fixup|squash|amend)! /.test(raw)) {
-      continue;
-    }
-    const line = index === 0 ? raw.replace(/^(?:Revert|Reapply) ".*"/, '') : raw;
-    if (line.trimStart().startsWith('>')) {
-      continue;
-    }
+const BLOCKQUOTE_TAG = /<(\/?)blockquote(?:\s[^<>]*)?>/gi;
 
-    // Release notes can span lines or share a line with the author's words.
-    let text = '';
-    let start = 0;
-    for (const tag of line.matchAll(/<(\/?)blockquote(?:\s[^>]*)?>/gi)) {
-      if (depth === 0) {
-        text += line.slice(start, tag.index) + ' ';
+// Takes out every closed `<blockquote>`. One that never closes only names the tag, so the
+// author's words below it are still checked.
+function withoutBlockquotes(message) {
+  const open = [];
+  const quotes = [];
+  for (const tag of message.matchAll(BLOCKQUOTE_TAG)) {
+    const isClosing = tag[1] !== '';
+    if (!isClosing) {
+      open.push(tag.index);
+    } else if (open.length > 0) {
+      const start = open.pop();
+      // An outer quote covers the ones inside it.
+      while (quotes.length > 0 && quotes[quotes.length - 1].start > start) {
+        quotes.pop();
       }
-      depth = tag[1] ? Math.max(0, depth - 1) : depth + 1;
-      start = tag.index + tag[0].length;
+      quotes.push({ start, end: tag.index + tag[0].length });
     }
-    yield depth === 0 ? text + line.slice(start) : text;
   }
+
+  let text = '';
+  let at = 0;
+  for (const { start, end } of quotes) {
+    text += message.slice(at, start) + '\n';
+    at = end;
+  }
+  return text + message.slice(at);
+}
+
+function readAuthoredLines(message) {
+  const [subject, ...body] = withoutBlockquotes(message).split(/\r?\n/);
+  // Only the subject can be a title copied by Git.
+  const ownSubject = /^(?:fixup|squash|amend)! /.test(subject) ? '' : subject.replace(/^(?:Revert|Reapply) ".*"/, '');
+  return [ownSubject, ...body].filter((line) => !line.trimStart().startsWith('>'));
 }
 
 export function checkCommit(commit, enabled) {
@@ -1071,7 +1082,7 @@ export function checkCommit(commit, enabled) {
   });
   const findings = [];
 
-  for (const text of authoredCommitLines(commit.message)) {
+  for (const text of readAuthoredLines(commit.message)) {
     const ignored = ignoredRulesFor(text);
     if (ignored === 'all') {
       continue;
