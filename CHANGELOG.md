@@ -12,7 +12,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
   in strings and comments
   ([#529](https://github.com/tisankanj/slop-check/pull/529), [@Pybsama](https://github.com/Pybsama)).
 - Check `Jenkinsfile` as Groovy and `Vagrantfile`, `Podfile`, `Fastfile`, `Appfile`, `Brewfile` and
-  `Guardfile` as Ruby ([#480](https://github.com/tisankanj/slop-check/issues/480)).
+  `Guardfile` as Ruby
+  ([#541](https://github.com/tisankanj/slop-check/pull/541), [@Pybsama](https://github.com/Pybsama)).
 
 ### Fixed
 
