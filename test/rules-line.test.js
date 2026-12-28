@@ -1194,6 +1194,24 @@ describe('placeholder-test', () => {
     assertClean('placeholder-test', 'test/cart.test.js', '/* expect(true).toBe(true); */');
   });
 
+  test('flags assertTrue(true) and similar in Java, Kotlin, C#, Go, Rust and Swift tests (#399)', () => {
+    assertFlags('placeholder-test', 'src/CartTest.java', 'assertTrue(true);');
+    assertFlags('placeholder-test', 'src/CartTest.kt', 'assertTrue(true)');
+    assertFlags('placeholder-test', 'src/CartTests.cs', 'Assert.True(true);');
+    assertFlags('placeholder-test', 'src/CartTests.cs', 'Assert.IsTrue(true);');
+    assertFlags('placeholder-test', 'src/cart_test.go', 'assert.True(t, true)');
+    assertFlags('placeholder-test', 'src/cart_test.go', 'require.True(t, true)');
+    assertFlags('placeholder-test', 'MyAppTests/CartTests.swift', 'XCTAssertTrue(true)');
+    assertFlags('placeholder-test', 'src/CartTests.swift', 'XCTAssertTrue(true)');
+    const rust = ['#[cfg(test)]', 'mod tests {', '    #[test]', '    fn it_works() {', '        assert!(true);', '    }', '}'];
+    assert.deepEqual(ruleIds('src/lib.rs', rust), ['placeholder-test']);
+    assertClean('placeholder-test', 'src/Cart.java', 'assertTrue(true);');
+    assertClean('placeholder-test', 'src/CartTest.java', 'assertTrue(true, isReady());');
+    assertClean('placeholder-test', 'src/CartTest.java', 'assertTrue(trueValue);');
+    assertClean('placeholder-test', 'src/CartTest.java', 'assertTrue(trueValue); // assertTrue(true)');
+    assertClean('placeholder-test', 'src/CartTest.java', 'String s = "assertTrue(true)";');
+    assertClean('placeholder-test', 'src/lib.rs', 'fn helper() { assert!(true); }');
+  });
   test('flags an empty test whose callback takes a parameter other than done (#487)', () => {
     assertFlags('placeholder-test', 'test/a.test.ts', 'it("saves the order", async ({ page }) => {});');
     assertFlags('placeholder-test', 'test/b.test.js', 'test("saves the order", t => {});');

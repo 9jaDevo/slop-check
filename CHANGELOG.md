@@ -7,6 +7,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- `placeholder-test` now flags `assertTrue(true)`, `Assert.True(true)`, `assert.True(t, true)`, `assert!(true)` and `XCTAssertTrue(true)` in Java, Kotlin, C#, Go, Rust and Swift tests
 - A rule in `.slopcheckrc.json` (`rules` and `overrides`) can now be set to `"warn"`: its findings
   are reported (`[warn]` in text, `"level": "warn"` in JSON, `note` in SARIF, `info` in GitLab,
   and `::notice` in GitHub Actions) without counting in the score, `--max-score` or `--fail-on`

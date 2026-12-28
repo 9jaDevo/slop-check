@@ -967,7 +967,7 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
   const comments = readAddedLineData(file, info, rules.some((rule) => rule.needsCode));
   const debugWrappers = info.extension === 'php' ? readPhpDebugWrappers(file, info, comments) : null;
   const testInfo = { ...info, isTest: true };
-  const testRules = rules.filter((rule) => rule.appliesTo(testInfo));
+  const testRules = RULES.filter((rule) => rule.scope === 'line' && enabled.has(rule.id) && rule.appliesTo(testInfo));
   const testLines = info.extension === 'rs' && !info.isTest ? findRustTestLines(file.lines, comments) : new Set();
   const findings = [];
 
