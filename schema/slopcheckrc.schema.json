@@ -116,6 +116,15 @@
           ],
           "description": "Unfinished code pasted from a chat."
         },
+        "chat-citation": {
+          "type": "string",
+          "enum": [
+            "on",
+            "off",
+            "warn"
+          ],
+          "description": "Citation marker pasted from a chat."
+        },
         "placeholder-test": {
           "type": "string",
           "enum": [

@@ -115,6 +115,32 @@ describe('placeholder-code', () => {
   });
 });
 
+describe('chat-citation', () => {
+  test('flags chat citation markers in code, Markdown and text files', () => {
+    for (const line of [
+      'Node 20 is supported :contentReference[oaicite:2]{index=2}.',
+      '// Retries are capped at 5 【4†source】',
+      '# see turn0search3',
+      'see turn1view0 and turn2file1',
+      'oaicite',
+    ]) {
+      assertFlags('chat-citation', 'src/a.js', line);
+      assertFlags('chat-citation', 'README.md', line);
+      assertFlags('chat-citation', 'notes.txt', line);
+    }
+  });
+
+  test('leaves ordinary words, tests, fixtures and HTML page text alone', () => {
+    for (const line of ['turn2', 'return0', 'turn0search']) {
+      assertClean('chat-citation', 'src/a.js', line);
+    }
+    assertClean('chat-citation', 'test/a.js', ':contentReference[oaicite:2]');
+    assertClean('chat-citation', 'test/fixtures/a.js', ':contentReference[oaicite:2]');
+    assertClean('chat-citation', 'src/a.html', ':contentReference[oaicite:2]');
+    assertClean('chat-citation', 'src/a.vue', ':contentReference[oaicite:2]');
+  });
+});
+
 describe('focused-test', () => {
   test('flags focused RSpec blocks and metadata', () => {
     for (const line of [

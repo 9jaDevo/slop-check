@@ -111,6 +111,11 @@ test('ai-attribution leaves human co-authors alone', () => {
   assert.deepEqual(ruleIds('feat: a\n\nCo-authored-by: Kapishan Yogarasa <240426761+kapishan-2005@users.noreply.github.com>', ALL_RULES), []);
 });
 
+test('chat-citation runs on commit messages', () => {
+  assert.deepEqual(ruleIds('fix: keep retries capped 【4†source】', DEFAULT_RULES), ['chat-citation']);
+  assert.deepEqual(ruleIds('fix: keep retries capped', DEFAULT_RULES), []);
+});
+
 test('code rules do not run on commit messages', () => {
   assert.deepEqual(ruleIds('fix: remove debugger; and console.log("debug", x)', DEFAULT_RULES), []);
 });
