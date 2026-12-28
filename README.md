@@ -151,6 +151,12 @@ read them in later steps as `${{ steps.slop.outputs.score }}`. A later step runs
 with a condition such as `if: always() && steps.slop.outputs.high > 0`. After a usage or Git error the outputs
 are empty. Pull requests from forks get a read-only token, so they get the job summary but no comment.
 
+If a self-hosted runner needs an HTTP proxy, set `HTTP_PROXY`/`HTTPS_PROXY` as
+appropriate, and set `NODE_USE_ENV_PROXY: '1'` in the slop-check step's `env`.
+The Action runs on Node.js 24; its `fetch` only uses those proxy variables when
+that setting is enabled. Comment failures still leave the report in the job
+summary and do not change the score or severity gates.
+
 On `push`, a branch other than the default branch is compared with its merge base with
 the default branch, so every push scores the whole branch, not only the new commits.
 That needs the default branch in the checkout: use `actions/checkout` with
