@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getComment, readTestCode } from '../src/comments.js';
+import { getComment, readHtmlComments, readTestCode } from '../src/comments.js';
 
 test('finds a slash comment at the start of a line', () => {
   assert.equal(getComment('// hi', 'slash'), 'hi');
@@ -622,4 +622,24 @@ test('a PHP # inside a word does not hide the real comment after it', () => {
   const state = { quote: null, interpolation: [], inBlock: false, heredocs: [] };
   assert.equal(getComment('It&#39;s <?php save(); // real comment', 'slash', 'php', state), 'real comment');
   assert.equal(getComment('a{color:red}#main{color:blue}', 'slash', 'php', state), null);
+});
+
+test('HTML comments are read after tags and quoted attributes remain text', () => {
+  assert.equal(getComment('<p>a</p><!-- note -->', 'html'), 'note');
+  assert.equal(getComment('<div><!-- note --></div>', 'html'), 'note');
+  assert.equal(getComment('<p title=" <!-- not a comment -->">x</p>', 'html'), null);
+  assert.equal(getComment("<p title=' <!-- not a comment -->'>x</p><!-- note -->", 'html'), 'note');
+  assert.deepEqual(readHtmlComments('<!-- first --><!-- second --!>').comments, ['first', 'second']);
+  assert.deepEqual(readHtmlComments("Don't read this as a quote<!-- note -->").comments, ['note']);
+  const state = {};
+  assert.deepEqual(readHtmlComments('<p title="', state).comments, []);
+  assert.deepEqual(readHtmlComments('<!-- still attribute -->">x</p><!-- actual -->', state).comments, ['actual']);
+});
+
+test('an apostrophe in a tag or an unquoted value does not hide the comments after it', () => {
+  for (const line of ["<b don't", "<a title=it's>", "1 <a don't care"]) {
+    const state = {};
+    readHtmlComments(line, state);
+    assert.deepEqual(readHtmlComments('<!-- note -->', state).comments, ['note'], line);
+  }
 });

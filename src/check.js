@@ -1,6 +1,6 @@
 // Runs the enabled rules over one file's added lines.
 
-import { BLOCK_LINE_STAR, PHP_EXTENSIONS, consumeHeredocLine, findHtmlCommentEnd, getBlockCommentSyntax, getComment, readBlockLine, readSlashComments, readTestCode, scanSlashBlock, trackAfterBlock, tracksMultilineStrings } from './comments.js';
+import { BLOCK_LINE_STAR, PHP_EXTENSIONS, consumeHeredocLine, findHtmlCommentEnd, getBlockCommentSyntax, getComment, readBlockLine, readHtmlComments, readSlashComments, readTestCode, scanSlashBlock, trackAfterBlock, tracksMultilineStrings } from './comments.js';
 import { getLanguage, getRuleExtension, isExampleFile, isFixtureFile, isTestFile } from './languages.js';
 import { RULES, isMarkdownFile, withoutJsxTextLines } from './rules.js';
 
@@ -418,6 +418,23 @@ function pythonDocstrings() {
   };
 }
 
+// Whether the HTML comment left open on line `index` goes on below it. A `<!--` in a script string
+// or a `{...}` expression is text. Below it comes another `<!--` or nothing, not a `-->`.
+function htmlCommentGoesOn(lines, index, wasInComment) {
+  const text = lines[index].text.trim();
+  const startsLine = wasInComment || text.startsWith('<!--');
+  if (startsLine && findHtmlCommentEnd(text, wasInComment ? 0 : 4) === -1) {
+    return true;
+  }
+  for (let i = index + 1; i < lines.length && lines[i].number === lines[i - 1].number + 1; i += 1) {
+    const mark = /<!--|--!?>/.exec(lines[i].text);
+    if (mark !== null) {
+      return mark[0] !== '<!--';
+    }
+  }
+  return false;
+}
+
 // Works out which lines are comments, following /* ... */ blocks across lines so
 // code examples inside doc comments are not read as code. For Perl files, also
 // marks POD blocks (=word ... =cut) and lines at/after __END__ or __DATA__ as
@@ -432,17 +449,17 @@ function readComments(lines, style, extension = '') {
   // How many block comments are open. Rust, Kotlin and Scala can have more than one.
   let blockDepth = 0;
   let inDocBlock = false;
-  let inHtmlBlock = false;
+  let htmlState = {};
   let inPod = false;
   let inEnd = false;
   let previousNumber = null;
 
-  for (const line of lines) {
+  for (const [index, line] of lines.entries()) {
     const contiguous = previousNumber !== null && line.number === previousNumber + 1;
     if (!contiguous) {
       blockDepth = 0;
       inDocBlock = false;
-      inHtmlBlock = false;
+      htmlState = {};
       inPod = false;
       stringState = tracksStrings ? { quote: null, interpolation: [], inBlock: false, heredocs: [], blockDepth: 0 } : null;
     }
@@ -504,20 +521,19 @@ function readComments(lines, style, extension = '') {
       }
       continue;
     }
-    if (inHtmlBlock) {
-      result.push({
-        comment: line.text.replace(/--!?>\s*$/, '').trim(),
-        isCommentLine: true,
-        isDoc: false,
-      });
-      inHtmlBlock = findHtmlCommentEnd(trimmed) === -1;
+    if (style === 'html') {
+      const startsInComment = Boolean(htmlState.inComment);
+      const { comments, markupText } = readHtmlComments(line.text, htmlState);
+      if (htmlState.inComment && !htmlCommentGoesOn(lines, index, startsInComment)) {
+        htmlState = {};
+      }
+      const comment = comments[0] ?? (startsInComment ? '' : null);
+      const isCommentLine = startsInComment || trimmed.startsWith('<!--');
+      result.push({ comment, comments, markupText, isCommentLine: comment !== null && isCommentLine, isDoc: false });
       continue;
     }
     if (!inString && (style === 'slash' || style === 'css') && trimmed.startsWith('/*')) {
       blockDepth = scanSlashBlock(trimmed, 2, extension).depth;
-    }
-    if (!inString && style === 'html' && trimmed.startsWith('<!--')) {
-      inHtmlBlock = findHtmlCommentEnd(trimmed, 4) === -1;
     }
 
     // Outside a tracked block, a `*` line right below plain code continues that code
@@ -750,30 +766,6 @@ function sectionFor(tag, attributes) {
   return { style: 'css', extension: 'css', isMarkup: false };
 }
 
-// Blanks out `<!-- -->` comments, so a tag inside one is not read. A comment can run over
-// several lines.
-function hideHtmlComments(text, inComment) {
-  let visible = '';
-  let at = 0;
-  let commentOpen = inComment;
-  while (at < text.length) {
-    if (commentOpen) {
-      const end = findHtmlCommentEnd(text, at);
-      const stop = end === -1 ? text.length : end;
-      visible += ' '.repeat(stop - at);
-      at = stop;
-      commentOpen = end === -1;
-    } else {
-      const start = text.indexOf('<!--', at);
-      const stop = start === -1 ? text.length : start;
-      visible += text.slice(at, stop);
-      at = stop;
-      commentOpen = start !== -1;
-    }
-  }
-  return { text: visible, inComment: commentOpen };
-}
-
 function openBlock(name, attributes) {
   return { section: sectionFor(name, attributes), close: new RegExp(`</${name}\\s*>`, 'i') };
 }
@@ -785,8 +777,9 @@ function findMarkupSections(lines) {
   const sections = [];
   let open = null;
   let opener = null;
-  let inComment = false;
-  for (const { text } of lines) {
+  let htmlState = {};
+  for (const [index, { text }] of lines.entries()) {
+    const wasInComment = Boolean(htmlState.inComment);
     if (open !== null && !open.close.test(text)) {
       sections.push(open.section);
       continue;
@@ -812,13 +805,21 @@ function findMarkupSections(lines) {
         open = openBlock(opener.name, opener.attributes);
         opener = null;
       } else {
-        const visible = hideHtmlComments(text.slice(at), inComment);
-        const tag = SECTION_TAG.exec(visible.text);
+        const tag = SECTION_TAG.exec(text.slice(at));
+        readHtmlComments(text.slice(at, tag === null ? text.length : at + tag.index), htmlState);
         if (tag === null) {
-          inComment = visible.inComment;
           break;
         }
-        inComment = false;
+        if (htmlState.inComment) {
+          const end = findHtmlCommentEnd(text, at + tag.index);
+          if (end === -1) {
+            break;
+          }
+          htmlState.inComment = false;
+          at = end;
+          continue;
+        }
+        htmlState = {};
         at += tag.index + tag[0].length;
         if (tag[3]) {
           open = openBlock(tag[1], tag[2]);
@@ -826,6 +827,9 @@ function findMarkupSections(lines) {
           opener = { name: tag[1], attributes: tag[2] };
         }
       }
+    }
+    if (htmlState.inComment && !htmlCommentGoesOn(lines, index, wasInComment)) {
+      htmlState = {};
     }
   }
   return sections;
@@ -855,18 +859,6 @@ function readMarkupLineData(lines, needsCode) {
     start = end;
   }
   return data;
-}
-
-// A markup line shows the rules only its `<!-- -->` comments, so text on the page is not read
-// as code.
-function keepHtmlComments(text) {
-  let kept = '';
-  let at = 0;
-  for (const match of text.matchAll(/<!--[\s\S]*?(?:--!?>|$)/g)) {
-    kept += ' '.repeat(match.index - at) + match[0];
-    at = match.index + match[0].length;
-  }
-  return kept + ' '.repeat(text.length - at);
 }
 
 function readAddedLineData(file, info, needsCode) {
@@ -1012,7 +1004,7 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
     // The line right above, when this change added it too. A rule that reads a header (a
     // Python `def test_...:`) needs it; unlike `next` it carries no comment data.
     const above = previous && previous.number === line.number - 1 ? { number: previous.number, text: previous.text } : null;
-    const text = comments[i].isMarkup && !comments[i].isCommentLine ? keepHtmlComments(line.text) : line.text;
+    const text = comments[i].markupText ?? line.text;
     const baseCtx = { text, ...comments[i], previousIsComment, previous: above, next, lookahead: readLookahead(file.lines, comments, i), file: activeInfo, debugWrappers: debugWrappers ? debugWrappers[i] : null, inFence: Boolean(fenced && fenced.has(line.number)), fenceKnown: file.fenceKnown };
     const lineComments = comments[i].comments;
     const contexts = lineComments && lineComments.length > 1

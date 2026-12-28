@@ -127,6 +127,60 @@ function cleanHtmlComment(text) {
   return text.replace(/^<!--/, '').replace(/--!?>\s*$/, '').trim();
 }
 
+const HTML_COMMENT_OR_TAG = /<!--|<[A-Za-z/!?]/g;
+// A quote opens a value only after `=`, so the apostrophe in `<b don't` is text.
+// A Svelte value such as `{() => save()}` is one piece, so its `>` does not end the tag.
+const HTML_INSIDE_TAG = /<!--|>|=\s*["']|=\s*\{(?:[^{}]|\{[^{}]*\})*\}/g;
+
+// Reads the comments on one line of markup. `state` carries an open comment, tag or quoted
+// value to the next line. `markupText` is the line with everything but its comments blanked.
+export function readHtmlComments(text, state = {}) {
+  const comments = [];
+  let markupText = '';
+  let i = 0;
+  while (i < text.length) {
+    if (state.quote) {
+      const close = text.indexOf(state.quote, i);
+      if (close === -1) {
+        break;
+      }
+      state.quote = null;
+      i = close + 1;
+      continue;
+    }
+
+    let start = i;
+    if (!state.inComment) {
+      const pattern = state.inTag ? HTML_INSIDE_TAG : HTML_COMMENT_OR_TAG;
+      pattern.lastIndex = i;
+      const match = pattern.exec(text);
+      if (match === null) {
+        break;
+      }
+      if (match[0] !== '<!--') {
+        const last = match[0].at(-1);
+        if (match[0][0] !== '=') {
+          state.inTag = last !== '>';
+        } else if (last !== '}') {
+          state.quote = last;
+        }
+        i = match.index + match[0].length;
+        continue;
+      }
+      start = match.index;
+    }
+
+    const end = findHtmlCommentEnd(text, state.inComment ? start : start + 4);
+    const stop = end === -1 ? text.length : end;
+    const raw = text.slice(start, stop);
+    comments.push(state.inComment ? raw.replace(/--!?>\s*$/, '').trim() : cleanHtmlComment(raw));
+    markupText += ' '.repeat(start - markupText.length) + raw;
+    state.inComment = end === -1;
+    i = stop;
+  }
+  return { comments, markupText: markupText + ' '.repeat(text.length - markupText.length) };
+}
+
 function isRegexStart(text, index) {
   let previous = index - 1;
 
@@ -1018,14 +1072,8 @@ export function getComment(text, style, extension = '', state = null, info = {})
   }
   const trimmed = text.trimStart();
 
-  if (style === 'html' && !state?.quote) {
-    const htmlStart = trimmed.indexOf('<!--');
-    if (htmlStart !== -1 && (htmlStart === 0 || /\s/.test(trimmed[htmlStart - 1]))) {
-      const htmlEnd = findHtmlCommentEnd(trimmed, htmlStart + 4);
-      const slice = htmlEnd === -1 ? trimmed.slice(htmlStart) : trimmed.slice(htmlStart, htmlEnd);
-      return cleanHtmlComment(slice);
-    }
-    return null;
+  if (style === 'html') {
+    return readHtmlComments(text, state ?? {}).comments[0] ?? null;
   }
 
   if ((style === 'slash' || style === 'css') && !state?.quote) {
