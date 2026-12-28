@@ -115,7 +115,8 @@ export function runCheck(options) {
     return runCommitMessageCheck(options);
   }
   const isStdin = options.mode === 'stdin';
-  const root = isStdin ? options.cwd : findRepoRoot(options.cwd);
+  const isStdinFile = options.mode === 'stdin-file';
+  const root = isStdin || isStdinFile ? options.cwd : findRepoRoot(options.cwd);
   const config = options.config || loadConfig(root);
   if (!baseline && options.mode === 'all' && config.baseline) {
     baseline = openRepoBaseline(root, config.baseline);
@@ -125,7 +126,7 @@ export function runCheck(options) {
   // working folder against that same root, so running from a package subfolder still
   // selects its files; outside a repository the working folder is the best root we have.
   let scopeRoot = root;
-  if (isStdin) {
+  if (isStdin || isStdinFile) {
     try {
       scopeRoot = findRepoRoot(options.cwd);
     } catch {
@@ -146,7 +147,11 @@ export function runCheck(options) {
   let head = 'HEAD';
   const scanStats = { skippedLarge: 0 };
 
-  if (isStdin) {
+  if (isStdinFile) {
+    const text = options.stdinText || '';
+    const lines = text.split('\n').map((line, index) => ({ number: index + 1, text: line.replace(/\r$/, '') }));
+    files = isChecked(options.stdinFilename) ? [{ path: options.stdinFilename, lines }] : [];
+  } else if (isStdin) {
     const diffText = options.diffText || '';
     // Plain `diff -r` names a binary file on a line of its own, with no hunk.
     if (diffText.trim() !== '' && !/^(?:diff --git |@@ |Binary files .* differ$)/m.test(diffText)) {
@@ -234,7 +239,7 @@ export function runCheck(options) {
   } else if (options.committedOnly && options.mode === 'branch') {
     revision = 'HEAD';
   }
-  const marked = isStdin ? new Set() : linguistIgnoredPaths(root, files.map(file => file.path), revision);
+  const marked = isStdin || isStdinFile ? new Set() : linguistIgnoredPaths(root, files.map(file => file.path), revision);
   files = files.filter(file => !marked.has(file.path));
   const sources = new Map();
   const readAtRevision = (path) => {
@@ -255,7 +260,7 @@ export function runCheck(options) {
     let lines = topLines(file.lines);
     if (revision) {
       lines = (readAtRevision(file.path) || lines).slice(0, HEADER_LINES);
-    } else if (options.mode !== 'all' && !isStdin) {
+    } else if (options.mode !== 'all' && !isStdin && !isStdinFile) {
       lines = headerLines(root, file);
     }
     return getExtension(file.path) === 'go' ? !hasGoGeneratedHeader(lines) : !hasGeneratedHeader(lines, style);
@@ -308,7 +313,9 @@ export function runCheck(options) {
     // The whole file is read for the markers, so a marker on an unchanged line counts. Only
     // languages that track multi-line strings pass it on as comment context.
     let wholeFile = null;
-    if (options.mode !== 'all' && !isStdin) {
+    if (isStdinFile) {
+      wholeFile = file.lines;
+    } else if (options.mode !== 'all' && !isStdin) {
       wholeFile = revision ? readAtRevision(file.path) : readSourceLines(root, file.path);
     }
     if (unusedIgnores) collectUnusedIgnores(file.path, [{ ...file, fenceKnown: true }]);
