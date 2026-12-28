@@ -30,7 +30,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 - Markdown reports, job summaries and pull request comments name each failed limit
   (`max-score`, `fail-on` or both), even when the report is cut short
-  ([#452](https://github.com/tisankanj/slop-check/issues/452), [@Pybsama](https://github.com/Pybsama)).
+  ([#558](https://github.com/tisankanj/slop-check/pull/558), [@Pybsama](https://github.com/Pybsama)).
 - Bumping a submodule no longer scores files inside it when Git's `diff.submodule` is set to `diff`
   ([#547](https://github.com/tisankanj/slop-check/pull/547), [@Pybsama](https://github.com/Pybsama)).
 - The GitLab Code Quality recipe in the README compares a merge request with its target branch, not always the
