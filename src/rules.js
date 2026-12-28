@@ -230,12 +230,15 @@ const NARRATION = new RegExp(
   'i',
 );
 
-// Markdown has no comments, so a pasted chat reply is read as the whole line. The list is
-// narrow on purpose: "Let me" or "I've added" are normal in a blog post.
-const CHAT_REPLY_MARKDOWN = new RegExp(
+// Read whole lines in Markdown and commit messages. Both can start with
+// ordinary prose such as "Let me" or "I've added".
+const CHAT_REPLY = new RegExp(
   String.raw`^(?:certainly!|absolutely!|sure! here\b|here(?:[’']s the|\s+is the|[’']s your) (?:updated|revised|complete|improved|polished) (?:version|readme|file|code|document|draft)\b|i hope this helps\b|let me know if you(?:[’']d| would) like (?:me to|any)\b|as an ai (?:language )?model\b)`,
   'i',
 );
+
+// The words end the line or lead to a colon, so `Here is the commit message parser` is prose.
+const COMMIT_MESSAGE_INTRO = /^here(?:[’']s| is) (?:the|a) commit message(?:\s*$|\b[^.:]*:)/i;
 
 const DISCLAIMERS = [
   /\bin a real(?:[- ]world)? (?:app|application|project|scenario|system|implementation)\b/i,
@@ -561,8 +564,10 @@ const PROMISE_CATCH_OPENS_BLOCK = new RegExp(String.raw`${PROMISE_CATCH_OPENS}\s
 const PROMISE_CATCH_CLOSES_BLOCK = /^\}\s*,?\s*\)/;
 const PROMISE_RESULT_USED = /^\s*(?:return|yield)\b|[^=!<>]=(?![=>])|=>/;
 const JS_COMMENT_MARKER = /\/\/|\/\*/;
-const GO_EMPTY_ERR_SAME_LINE = /\bif\s+(?:err\s*(?::=|=)[^;]+;\s*)?err\s*!=\s*nil\s*\{\s*\}/;
-const GO_ERR_OPENS_BLOCK = /\bif\s+(?:err\s*(?::=|=)[^;]+;\s*)?err\s*!=\s*nil\s*\{\s*$/;
+// `if err != nil {`, also after `err := f();`, `n, err := f();` or `s.conn, err = f();`.
+const GO_ERR_CHECK = String.raw`\bif\s+(?:(?:[\w.]+\s*,\s*)*err\s*(?::=|=)[^;]+;\s*)?err\s*!=\s*nil\s*\{`;
+const GO_EMPTY_ERR_SAME_LINE = new RegExp(String.raw`${GO_ERR_CHECK}\s*\}`);
+const GO_ERR_OPENS_BLOCK = new RegExp(String.raw`${GO_ERR_CHECK}\s*$`);
 const BROAD_EXCEPT = String.raw`except(?:\s+(?:Exception|BaseException)(?:\s+as\s+\w+)?)?`;
 const PYTHON_EXCEPT_PASS = new RegExp(String.raw`^\s*${BROAD_EXCEPT}\s*:\s*pass\s*$`);
 const PYTHON_BROAD_EXCEPT_OPENS = new RegExp(String.raw`^\s*${BROAD_EXCEPT}\s*:\s*$`);
@@ -1294,7 +1299,7 @@ export const RULES = [
     appliesTo: (file) => isMarkdownFile(file) && !file.isTest && !file.isExample,
     // check.js marks lines inside a code fence; a sample there is not the assistant talking.
     // With --stdin the fences above a diff are unknown, so the rule stays silent there.
-    check: (ctx) => ctx.fenceKnown !== false && !ctx.inFence && CHAT_REPLY_MARKDOWN.test(ctx.text.trimStart()),
+    check: (ctx) => ctx.fenceKnown !== false && !ctx.inFence && CHAT_REPLY.test(ctx.text.trimStart()),
   },
   {
     id: 'disclaimer-comment',
@@ -1380,6 +1385,18 @@ export const RULES = [
     check: (ctx) => {
       const text = ctx.file.style === 'text' ? ctx.text : ctx.comment;
       return text !== null && matchesAny(text, BUZZWORDS);
+    },
+  },
+  {
+    id: 'chat-reply-commit',
+    weight: MEDIUM,
+    defaultOn: true,
+    scope: 'commit',
+    message: 'Remove the pasted chat reply from the commit message.',
+    appliesTo: () => false,
+    check: (ctx) => {
+      const line = ctx.text.trimStart();
+      return CHAT_REPLY.test(line) || COMMIT_MESSAGE_INTRO.test(line);
     },
   },
   {

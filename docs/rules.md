@@ -648,6 +648,32 @@ Bad:  // Retry once <U+2014> wait 5s
 Good: // Retry once, then wait 5s
 ```
 
+## chat-reply-commit
+
+Medium. On by default. Reads commit messages only.
+
+Catches the same line openings as [chat-reply-markdown](#chat-reply-markdown),
+plus introductions such as `Here is the commit message` and `Here's a commit message`.
+
+Why: A pasted reply can bury the subject in a chat transcript. Keep the subject
+and explanation when pasting a suggested message.
+
+Bad
+
+```text
+Here's a commit message:
+fix: keep the cart when a payment fails
+I hope this helps!
+```
+
+Good
+
+```text
+fix: keep the cart when a payment fails
+```
+
+Ordinary sentences starting with `Let me explain` or `I have added` are fine.
+
 ## ai-attribution
 
 High. **Off by default.**
