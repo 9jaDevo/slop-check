@@ -20,6 +20,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 - Commit checks skip the subject Git copies for a revert, a reapply or an autosquash commit, lines that start
   with `>`, and text in an HTML `<blockquote>`
   ([#530](https://github.com/tisankanj/slop-check/pull/530), [@Debykyl88](https://github.com/Debykyl88)).
+- The Action explains failed PR comments: token authentication, write permissions, rate limits, and network errors.
+  It omits raw error text and keeps the job summary and configured gates unchanged.
+
 - `placeholder-test` flags an empty test whose callback takes a parameter, such as
   `it('saves', async ({ page }) => {})` or `test('saves', t => {})`. A test that waits for `done`, `cb` or
   `callback` is still not flagged
