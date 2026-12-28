@@ -5,8 +5,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ## [Unreleased]
 
+### Added
+
+- `debug-leftover` catches Python `ipdb.set_trace()` and `pudb.set_trace()` and Ruby
+  `binding.break` and `binding.b`, also with arguments such as `context=5`. It skips mentions of these calls
+  in strings and comments
+  ([#529](https://github.com/tisankanj/slop-check/pull/529), [@Pybsama](https://github.com/Pybsama)).
+
 ### Fixed
 
+- Commit checks skip the subject Git copies for a revert, a reapply or an autosquash commit, lines that start
+  with `>`, and text in an HTML `<blockquote>`
+  ([#530](https://github.com/tisankanj/slop-check/pull/530), [@Debykyl88](https://github.com/Debykyl88)).
 - `placeholder-test` flags an empty test whose callback takes a parameter, such as
   `it('saves', async ({ page }) => {})` or `test('saves', t => {})`. A test that waits for `done`, `cb` or
   `callback` is still not flagged
@@ -21,6 +31,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 - In Markdown and MDX, `slop-check-ignore-file`, `-start` and `-end` in a code fence are examples. They no
   longer hide findings outside the fence, and `--report-unused-ignores` does not list them
   ([#522](https://github.com/tisankanj/slop-check/pull/522), [@jayantkjais](https://github.com/jayantkjais)).
+- `empty-catch` finds a block that holds only blank lines, in every language it reads
+  ([#532](https://github.com/tisankanj/slop-check/pull/532), [@Amaann190](https://github.com/Amaann190)).
 
 ## [1.10.0] - 2026-12-28
 
