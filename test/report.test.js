@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatText, formatJson, formatGitlab, formatMarkdown } from '../src/report.js';
+import { formatAnnotations, formatText, formatJson, formatGitlab, formatMarkdown, formatSarif } from '../src/report.js';
 
 const RESULT = {
   base: 'origin/main',
@@ -255,4 +255,47 @@ test('markdown report matches action summary structure and supports optional mar
   const clean = { ...RESULT, findings: [], score: 0, label: 'Hand-written', color: 'brightgreen' };
   const cleanMd = formatMarkdown(clean);
   assert.ok(!cleanMd.includes('Rules:'));
+});
+
+test('warn findings are marked across text, JSON, GitLab, SARIF, annotations, Markdown, and stats (#283)', () => {
+  const warnFinding = { ...RESULT.findings[0], level: 'warn' };
+  const warnOnly = { ...RESULT, score: 0, label: 'Hand-written', color: 'brightgreen', findings: [warnFinding] };
+  const mixed = { ...RESULT, score: 1, label: 'Mostly human', color: 'green', findings: [warnFinding, RESULT.findings[2]] };
+
+  const textWarnOnly = formatText(warnOnly, { color: false });
+  assert.match(textWarnOnly, /57\s+empty-catch\s+\[warn\] Error swallowed/);
+  assert.match(textWarnOnly, /^1 warning\.  Run with --badge/m);
+  assert.match(formatText(warnOnly, { color: true }), /\x1b\[33m\[warn\]\x1b\[0m /);
+
+  const textMixed = formatText(mixed, { color: false });
+  assert.match(textMixed, /^0 high, 0 medium, 1 low \(1 warning\)\.  Run with --badge/m);
+
+  const jsonParsed = JSON.parse(formatJson(mixed));
+  assert.equal(jsonParsed.findings[0].level, 'warn');
+  assert.equal(jsonParsed.findings[0].severity, 'high');
+  assert.equal(jsonParsed.findings[1].level, undefined);
+
+  const gitlab = JSON.parse(formatGitlab(mixed));
+  assert.equal(gitlab[0].severity, 'info');
+  assert.equal(gitlab[1].severity, 'info');
+
+  const sarif = JSON.parse(formatSarif(mixed));
+  assert.equal(sarif.runs[0].results[0].level, 'note');
+  assert.equal(sarif.runs[0].results[1].level, 'note');
+
+  const annotations = formatAnnotations(mixed.findings);
+  assert.match(annotations[0], /^::notice file=src\/user\.js,line=42,title=restating-comment::/);
+  assert.match(annotations[1], /^::notice file=src\/user\.js,line=57,title=empty-catch::/);
+
+  const md = formatMarkdown(warnOnly);
+  assert.match(md, /57\s+empty-catch\s+\[warn\] Error swallowed/);
+  assert.match(md, /^1 warning\.$/m);
+
+  const statsJson = JSON.parse(formatJson(mixed, { stats: true }));
+  assert.deepEqual(statsJson.stats.files, [{ file: 'src/user.js', findings: 2, points: 1 }]);
+  assert.deepEqual(statsJson.stats.rules, [
+    { rule: 'empty-catch', findings: 1, files: 1, warnings: 1 },
+    { rule: 'restating-comment', findings: 1, files: 1 },
+  ]);
+  assert.match(formatText(mixed, { color: false, stats: true }), /^empty-catch \[1 warn\]\s+1\s+1$/m);
 });

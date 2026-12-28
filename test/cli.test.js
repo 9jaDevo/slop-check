@@ -1725,3 +1725,34 @@ test('--rule rejects unknown rule ids and --update-baseline with exit 2 (#381)',
   }
   assert.equal(run(dir, ['--all', '--report-unused-ignores', '--rule', 'empty-catch']).code, 2);
 });
+
+test('a rule set to "warn" reports findings without counting in score or gates (#283)', (t) => {
+  const dir = makeRepo(t);
+  writeFileSync(join(dir, '.slopcheckrc.json'), '{"rules":{"empty-catch":"warn"}}');
+  writeFileSync(join(dir, 'old.js'), 'try {\n  work();\n} catch (e) {}\n');
+  git(dir, 'add', '.');
+  git(dir, 'commit', '-q', '-m', 'add old.js');
+
+  const text = run(dir, ['--all', '--max-score', '0', '--fail-on', 'low']);
+  assert.equal(text.code, 0, text.stderr);
+  assert.equal(text.stderr, '');
+  assert.match(text.stdout, /3\s+empty-catch\s+\[warn\] Error swallowed/);
+  assert.match(text.stdout, /Slop score: 0\/100 {2}Hand-written/);
+  assert.match(text.stdout, /^1 warning\.  Run with --badge/m);
+
+  const jsonRun = run(dir, ['--all', '--json', '--max-score', '0', '--fail-on', 'low']);
+  assert.equal(jsonRun.code, 0);
+  const parsed = JSON.parse(jsonRun.stdout);
+  assert.equal(parsed.score, 0);
+  assert.equal(parsed.passed, true);
+  assert.equal(parsed.findings[0].level, 'warn');
+  assert.equal(parsed.findings[0].severity, 'high');
+
+  const listed = run(dir, ['--list-rules']);
+  assert.match(listed.stdout, /empty-catch\s+high\s+warn/);
+  const listedJson = JSON.parse(run(dir, ['--list-rules', '--json']).stdout);
+  assert.equal(listedJson.find((rule) => rule.id === 'empty-catch').level, 'warn');
+
+  const forced = run(dir, ['--all', '--rule', 'empty-catch', '--max-score', '0']);
+  assert.equal(forced.code, 1);
+});

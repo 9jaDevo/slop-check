@@ -471,12 +471,13 @@ export async function runAction({ env, fetchFn, cwd }) {
   }
 
   const failOn = inputs.failOn ?? config.failOn;
-  const counts = countSeverities(result.findings);
+  const enforced = result.findings.filter((finding) => finding.level !== 'warn');
+  const counts = countSeverities(enforced);
   const worst = counts.high > 0 ? 'high' : counts.medium > 0 ? 'medium' : counts.low > 0 ? 'low' : null;
   const findingsAtOrAbove = {
     high: counts.high,
     medium: counts.high + counts.medium,
-    low: result.findings.length,
+    low: enforced.length,
   };
   const failOnHit = failOn !== null && findingsAtOrAbove[failOn] > 0;
   if (failOnHit) {
