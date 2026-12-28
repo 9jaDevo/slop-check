@@ -144,6 +144,47 @@ describe('empty-catch', () => {
     assert.ok(!ruleIds('a.go', [[3, 'if err != nil {'], [9, '}']]).includes('empty-catch'));
   });
 
+  test('flags a block with only blank lines in it (#472)', () => {
+    const blocks = [
+      ['a.js', '} catch (error) {', '', '}'],
+      ['a.js', '} catch (error) {', '', '  ', '\t', '}'],
+      ['a.js', '} catch (error) {', '', '} finally {'],
+      ['A.java', '} catch (IOException e) {', '', '}'],
+      ['a.cs', '} catch (Exception e)', '{', '', '}'],
+      ['a.cs', '} catch (Exception e)', '{', '', '', '}'],
+      ['a.cs', '} catch (Exception e)', '', '{', '}'],
+      ['a.js', 'load().catch(() => {', '', '});'],
+      ['a.go', 'if err != nil {', '', '}'],
+      ['a.go', 'if err := write(); err != nil {', '', '', '}'],
+      ['a.py', 'except Exception:', '', '    pass'],
+    ];
+    for (const [path, ...texts] of blocks) {
+      assert.ok(ruleIds(path, lines(...texts)).includes('empty-catch'), `${path} ${JSON.stringify(texts)}`);
+    }
+  });
+  test('leaves a block with a blank line and something else in it alone (#472)', () => {
+    const blocks = [
+      ['a.js', '} catch (error) {', '', '  // the cache is optional', '}'],
+      ['a.js', '} catch (error) {', '  // the cache is optional', '', '}'],
+      ['a.js', '} catch (error) {', '', '  /* the cache is optional */', '', '}'],
+      ['a.js', '} catch (error) {', '', '  log(error);', '}'],
+      ['a.js', '} catch (ignored) {', '', '}'],
+      ['a.js', '} catch (_) {', '', '}'],
+      ['a.js', '} catch {', '', '}'],
+      ['a.cs', '} catch (Exception e)', '{', '', '  // not found yet', '}'],
+      ['a.cs', '} catch (Exception e)', '{', '', '  Log(e);', '}'],
+      ['a.js', 'load().catch(() => {', '', '  // the cache is optional', '});'],
+      ['a.js', 'load().catch(() => {', '', '}); // the cache is optional'],
+      ['a.go', 'if err != nil {', '', '  // the cache is optional', '}'],
+      ['a.go', 'if err != nil {', '', '} else {', '  fallback()', '}'],
+      ['a.py', 'except Exception:', '', '    # the cache is optional', '    pass'],
+      ['a.py', 'except ImportError:', '', '    pass'],
+    ];
+    for (const [path, ...texts] of blocks) {
+      assert.ok(!ruleIds(path, lines(...texts)).includes('empty-catch'), `${path} ${JSON.stringify(texts)}`);
+    }
+    assert.ok(!ruleIds('a.js', [[3, '} catch (error) {'], [4, ''], [9, '}']]).includes('empty-catch'));
+  });
   test('flags empty promise handlers in JavaScript and TypeScript', () => {
     const handlers = [
       ['fetchUser(id).catch(() => {});'],
