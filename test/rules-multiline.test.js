@@ -26,6 +26,11 @@ describe('empty-catch', () => {
     assert.ok(ruleIds('a.go', lines('if err != nil {', '}')).includes('empty-catch'));
     assert.ok(ruleIds('a.go', lines('if err := write(); err != nil {', '}')).includes('empty-catch'));
     assert.ok(ruleIds('a.go', lines('if err := read(); err != nil {}')).includes('empty-catch'));
+    for (const names of ['_, err :=', 'n, err =', 'a, b, err :=', '_,err:=', 's.conn, err =']) {
+      const check = `if ${names} r.Read(buf); err != nil {`;
+      assert.ok(ruleIds('a.go', lines(`${check}}`)).includes('empty-catch'), check);
+      assert.ok(ruleIds('a.go', lines(check, '}')).includes('empty-catch'), check);
+    }
     assert.ok(ruleIds('a.cs', lines('} catch (Exception e)', '{', '}')).includes('empty-catch'));
     assert.ok(ruleIds('a.java', lines('} catch (Exception e)', '{', '}')).includes('empty-catch'));
   });
@@ -135,6 +140,10 @@ describe('empty-catch', () => {
     assert.ok(!ruleIds('a.go', lines('if err != nil { return err }')).includes('empty-catch'));
     assert.ok(!ruleIds('a.go', lines('if err != nil {', '  return err')).includes('empty-catch'));
     assert.ok(!ruleIds('a.go', lines('if err := run(); err != nil {', '  return err')).includes('empty-catch'));
+    assert.ok(!ruleIds('a.go', lines('if _, err := run(); err != nil {', '  return err')).includes('empty-catch'));
+    assert.ok(!ruleIds('a.go', lines('if _, err := run(); err != nil {', '  // best effort', '}')).includes('empty-catch'));
+    assert.ok(!ruleIds('a.go', lines('if _, err := run(); err != nil { return err }')).includes('empty-catch'));
+    assert.ok(!ruleIds('a.go', lines('if _, ok := cache[key]; !ok {}')).includes('empty-catch'));
     assert.ok(!ruleIds('a.go', lines('if err != nil {', '} else {', '  fallback()', '}')).includes('empty-catch'));
     assert.ok(!ruleIds('a.cs', lines('} catch (Exception e)', '{', '  Log(e);', '}')).includes('empty-catch'));
     assert.ok(!ruleIds('a.cs', lines('} catch (Exception e)', '{', '  // ignore: not found yet', '}')).includes('empty-catch'));
@@ -258,7 +267,7 @@ describe('empty-catch', () => {
   });
 
   test('checks rescues in files with alternate Ruby names', () => {
-    for (const path of ['tasks/build.rake', 'pkg/Rakefile', 'Gemfile', 'pkg.gemspec', 'config.ru']) {
+    for (const path of ['tasks/build.rake', 'pkg/Rakefile', 'Gemfile', 'fastlane/Fastfile', 'pkg.gemspec', 'config.ru']) {
       assert.ok(ruleIds(path, lines('rescue', 'end')).includes('empty-catch'), path);
       assert.ok(!ruleIds(path, lines('rescue', '  raise', 'end')).includes('empty-catch'), path);
     }
