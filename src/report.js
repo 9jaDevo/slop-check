@@ -390,6 +390,43 @@ export function formatSarif(result, options = {}) {
   return `${JSON.stringify(log, null, 2)}\n`;
 }
 
+function xmlEscape(value) {
+  return String(value)
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '\uFFFD')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+// One test case per file with findings and one per commit with findings. A file
+// with several findings holds one <failure> for each, so CI servers show every rule.
+export function formatJunit(result) {
+  const files = new Map();
+  const commits = new Map();
+  for (const finding of result.findings) {
+    const groups = finding.file ? files : commits;
+    const key = finding.file ?? finding.commit;
+    if (!key) continue;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(finding);
+  }
+  const cases = [];
+  for (const [file, findings] of files) {
+    const failures = findings.map((finding) => {
+      const where = finding.cell ? `${finding.file}:${finding.cell}:${finding.line ?? 1}` : `${finding.file}:${finding.line ?? 1}`;
+      return `<failure type="${xmlEscape(finding.rule)}" message="${xmlEscape(finding.message)}">${xmlEscape(`${where} ${finding.rule}: ${finding.message}`)}</failure>`;
+    }).join('');
+    cases.push(`<testcase name="${xmlEscape(file)}" classname="slop-check">${failures}</testcase>`);
+  }
+  for (const [commit, findings] of commits) {
+    const failures = findings.map((finding) => `<failure type="${xmlEscape(finding.rule)}" message="${xmlEscape(finding.message)}">${xmlEscape(`commit ${commit}: ${finding.rule}: ${finding.message}`)}</failure>`).join('');
+    cases.push(`<testcase name="${xmlEscape(`commit ${commit}`)}" classname="slop-check">${failures}</testcase>`);
+  }
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="slop-check" tests="${cases.length}" failures="${result.findings.length}">${cases.join('')}</testsuite>\n`;
+}
+
 export function formatJson(result, options = {}) {
   const maxScore = options.maxScore ?? null;
   const failOn = options.failOn ?? null;

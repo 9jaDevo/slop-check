@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { CONFIG_FILE, enabledRules, loadConfig, loadConfigFile, warnRules } from '../src/config.js';
 import { commitExists, findRepoRoot, parseRange, SlopCheckError } from '../src/git.js';
-import { formatAnnotations, formatGitlab, formatJson, formatMarkdown, formatSarif, formatText, formatUnusedIgnores } from '../src/report.js';
+import { formatAnnotations, formatGitlab, formatJson, formatJunit, formatMarkdown, formatSarif, formatText, formatUnusedIgnores } from '../src/report.js';
 import { RULES } from '../src/rules.js';
 import { runCheck } from '../src/run.js';
 import { badgeMarkdown } from '../src/score.js';
@@ -30,7 +30,7 @@ Options:
   --stats                  summarize findings by rule and top 10 files (also with --json)
   --json                   print JSON instead of text
   --badge                  print a README badge for this score
-  --format <name>          print a report in gitlab, github, sarif or markdown format
+  --format <name>          print a report in gitlab, github, sarif, markdown or junit format
   --output <file>          save the selected report and print text on stdout
   --max-score <n>          exit 1 if the score is above n
   --fail-on <level>        exit 1 if a finding is at or above high, medium or low
@@ -311,6 +311,7 @@ function selectedReport(result, flags, options) {
   }
   if (flags.format === 'sarif') return formatSarif(result, { version: readVersion() });
   if (flags.format === 'markdown') return formatMarkdown(result, { version: readVersion() });
+  if (flags.format === 'junit') return formatJunit(result);
   if (flags.json) return formatJson(result, options);
   if (flags.badge) return `${badgeMarkdown(result.score, result.color)}\n`;
   return formatText(result, { ...options, color: false });
@@ -439,8 +440,8 @@ function main() {
       throw error;
     }
   }
-  if (flags.format !== undefined && flags.format !== 'gitlab' && flags.format !== 'github' && flags.format !== 'sarif' && flags.format !== 'markdown') {
-    throw new SlopCheckError(`unknown --format "${flags.format}". Use --format gitlab, --format github, --format sarif or --format markdown.`);
+  if (flags.format !== undefined && !['gitlab', 'github', 'sarif', 'markdown', 'junit'].includes(flags.format)) {
+    throw new SlopCheckError(`unknown --format "${flags.format}". Use --format gitlab, --format github, --format sarif, --format markdown or --format junit.`);
   }
   if (flags.format && (flags.json || flags.badge)) {
     throw new SlopCheckError('use only one of --format, --json and --badge');
