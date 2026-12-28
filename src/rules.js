@@ -257,7 +257,10 @@ const TEST_DISCLAIMERS = [new RegExp(String.raw`^[\s!*([-]*${NOTE_START}{0,3}thi
 const PLACEHOLDER_VALUES = [
   /your[-_ ]?(?:api[-_ ]?key|secret|token|password)[-_ ]?here/i,
   /(?<![A-Za-z0-9])(?:INSERT|ENTER|PUT|ADD)[-_][A-Z_-]*(?:KEY|TOKEN|SECRET|PASSWORD)[-_]HERE(?![A-Za-z0-9_])/,
-  /(?<![A-Za-z0-9])YOUR[-_][A-Z_-]*(?:KEY|TOKEN|SECRET|PASSWORD|ID|URL)(?:[-_]HERE)?(?![A-Za-z0-9_])/,
+  /(?<![A-Za-z0-9])(?:INSERT|ENTER|PUT|ADD)[-_]YOUR[-_][A-Z_-]*(?:KEY|TOKEN|SECRET|PASSWORD|ID|URL)(?![A-Za-z0-9_])/,
+  /(?<![A-Za-z0-9])REPLACE[-_]WITH[-_]YOUR[-_][A-Z_-]*(?:KEY|TOKEN|SECRET|PASSWORD|ID|URL)(?![A-Za-z0-9_])/,
+  /(?<![A-Za-z0-9])(?:sk|pk|rk)[-_]YOUR[-_][A-Z_-]*(?:KEY|TOKEN|SECRET|PASSWORD|ID|URL)(?![A-Za-z0-9_])/,
+  /(?<![A-Za-z0-9_])YOUR[-_][A-Z_-]*(?:KEY|TOKEN|SECRET|PASSWORD|ID|URL)(?:[-_]HERE)?(?![A-Za-z0-9_])/,
   /(['"`])<your[-_ ][^>]+>\1/i,
   /\bREPLACE_ME\b/,
   /(['"`])changeme\1/i,

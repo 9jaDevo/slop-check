@@ -527,7 +527,8 @@ and files such as `.env.example` or `config.sample.json`. An example file is one
 `kotlin/`, `scala/` or `groovy/` are a package name, so `com/example/demo` is not one.
 
 In code, catches values like `your-api-key-here`, `YOUR_API_KEY`,
-`"<your-server-url>"`, `REPLACE_ME` and `"changeme"`.
+`"<your-server-url>"`, `REPLACE_ME` and `"changeme"`. Names that only contain
+`YOUR_` in the middle, such as `CHANGE_YOUR_PASSWORD` or `CONFIRM_YOUR_ID`, are left alone.
 
 In Markdown (`.md`, `.mdx`), catches template blanks only:
 
