@@ -19,7 +19,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
   longer hide findings outside the fence, and `--report-unused-ignores` does not list them
   ([#522](https://github.com/tisankanj/slop-check/pull/522), [@jayantkjais](https://github.com/jayantkjais)).
 - `empty-catch` finds a block that holds only blank lines, in every language it reads
-  ([#472](https://github.com/tisankanj/slop-check/issues/472), [@Amaann190](https://github.com/Amaann190)).
+  ([#532](https://github.com/tisankanj/slop-check/pull/532), [@Amaann190](https://github.com/Amaann190)).
 
 ## [1.10.0] - 2026-12-28
 
