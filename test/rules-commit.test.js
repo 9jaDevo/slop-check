@@ -67,6 +67,33 @@ test('commit findings carry the short sha', () => {
   ]);
 });
 
+test('chat-reply-commit flags pasted replies on the subject and body lines', () => {
+  const message = 'Certainly! Here is the commit message:\nfix: keep the cart\nI hope this helps!';
+  assert.deepEqual(ruleIds(message, DEFAULT_RULES), ['chat-reply-commit', 'chat-reply-commit']);
+  for (const line of [
+    'Here is the commit message:',
+    "Here's a commit message for this change:",
+    '  Here’s the updated code:',
+    'Let me know if you would like me to add tests.',
+    'As an AI language model, I cannot run the tests.',
+  ]) {
+    assert.deepEqual(ruleIds(line, DEFAULT_RULES), ['chat-reply-commit'], line);
+  }
+});
+
+test('chat-reply-commit leaves ordinary prose and quoted replies alone', () => {
+  for (const line of [
+    'Let me explain why this is needed.',
+    'I have added a regression test.',
+    'Here is the commit history.',
+    'The error says: Here is the commit message:',
+    '> Certainly! Here is the commit message:',
+    'fixup! I hope this helps!',
+  ]) {
+    assert.deepEqual(ruleIds(line, DEFAULT_RULES), [], line);
+  }
+});
+
 test('ai-attribution is off by default', () => {
   const message = 'feat: add cache\n\nCo-Authored-By: Claude <noreply@anthropic.com>';
   assert.deepEqual(ruleIds(message, DEFAULT_RULES), []);

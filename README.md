@@ -210,6 +210,7 @@ invalid inputs, Git errors, or a broken `.slopcheckrc.json`.
 | `emoji-in-code` | low | Emoji in log calls and at the start of comments |
 | `buzzword` | low | Brochure phrases in comments, docs and commit messages |
 | `em-dash` | low | The em dash character. **Off by default.** |
+| `chat-reply-commit` | medium | Chat replies such as `Here's a commit message` or `I hope this helps!` at the start of a commit message line |
 | `ai-attribution` | high | Tool credit lines in commits. **Off by default.** |
 
 Every rule, with bad and good examples: [docs/rules.md](docs/rules.md).
@@ -454,7 +455,7 @@ To check commit messages too, add the `slop-check-commit-msg` hook under `hooks`
 Run `pre-commit install --hook-type commit-msg` so pre-commit also runs the
 `slop-check-commit-msg` hook on commit messages (it skips Git comment lines,
 respecting `core.commentChar` and `core.commentString`, and checks commit rules
-such as `buzzword` and, when enabled, `ai-attribution`).
+such as `chat-reply-commit`, `buzzword` and, when enabled, `ai-attribution`).
 
 The `slop-check` hook checks the staged diff itself, so it does not need filenames passed by pre-commit.
 With these arguments, each hook blocks the commit when the score exceeds its limit. Without a
