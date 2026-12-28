@@ -27,7 +27,10 @@ const PLACEHOLDER_TEST_ASSERTIONS = [
 // The tracked code view replaces string titles with `""`; a template title with `${...}`
 // keeps interpolation tokens after that placeholder until the closing `}`. Bound the
 // title scan so it cannot cross the separator into the test body (codex P2 on #199).
-const EMPTY_TEST_CALLBACK = /^\s*(?:async\s*)?(?:\(\s*\)\s*=>\s*\{\s*\}|function\s*\(\s*\)\s*\{\s*\})\s*,?\s*\)/;
+// A callback with a parameter is empty too (#487): `({ page }) => {}` and `t => {}` check
+// nothing. A `done` or `cb` parameter is the exception, because the test waits for it.
+const EMPTY_TEST_CALLBACK = /^\s*(?:async\s*)?(?:\(([^()]*)\)\s*=>|([A-Za-z_$][\w$]*)\s*=>|function\s*\(([^()]*)\))\s*\{\s*\}\s*,?\s*\)/;
+const DONE_PARAMETER = /\b_*(?:done|cb|callback)\b/;
 
 function hasPlaceholderTestCall(code) {
   for (const match of code.matchAll(/\b(?:it|test|specify)\s*\(\s*/g)) {
@@ -58,7 +61,8 @@ function hasPlaceholderTestCall(code) {
         break;
       }
     }
-    if (separator !== -1 && EMPTY_TEST_CALLBACK.test(code.slice(separator + 1))) {
+    const callback = separator === -1 ? null : EMPTY_TEST_CALLBACK.exec(code.slice(separator + 1));
+    if (callback && !DONE_PARAMETER.test(callback[1] ?? callback[2] ?? callback[3])) {
       return true;
     }
   }
@@ -153,6 +157,9 @@ const DEBUG_PYTHON_PRINT = new RegExp(
   'i',
 );
 
+// Both take arguments, as in `ipdb.set_trace(context=5)`.
+const PYTHON_DEBUGGER_CALL = /\b(?:ipdb|pudb)\.set_trace\(/;
+
 const DEBUG_OUTPUT = [
   /^\s*debugger\s*;?\s*$/,
   /\bbreakpoint\(\)/,
@@ -167,7 +174,8 @@ const DEBUG_BY_EXTENSION = {
   // (`f"{x=}"`) and words such as `here` or `debug` in the printed text.
   py: DEBUG_PYTHON_PRINT,
   rs: /\bdbg!\s*[(\[{]/,
-  rb: /(?:^|[;\s])(?:binding\.(?:pry|irb)|byebug)(?=\s*(?:$|;|#|if\b|unless\b))/,
+  // `binding.break(do: 'info')` runs a debugger command there.
+  rb: /(?:^|[;\s])(?:(?:binding\.(?:pry|irb|break|b)|byebug)(?=\s*(?:$|;|#|if\b|unless\b))|binding\.(?:break|b)\()/,
   php: /(?<!\bfunction\s+)(?<![\w$>:])\b(?:var_dump|dd|dump)\s*\(/i,
 };
 
@@ -716,7 +724,8 @@ function isEmptyCatch(ctx) {
     return false;
   }
   const code = withoutStrings(ctx.text);
-  const nextLine = ctx.next ? ctx.next.text.trim() : '';
+  // Blank lines are not a body, so the block is read without them.
+  const [nextLine = '', lineAfterNext = ''] = ctx.lookahead.map((line) => line.text.trim()).filter((text) => text !== '');
   if (ctx.file.extension === 'ps1' || ctx.file.extension === 'psm1') {
     return emptyBroadCatch(ctx, code, POWERSHELL_BROAD_CATCH);
   }
@@ -750,8 +759,7 @@ function isEmptyCatch(ctx) {
   // Allman style: `catch (...)` with `{` on the next line.
   const noBrace = CATCH_NO_BRACE.exec(code);
   if (noBrace !== null && !isDeliberateCatchName(noBrace[1], ctx.file.extension)) {
-    const afterBrace = ctx.lookahead && ctx.lookahead[1] ? ctx.lookahead[1].text.trim() : '';
-    return nextLine === '{' && afterBrace.startsWith('}');
+    return nextLine === '{' && lineAfterNext.startsWith('}');
   }
   return false;
 }
@@ -1080,11 +1088,14 @@ export const RULES = [
       if (!pattern) {
         return false;
       }
-      // Python debug prints live inside string literals, so the pattern reads
-      // the raw line with only the trailing comment removed. Blanked-out
-      // strings would hide the `=` in `f"{x=}"` and the words in `print("here")`.
+      // Keep string contents for print(f"{x=}") and print("here"), but blank them
+      // for debugger calls so a quoted example stays quiet.
       if (ctx.file.extension === 'py') {
-        return pattern.test(ctx.text.split('#')[0]);
+        const code = codeBeforeComment(ctx.text, '#');
+        return pattern.test(code) || (!ctx.startsInString && PYTHON_DEBUGGER_CALL.test(withoutStrings(code)));
+      }
+      if (ctx.file.extension === 'rb' && ctx.startsInString) {
+        return false;
       }
       const code = ctx.file.extension === 'php'
         ? maskStrings(ctx.text).split(marker)[0]

@@ -11,6 +11,13 @@ Turn any rule on or off in `.slopcheckrc.json`:
 
 This file is full of bad examples on purpose, so the repo's own config ignores it.
 
+In commit messages, the checker skips a subject copied by Git, such as
+`Revert "feat: supercharge the cache"`, `Reapply "..."`, or the title after
+`fixup!`, `squash!` or `amend!`. It also skips lines starting with `>` and
+text inside HTML `<blockquote>` tags that are closed. It still checks the author's own words
+and trailers. For example, `revert the supercharge flag` still triggers
+`buzzword`.
+
 ---
 
 ## empty-catch
@@ -180,7 +187,9 @@ Catches a test whose body cannot fail:
 - an assertion on the literal `true`: `expect(true).toBe(true)`,
   `expect(true).toEqual(true)`, `expect(true).toBeTruthy()`;
 - an empty test body: `it('removes an item', () => {})`,
-  `test('adds', async () => {})`;
+  `test('adds', async () => {})`, or an empty callback that takes a parameter,
+  such as `it('saves', async ({ page }) => {})` or `test('saves', t => {})`. A
+  `done`, `cb` or `callback` parameter is not flagged, because the test waits for it;
 - Python: a `def test_...` whose only line is `assert True`, or a one-line
   `def test_total(): pass`. `assert True` in a helper, a fixture string or a test
   with more lines is not flagged, and a `pass` on its own line is not read.
@@ -248,9 +257,10 @@ with `>>>`, consists of `debug` or `here`, or starts with `debug:` or a similar
 `debug`/`here` label. Bare `test` and `testing` messages can include a number or
 punctuation, such as `"test 2"` or `"TEST!"`.
 
-In Rust it flags the `dbg!` macro. In Ruby it flags `binding.pry`, `binding.irb`
-and `byebug`. In PHP it flags calls to `var_dump`, `dd` and `dump`.
-In Python it flags `print(f"{x=}")` and `print` calls whose first string matches
+In Rust it flags the `dbg!` macro. In Ruby it flags `binding.pry`, `binding.irb`,
+`binding.break`, `binding.b` and `byebug`. In PHP it flags calls to `var_dump`, `dd` and `dump`.
+In Python it flags `ipdb.set_trace()` and `pudb.set_trace()`.
+It also flags `print(f"{x=}")` and `print` calls whose first string matches
 the same rule, such as `print("here")` and `print("debug:", user)`.
 In Java, Go, C#, Kotlin, Ruby, Rust and PHP it flags plain print calls
 (`System.out.println`, `fmt.Println`, `fmt.Printf`, `log.Println`,
@@ -274,6 +284,18 @@ logger.info('user.loaded', { userId: user.id });
 # Bad
 print(f"{user=}")
 print("here")
+ipdb.set_trace()
+
+# Good
+message = "Use ipdb.set_trace() to inspect the request"
+```
+
+```ruby
+# Bad
+binding.break if failed
+
+# Good
+puts "Use binding.b to pause here"
 ```
 
 ```go
