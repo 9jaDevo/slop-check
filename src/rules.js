@@ -157,7 +157,8 @@ const DEBUG_PYTHON_PRINT = new RegExp(
   'i',
 );
 
-const PYTHON_DEBUGGER_CALL = /\b(?:ipdb|pudb)\.set_trace\(\)/;
+// Both take arguments, as in `ipdb.set_trace(context=5)`.
+const PYTHON_DEBUGGER_CALL = /\b(?:ipdb|pudb)\.set_trace\(/;
 
 const DEBUG_OUTPUT = [
   /^\s*debugger\s*;?\s*$/,
@@ -173,7 +174,8 @@ const DEBUG_BY_EXTENSION = {
   // (`f"{x=}"`) and words such as `here` or `debug` in the printed text.
   py: DEBUG_PYTHON_PRINT,
   rs: /\bdbg!\s*[(\[{]/,
-  rb: /(?:^|[;\s])(?:binding\.(?:pry|irb|break|b)|byebug)(?=\s*(?:$|;|#|if\b|unless\b))/,
+  // `binding.break(do: 'info')` runs a debugger command there.
+  rb: /(?:^|[;\s])(?:(?:binding\.(?:pry|irb|break|b)|byebug)(?=\s*(?:$|;|#|if\b|unless\b))|binding\.(?:break|b)\()/,
   php: /(?<!\bfunction\s+)(?<![\w$>:])\b(?:var_dump|dd|dump)\s*\(/i,
 };
 

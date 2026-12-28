@@ -328,6 +328,8 @@ describe('debug-leftover', () => {
   test('recognizes Python breakpoints in code, including after a quoted hash (#488)', () => {
     assertFlags('debug-leftover', 'a.py', 'label = "#"; ipdb.set_trace() # inspect');
     assertFlags('debug-leftover', 'a.py', 'pudb.set_trace()');
+    assertFlags('debug-leftover', 'a.py', 'import ipdb; ipdb.set_trace(context=5)');
+    assertFlags('debug-leftover', 'a.py', 'pudb.set_trace(paused=False)');
     for (const call of ['ipdb.set_trace()', 'pudb.set_trace()']) {
       assertClean('debug-leftover', 'a.py', 'run() # ' + call);
       assertClean('debug-leftover', 'a.py', 'label = "' + call + '"');
@@ -337,6 +339,7 @@ describe('debug-leftover', () => {
   test('recognizes Ruby debug gem calls without matching longer names (#488)', () => {
     assertFlags('debug-leftover', 'a.rb', 'binding.break if failed');
     assertFlags('debug-leftover', 'a.rb', 'save; binding.b # inspect');
+    assertFlags('debug-leftover', 'a.rb', "binding.break(do: 'info')");
     for (const line of ['binding.bind(x)', 'binding.breakfast', 'work # binding.break', 'puts "binding.b"']) {
       assertClean('debug-leftover', 'a.rb', line);
     }

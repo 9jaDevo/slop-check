@@ -8,8 +8,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 ### Added
 
 - `debug-leftover` catches Python `ipdb.set_trace()` and `pudb.set_trace()` and Ruby
-  `binding.break` and `binding.b`. It skips mentions of these calls in strings and comments
-  ([#488](https://github.com/tisankanj/slop-check/issues/488)).
+  `binding.break` and `binding.b`, also with arguments such as `context=5`. It skips mentions of these calls
+  in strings and comments
+  ([#529](https://github.com/tisankanj/slop-check/pull/529), [@Pybsama](https://github.com/Pybsama)).
 
 ### Fixed
 
