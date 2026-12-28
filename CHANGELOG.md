@@ -7,6 +7,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- The report says how many findings `slop-check-ignore` markers hid (`Markers hid 2 findings.`) and
+  how many files whole-file markers skipped. `--json` includes `suppressed` and `suppressedFiles`;
+  the score and exit code do not change
+  ([#476](https://github.com/tisankanj/slop-check/issues/476)).
 - A rule in `.slopcheckrc.json` (`rules` and `overrides`) can now be set to `"warn"`: its findings
   are reported (`[warn]` in text, `"level": "warn"` in JSON, `note` in SARIF, `info` in GitLab,
   and `::notice` in GitHub Actions) without counting in the score, `--max-score` or `--fail-on`

@@ -933,7 +933,7 @@ function countQuotes(text) {
   return /^[\s>]*/.exec(text)[0].split('>').length - 1;
 }
 
-export function checkFile(file, allEnabled, baseline, path = file.path) {
+export function checkFile(file, allEnabled, baseline, path = file.path, stats = null) {
   const language = getLanguage(file.path);
   if (!language) {
     return [];
@@ -945,13 +945,12 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
   const context = file.markerContext || markerContext(file.path, markerLines, file.fenceKnown);
   const { fenced } = context;
   const ignoreLines = file.skipMarkers ? [] : context.lines;
-  const fileIgnored = ignoredRulesForFile(ignoreLines);
+  const fileIgnored = file.skipMarkers ? null : mergeIgnored(ignoredRulesForFile(ignoreLines), file.fileIgnored || null);
   if (fileIgnored === 'all') {
     return [];
   }
   const blocks = findIgnoredBlocks(ignoreLines);
   const nextLine = findNextLineIgnored(ignoreLines);
-  const enabled = fileIgnored ? new Set([...allEnabled].filter((id) => !fileIgnored.has(id))) : allEnabled;
 
   const info = {
     path: file.path,
@@ -962,7 +961,7 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
     isExample: isExampleFile(file.path),
   };
   const docInfo = { ...info, style: 'text' };
-  const rules = RULES.filter((rule) => rule.scope === 'line' && enabled.has(rule.id) && rule.appliesTo(info));
+  const rules = RULES.filter((rule) => rule.scope === 'line' && allEnabled.has(rule.id) && rule.appliesTo(info));
   const docRules = rules.filter((rule) => rule.appliesTo(docInfo));
   const comments = readAddedLineData(file, info, rules.some((rule) => rule.needsCode));
   const debugWrappers = info.extension === 'php' ? readPhpDebugWrappers(file, info, comments) : null;
@@ -970,13 +969,14 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
   const testRules = rules.filter((rule) => rule.appliesTo(testInfo));
   const testLines = info.extension === 'rs' && !info.isTest ? findRustTestLines(file.lines, comments) : new Set();
   const findings = [];
+  const hiddenRulesByLine = new Map();
 
   for (let i = 0; i < file.lines.length; i += 1) {
     const line = file.lines[i];
     const markerText = file.fenceKnown !== false && fenced?.has(line.number) ? line.text.replace(EXAMPLE_SCOPE, '') : line.text;
     const ownIgnored = file.skipMarkers ? null : ignoredRulesFor(markerText);
     const ignored = mergeIgnored(mergeIgnored(ownIgnored, blocks.get(line.number)?.rules), nextLine.get(line.number));
-    if (line.text.length > MAX_LINE_LENGTH || ignored === 'all') {
+    if (line.text.length > MAX_LINE_LENGTH) {
       continue;
     }
     if (comments[i].isMarkup && comments[i].comment === null) {
@@ -1010,13 +1010,39 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
     const contexts = lineComments && lineComments.length > 1
       ? lineComments.map((comment) => ({ ...baseCtx, comment }))
       : [baseCtx];
+    const hiddenRules = new Set();
+    if (fileIgnored || ignored) {
+      for (const rule of activeRules) {
+        if (fileIgnored?.has(rule.id) || ignored === 'all' || ignored?.has(rule.id)) {
+          hiddenRules.add(rule.id);
+        }
+      }
+    }
+    if (stats && hiddenRules.size > 0) {
+      hiddenRulesByLine.set(line.number, hiddenRules);
+    }
     for (const rule of activeRules) {
-      if (ignored && ignored.has(rule.id)) {
+      if (!contexts.some((ctx) => rule.check(ctx))) {
         continue;
       }
-      if (contexts.some((ctx) => rule.check(ctx))) {
-        if (baseline?.hides(rule.id, path, line.text)) continue;
-        findings.push({ rule: rule.id, weight: rule.weight, message: rule.messageFor?.(activeInfo) ?? rule.message, file: file.path, line: line.number });
+      if (hiddenRules.has(rule.id)) {
+        continue;
+      }
+      if (baseline?.hides(rule.id, path, line.text)) continue;
+      findings.push({ rule: rule.id, weight: rule.weight, message: rule.messageFor?.(activeInfo) ?? rule.message, file: file.path, line: line.number });
+    }
+  }
+
+  if (hiddenRulesByLine.size > 0) {
+    const wouldBe = rulesByLine(file, allEnabled);
+    const reported = new Set(findings.map((finding) => `${finding.rule}:${finding.line}`));
+    for (const [lineNumber, hidden] of hiddenRulesByLine) {
+      const found = wouldBe.get(lineNumber);
+      if (!found) continue;
+      for (const rule of hidden) {
+        if (found.has(rule) && !reported.has(`${rule}:${lineNumber}`)) {
+          if (stats) stats.suppressed += 1;
+        }
       }
     }
   }
@@ -1065,7 +1091,7 @@ function readAuthoredLines(message) {
   return [ownSubject, ...body].filter((line) => !line.trimStart().startsWith('>'));
 }
 
-export function checkCommit(commit, enabled) {
+export function checkCommit(commit, enabled, stats = null) {
   const rules = RULES.filter((rule) => {
     if (!enabled.has(rule.id)) {
       return false;
@@ -1076,17 +1102,16 @@ export function checkCommit(commit, enabled) {
 
   for (const text of readAuthoredLines(commit.message)) {
     const ignored = ignoredRulesFor(text);
-    if (ignored === 'all') {
-      continue;
-    }
     const ctx = { text, comment: null, isCommentLine: false, previousIsComment: false, next: null, file: COMMIT_TEXT };
     for (const rule of rules) {
-      if (ignored && ignored.has(rule.id)) {
+      if (!rule.check(ctx)) {
         continue;
       }
-      if (rule.check(ctx)) {
-        findings.push({ rule: rule.id, weight: rule.weight, message: rule.message, commit: commit.sha.slice(0, 7) });
+      if (ignored === 'all' || ignored?.has(rule.id)) {
+        if (stats) stats.suppressed += 1;
+        continue;
       }
+      findings.push({ rule: rule.id, weight: rule.weight, message: rule.message, commit: commit.sha.slice(0, 7) });
     }
   }
 

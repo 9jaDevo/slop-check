@@ -356,6 +356,8 @@ In Markdown and MDX code fences, file and block markers are examples. A line or 
 
 A next-line, file or block marker must start a line or follow a comment opener (`//`, `/*`, `*`, `#`, `--`, `<!--`), so prose that only names it does nothing, and `slop-check-ignore-startup` is not a marker. A longer string that holds a comment opener and then the marker still counts. Blocks do not nest: a second `-start` inside a block does nothing, and the first `-end` closes the block. A `-start` with no `-end` skips the rest of the file. The markers are read from the whole file, so a marker on an unchanged line counts; with `--stdin` only the diff's added lines are seen. When a file is skipped and nothing else is left to check, the report says how many files the marker skipped.
 
+A marker that hides a finding is counted in the report: `Markers hid 2 findings.` appears in the text and Markdown reports, and `--json` has the count in `suppressed`. A file marker with rule ids counts the findings it hides the same way. A whole-file marker with no rule ids skips the file instead; when other files are checked, the report says how many files file markers skipped, and `--json` has that count in `suppressedFiles`. The score and exit code do not change, and nothing is shown when the counts are 0.
+
 A marker stays behind when the line it was for is fixed, and can hide a new finding one day. `slop-check --all --report-unused-ignores`
 lists every marker that hides no finding, and in a list of rule ids the ids that hide none. It prints the list with `--quiet` too:
 
@@ -672,8 +674,9 @@ Exit codes: `0` done, `1` score above `--max-score` or a finding at or above `--
 Use `--exit-zero` to turn exit 1 into 0 for one run. The report still shows which
 limits failed, `passed` stays `false` in JSON, and errors still exit 2.
 
-`--json` prints `{ score, label, maxScore, failOn, passed, base, mode, files, skippedLarge, addedLines, findings }`,
+`--json` prints `{ score, label, maxScore, failOn, passed, base, mode, files, skippedLarge, suppressedFiles, suppressed, addedLines, findings }`,
 `baselined`, the number of hidden findings, when a baseline is read, `unusedIgnores` with `--report-unused-ignores`, and `range` when you give one.
+`suppressed` counts findings hidden by `slop-check-ignore` markers, and `suppressedFiles` counts files skipped by whole-file markers.
 `maxScore` is the active score limit (`number` or `null`), `failOn` is the active severity
 level (`"high"`, `"medium"`, `"low"` or `null`), and `passed` is `true` when the score does
 not exceed `maxScore` and no finding is at or above `failOn`. Each finding has `rule`, `weight`, `severity` (`"high"`, `"medium"` or `"low"`),

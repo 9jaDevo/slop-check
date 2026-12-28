@@ -1638,6 +1638,25 @@ test('--report-unused-ignores needs --all (#386)', (t) => {
   }
 });
 
+test('ignore markers report suppressed findings and skipped files without changing the exit code (#476)', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'app.js', 'debugger; // slop-check-ignore\n');
+  commitFile(dir, 'skipped.js', '// slop-check-ignore-file\ndebugger;\n');
+
+  const json = run(dir, ['--all', '--json', '--max-score', '0']);
+  assert.equal(json.code, 0);
+  const parsed = JSON.parse(json.stdout);
+  assert.equal(parsed.score, 0);
+  assert.equal(parsed.suppressed, 1);
+  assert.equal(parsed.suppressedFiles, 1);
+  assert.deepEqual(parsed.findings, []);
+
+  const text = run(dir, ['--all', '--max-score', '0']);
+  assert.equal(text.code, 0);
+  assert.match(text.stdout, /Markers hid 1 finding\./);
+  assert.match(text.stdout, /1 file skipped by file markers\./);
+});
+
 test('extends in .slopcheckrc.json applies base maxScore and exits 2 on missing or looping base (#286)', (t) => {
   const dir = makeDirtyBranch(t);
   writeFileSync(join(dir, 'base.json'), JSON.stringify({ maxScore: 10 }));

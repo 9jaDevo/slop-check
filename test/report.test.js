@@ -106,16 +106,47 @@ test('text report says when files were skipped by slop-check-ignore-file (#49)',
   assert.match(formatText(skipped, { color: false }), /Nothing to check\. Use --all to check every tracked file\.\n1 file skipped by file markers or Git attributes\.\n/);
   assert.match(formatText({ ...skipped, ignoredFiles: 3 }, { color: false, allHint: false }), /Nothing to check\.\n3 files skipped by file markers or Git attributes\.\n/);
   assert.ok(!formatText({ ...skipped, ignoredFiles: 0 }, { color: false }).includes('skipped'));
+  assert.match(formatText({ ...skipped, ignoredFiles: 0, suppressedFiles: 1 }, { color: false, allHint: false }), /Nothing to check\.\n1 file skipped by file markers\.\n/);
   assert.match(formatText({ ...skipped, skippedLarge: 2 }, { color: false, allHint: false }), /2 files skipped: over 1 MiB\./);
 });
 
 test('json report has the documented keys', () => {
   const parsed = JSON.parse(formatJson(RESULT));
-  assert.deepEqual(Object.keys(parsed), ['score', 'label', 'maxScore', 'failOn', 'passed', 'base', 'mode', 'files', 'skippedLarge', 'addedLines', 'findings']);
+  assert.deepEqual(Object.keys(parsed), ['score', 'label', 'maxScore', 'failOn', 'passed', 'base', 'mode', 'files', 'skippedLarge', 'suppressedFiles', 'suppressed', 'addedLines', 'findings']);
   assert.equal(parsed.maxScore, null);
   assert.equal(parsed.failOn, null);
   assert.equal(parsed.passed, true);
+  assert.equal(parsed.suppressed, 0);
+  assert.equal(parsed.suppressedFiles, 0);
   assert.equal(parsed.findings.length, 4);
+  const counted = JSON.parse(formatJson({ ...RESULT, suppressed: 2, suppressedFiles: 1 }));
+  assert.equal(counted.suppressed, 2);
+  assert.equal(counted.suppressedFiles, 1);
+});
+
+test('text report says how many findings markers hid and files file markers skipped (#476)', () => {
+  const result = { ...RESULT, suppressed: 2, suppressedFiles: 1 };
+  const text = formatText(result, { color: false });
+  assert.match(text, /Markers hid 2 findings\./);
+  assert.match(text, /1 file skipped by file markers\./);
+  assert.ok(!formatText(RESULT, { color: false }).includes('Markers hid'));
+  assert.ok(!formatText(RESULT, { color: false }).includes('skipped by file markers'));
+  assert.match(
+    formatText({ ...result, suppressed: 1, suppressedFiles: 2 }, { color: false }),
+    /Markers hid 1 finding\.\n2 files skipped by file markers\./,
+  );
+});
+
+test('markdown report keeps the marker counts, also when shortened (#476)', () => {
+  const md = formatMarkdown({ ...RESULT, suppressed: 2, suppressedFiles: 1 });
+  assert.match(md, /Markers hid 2 findings\./);
+  assert.match(md, /1 file skipped by file markers\./);
+  const shortened = formatMarkdown({
+    ...RESULT, suppressed: 2, suppressedFiles: 1, findings: Array(2000).fill(RESULT.findings[0]),
+  });
+  assert.match(shortened, /report cut short/);
+  assert.match(shortened, /Markers hid 2 findings\./);
+  assert.match(shortened, /1 file skipped by file markers\./);
 });
 
 test('json report adds severity without changing file or commit findings', () => {

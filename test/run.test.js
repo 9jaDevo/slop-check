@@ -1150,6 +1150,181 @@ test('a file skipped by slop-check-ignore-file is counted as skipped, not as che
   assert.equal(result.addedLines, 0);
 });
 
+test('the report counts findings hidden by line, next-line and block markers (#476)', (t) => {
+  const dir = makeRepo(t);
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  commitFile(
+    dir,
+    'app.js',
+    [
+      'debugger; // slop-check-ignore',
+      '// slop-check-ignore-next-line',
+      'try { save(); } catch (e) {}',
+      '// slop-check-ignore-start',
+      'const key = "YOUR_API_KEY";',
+      '// slop-check-ignore-end',
+      'save();',
+    ].join('\n') + '\n',
+  );
+
+  const result = runCheck({ cwd: dir, mode: 'branch' });
+  assert.deepEqual(result.findings, []);
+  assert.equal(result.suppressed, 3);
+  assert.equal(result.suppressedFiles, 0);
+  assert.equal(result.score, 0);
+  assert.equal(result.label, 'Hand-written');
+});
+
+test('staged changes report the findings two markers hid (#476)', (t) => {
+  const dir = makeRepo(t);
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  writeFileSync(join(dir, 'app.js'), 'debugger; // slop-check-ignore\ndebugger; // slop-check-ignore\n');
+  git(dir, 'add', 'app.js');
+
+  const result = runCheck({ cwd: dir, mode: 'staged' });
+  assert.deepEqual(result.findings, []);
+  assert.equal(result.files, 1);
+  assert.equal(result.addedLines, 2);
+  assert.equal(result.suppressed, 2);
+  assert.equal(result.suppressedFiles, 0);
+  assert.equal(result.score, 0);
+});
+
+test('a marker in a stdin diff counts the finding it hid (#476)', (t) => {
+  const dir = makeTempDir(t, 'slop-check-stdin-');
+  const diffText = '--- a/app.js\n+++ b/app.js\n@@ -0,0 +1,2 @@\n+debugger; // slop-check-ignore\n+debugger; // slop-check-ignore\n';
+  const result = runCheck({ cwd: dir, mode: 'stdin', diffText });
+  assert.deepEqual(result.findings, []);
+  assert.equal(result.suppressed, 2);
+  assert.equal(result.suppressedFiles, 0);
+
+  const skipped = '--- a/skipped.js\n+++ b/skipped.js\n@@ -0,0 +1,2 @@\n+// slop-check-ignore-file\n+debugger;\n';
+  const skippedResult = runCheck({ cwd: dir, mode: 'stdin', diffText: skipped });
+  assert.equal(skippedResult.suppressedFiles, 1);
+  assert.equal(skippedResult.suppressed, 0);
+});
+
+test('a file marker with rule ids counts the findings it hides (#476)', (t) => {
+  const dir = makeRepo(t);
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  commitFile(
+    dir,
+    'app.js',
+    [
+      '// slop-check-ignore-file empty-catch',
+      'try { save(); } catch (e) {}',
+      'debugger;',
+    ].join('\n') + '\n',
+  );
+
+  const result = runCheck({ cwd: dir, mode: 'branch' });
+  assert.deepEqual(result.findings.map((f) => [f.rule, f.line]), [['debug-leftover', 3]]);
+  assert.equal(result.suppressed, 1);
+  assert.equal(result.suppressedFiles, 0);
+});
+
+test('a file marker with rule ids on an unchanged line counts the findings it hid (#476)', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'fixture.js', '// slop-check-ignore-file empty-catch, debug-leftover\nconst a = 1;\n');
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  writeFileSync(
+    join(dir, 'fixture.js'),
+    '// slop-check-ignore-file empty-catch, debug-leftover\nconst a = 1;\ndebugger;\nconst k = "YOUR_API_KEY";\n',
+  );
+  git(dir, 'add', 'fixture.js');
+
+  const result = runCheck({ cwd: dir, mode: 'branch' });
+  assert.deepEqual(result.findings.map((f) => [f.rule, f.line]), [['placeholder-value', 4]]);
+  assert.equal(result.suppressed, 1);
+});
+
+test('a whole-file marker counts the file it skipped, and a marker that hides nothing adds 0 (#476)', (t) => {
+  const dir = makeRepo(t);
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  commitFile(dir, 'skipped.js', '// slop-check-ignore-file\ndebugger;\n');
+  commitFile(dir, 'real.js', 'debugger;\n');
+  commitFile(dir, 'quiet.js', 'save(); // slop-check-ignore\n');
+  commitFile(dir, 'quiet-rule.js', 'save(); // slop-check-ignore empty-catch\n');
+
+  const result = runCheck({ cwd: dir, mode: 'branch' });
+  assert.deepEqual(result.findings.map((f) => [f.rule, f.file]), [['debug-leftover', 'real.js']]);
+  assert.equal(result.suppressed, 0);
+  assert.equal(result.suppressedFiles, 1);
+  assert.equal(result.ignoredFiles, 1);
+});
+
+test('a marker on an unchanged line counts the finding it hid on an added line (#476)', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'app.js', '// slop-check-ignore-next-line\nconst a = 1;\n');
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  writeFileSync(join(dir, 'app.js'), '// slop-check-ignore-next-line\ndebugger;\n');
+  git(dir, 'add', 'app.js');
+
+  const result = runCheck({ cwd: dir, mode: 'branch' });
+  assert.deepEqual(result.findings, []);
+  assert.equal(result.suppressed, 1);
+});
+
+test('a block marker on unchanged lines counts the finding it hid on an added line (#476)', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'app.js', '// slop-check-ignore-start\nconst a = 1;\n// slop-check-ignore-end\n');
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  writeFileSync(join(dir, 'app.js'), '// slop-check-ignore-start\ndebugger;\n// slop-check-ignore-end\n');
+  git(dir, 'add', 'app.js');
+
+  const result = runCheck({ cwd: dir, mode: 'branch' });
+  assert.deepEqual(result.findings, []);
+  assert.equal(result.suppressed, 1);
+});
+
+test('a rule-id marker counts a finding that only appears without the comment (#476)', (t) => {
+  const dir = makeRepo(t);
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  commitFile(dir, 'app.js', 'debugger; // slop-check-ignore debug-leftover\n');
+
+  const result = runCheck({ cwd: dir, mode: 'branch' });
+  assert.deepEqual(result.findings, []);
+  assert.equal(result.suppressed, 1);
+});
+
+test('a marker that names another rule hides nothing (#476)', (t) => {
+  const dir = makeRepo(t);
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  commitFile(dir, 'app.js', 'try { save(); } catch (e) {} // slop-check-ignore debug-leftover\n');
+
+  const result = runCheck({ cwd: dir, mode: 'branch' });
+  assert.deepEqual(result.findings.map((f) => f.rule), ['empty-catch']);
+  assert.equal(result.suppressed, 0);
+});
+
+test('a marker in a commit message counts the finding it hid (#476)', (t) => {
+  const dir = makeRepo(t);
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  commitFile(dir, 'a.js', 'const a = 1;\n', 'feat: delve into details slop-check-ignore');
+
+  const result = runCheck({ cwd: dir, mode: 'branch' });
+  assert.deepEqual(result.findings, []);
+  assert.equal(result.suppressed, 1);
+});
+
+test('notebook markers count hidden findings and skipped files (#476)', (t) => {
+  const dir = makeRepo(t);
+  const code = 'try:\n    load()\nexcept:\n    pass\nprint("here")';
+  const notebook = (marker) => JSON.stringify({
+    cells: [{ cell_type: 'code', source: code }, { cell_type: 'code', source: marker }],
+  });
+  commitFile(dir, 'a.ipynb', notebook('# slop-check-ignore-file empty-catch'));
+  const partial = runCheck({ cwd: dir, mode: 'all', paths: ['a.ipynb'], notebooks: true });
+  assert.deepEqual(partial.findings.map((f) => f.rule), ['debug-leftover']);
+  assert.equal(partial.suppressed, 1);
+  assert.equal(partial.suppressedFiles, 0);
+
+  commitFile(dir, 'a.ipynb', notebook('# slop-check-ignore-file'));
+  const skipped = runCheck({ cwd: dir, mode: 'all', paths: ['a.ipynb'], notebooks: true });
+  assert.equal(skipped.suppressedFiles, 1);
+  assert.equal(skipped.suppressed, 0);
+});
+
 
 test('over-size files are counted when skipped in --all and untracked scans', (t) => {
   const dir = makeRepo(t);
