@@ -408,6 +408,15 @@ describe('restating-comment', () => {
     assert.ok(!ruleIds('a.js', lines('// Step 3: Return response headers.', 'return responseHeaders')).includes('restating-comment'));
     assert.ok(ruleIds('a.js', lines('// get user by id', 'const user = getUserById(id);')).includes('restating-comment'));
   });
+  test('leaves doc comments alone (#451)', () => {
+    assert.ok(!ruleIds('A.java', lines('/** The package name. */', 'private String packageName;')).includes('restating-comment'));
+    assert.ok(!ruleIds('A.java', lines('/** Clear an extension. */', 'public void clearExtension() {}')).includes('restating-comment'));
+    assert.ok(!ruleIds('a.dart', lines('/// The number of minutes per day.', 'static const int minutesPerDay = 60;')).includes('restating-comment'));
+    assert.ok(!ruleIds('a.ts', lines('/*! The package name. */', 'const packageName = 1;')).includes('restating-comment'));
+    assert.ok(!ruleIds('a.ts', lines('//! The package name.', 'const packageName = 1;')).includes('restating-comment'));
+    assert.ok(ruleIds('a.js', lines('// get user name', 'getUserName();')).includes('restating-comment'));
+    assert.ok(ruleIds('a.js', lines('/* get user name */', 'getUserName();')).includes('restating-comment'));
+  });
   test('needs the code line to be added right below', () => {
     assert.ok(!ruleIds('a.js', [[1, '// return the result'], [5, 'return result;']]).includes('restating-comment'));
   });
