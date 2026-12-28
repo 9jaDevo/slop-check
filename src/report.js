@@ -468,9 +468,12 @@ function renderMarkdown(result, text, options, fence = codeFence(text)) {
   if (options.marker) {
     lines.push(options.marker);
   }
+  lines.push(`### Slop score: ${result.score}/100 (${result.label})`, '');
+  const failed = [];
+  if (options.scoreLimitHit) failed.push(`\`max-score ${options.maxScore}\``);
+  if (options.failOnHit) failed.push(`\`fail-on ${options.failOn}\``);
+  if (failed.length) lines.push(`Failed ${failed.join(' and ')}.`, '');
   lines.push(
-    `### Slop score: ${result.score}/100 (${result.label})`,
-    '',
     `${fence}text`,
     text.trimEnd(),
     fence,
