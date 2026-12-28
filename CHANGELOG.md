@@ -28,6 +28,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- The Action fails with a message when `paths` has a brace list such as `packages/{a,b}` or a leading `!`.
+  It used to match no file and pass without checking anything
+  ([#455](https://github.com/tisankanj/slop-check/issues/455)).
 - Bumping a submodule no longer scores files inside it when Git's `diff.submodule` is set to `diff`
   ([#547](https://github.com/tisankanj/slop-check/pull/547), [@Pybsama](https://github.com/Pybsama)).
 - The GitLab Code Quality recipe in the README compares a merge request with its target branch, not always the
