@@ -939,6 +939,80 @@ test('an apostrophe in SQL hides no comment on the lines below it (#463)', () =>
   assert.deepEqual(ruleIds('a.sql', lines('\\i jobs/*.sql', '-- Let me check the join')), ['narration-comment']);
 });
 
+describe('Terraform comments (#473)', () => {
+  const findingLines = (path, ...texts) => checkFile({ path, lines: texts.map((text, i) => ({ number: i + 1, text })) }, DEFAULT_RULES)
+    .map((finding) => [finding.rule, finding.line]);
+
+  test('flags all three comment forms', () => {
+    for (const path of ['main.tf', 'prod.tfvars']) {
+      assert.deepEqual(
+        findingLines(path, '# Let me add the bucket', '// Let me add the policy', '/* Let me add the role */', 'resource "aws_s3_bucket" "b" {}'),
+        [['narration-comment', 1], ['narration-comment', 2], ['narration-comment', 3]],
+      );
+    }
+  });
+  test('reads every line of a block and the code after it', () => {
+    assert.deepEqual(
+      findingLines('main.tf', '/*', ' * Let me add the policy', '# Let me add the role', 'api_key = "YOUR_API_KEY"', '*/ api_key = "YOUR_API_KEY"', '# Let me add the bucket'),
+      [['narration-comment', 2], ['narration-comment', 3], ['placeholder-value', 5], ['narration-comment', 6]],
+    );
+  });
+  test('reads every comment on a line', () => {
+    assert.deepEqual(findingLines('main.tf', 'a = 1 /* Let me add the role */ // the default'), [['narration-comment', 1]]);
+    assert.deepEqual(findingLines('main.tf', '/* the default */// Let me add the role'), [['narration-comment', 1]]);
+  });
+  test('a /* in a string or a line comment hides nothing below it', () => {
+    for (const text of ['arn = "arn:aws:s3:::bucket/*"', 'arn = "${format("%s /*", var.arn)}"', '# files in /tmp /*', '// files in /tmp /*']) {
+      assert.deepEqual(findingLines('main.tf', text, 'api_key = "YOUR_API_KEY"', '# Let me add the role'), [['placeholder-value', 2], ['narration-comment', 3]], text);
+    }
+  });
+  test('a string whose ${...} runs over several lines is followed to its end', () => {
+    for (const end of [' ])}/*"', ' ])}//Let me add the policy"', ' ])} /* # Let me add the policy"', ' { b = "}" }])}/*"']) {
+      assert.deepEqual(
+        findingLines('main.tf', 'a = "${join("", [', '  "/*", # Let me add the user', '', '  var.b,', end, 'api_key = "YOUR_API_KEY"', '// Let me add the role'),
+        [['narration-comment', 2], ['placeholder-value', 6], ['narration-comment', 7]],
+        end,
+      );
+    }
+  });
+  test('a string opened before a gap in the diff hides nothing after it', () => {
+    const texts = [{ number: 1, text: 'a = "${join("", [' }, { number: 9, text: '} // Let me add the role' }];
+    assert.deepEqual(checkFile({ path: 'main.tf', lines: texts }, DEFAULT_RULES).map((finding) => finding.line), [9]);
+  });
+  test('the text of a heredoc holds no comments and hides nothing below it', () => {
+    const heredocs = [
+      ['user_data = <<EOF', 'EOF'],
+      ['user_data = <<-EOF', '  EOF'],
+      ['user_data = <<EOF', '  EOF'],
+      ['user_data = templatefile(<<-END-OF_FILE', 'END-OF_FILE'],
+      ['user_data = <<EOF\r', 'EOF\r'],
+    ];
+    for (const [open, close] of heredocs) {
+      assert.deepEqual(
+        findingLines('main.tf', open, '# Let me clean up', 'rm -rf /tmp/* /*', 'echo "EOF', close, '// Let me add the role'),
+        [['narration-comment', 6]],
+        JSON.stringify(open),
+      );
+    }
+  });
+  test('a heredoc opens only outside strings and comments', () => {
+    for (const text of ['a = "<<EOF"', '# run cat <<EOF', '// run cat <<EOF', '/* run cat <<EOF', 'a = "x <<EOF', 'a = 1//<<EOF', 'a = 1#<<EOF', 'a = 1/* <<EOF']) {
+      const [close, ...rest] = text.startsWith('/*') ? ['*/'] : [''];
+      assert.deepEqual(findingLines('main.tf', text, close, ...rest, '# Let me add the role'), [['narration-comment', 3]], text);
+    }
+  });
+  test('a script whose heredoc opens above the diff opens no block', () => {
+    for (const text of ['rm -rf /tmp/*', 'curl https://example.com/*', 'cp -r ${path.module}/* /srv', 'for f in $(pwd)/*; do', 'cp "$dir"/* /srv']) {
+      assert.deepEqual(findingLines('main.tf', text, 'EOF', 'api_key = "YOUR_API_KEY"'), [['placeholder-value', 3]], text);
+    }
+  });
+  test('reads a # or // after the star of a block line, and leaves a doc block alone', () => {
+    assert.deepEqual(findingLines('main.tf', '/*', ' * # Let me add the role', ' * // Let me add the policy', ' */'), [['narration-comment', 2], ['narration-comment', 3]]);
+    assert.deepEqual(findingLines('main.tf', '/**', ' * code omitted for brevity', ' */', '# code omitted for brevity'), [['placeholder-code', 4]]);
+    assert.deepEqual(findingLines('main.tf', '/*', ' * code omitted for brevity', ' */'), [['placeholder-code', 2]]);
+  });
+});
+
 describe('Zig, Solidity, PowerShell and Julia comments (#195)', () => {
   test('flags placeholder-code in Zig and Solidity files', () => {
     assert.deepEqual(
