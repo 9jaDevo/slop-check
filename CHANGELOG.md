@@ -7,6 +7,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- A leading `!` in `ignore` or `--ignore` takes matching paths back out of the built-in ignore list and earlier ignore entries, such as `!tools/build/**`
 - A rule in `.slopcheckrc.json` (`rules` and `overrides`) can now be set to `"warn"`: its findings
   are reported (`[warn]` in text, `"level": "warn"` in JSON, `note` in SARIF, `info` in GitLab,
   and `::notice` in GitHub Actions) without counting in the score, `--max-score` or `--fail-on`

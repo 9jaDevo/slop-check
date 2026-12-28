@@ -32,7 +32,7 @@
     },
     "ignore": {
       "type": "array",
-      "description": "Additional glob patterns to exclude from checking.",
+      "description": "Additional glob patterns to exclude from checking. A leading ! takes matching paths back out of the built-in ignore list and earlier ignore entries.",
       "items": {
         "type": "string",
         "minLength": 1
