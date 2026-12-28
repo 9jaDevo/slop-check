@@ -142,6 +142,42 @@ test('SQL reads block and line comments outside strings and optimizer hints', ()
   }
 });
 
+test('Terraform reads #, // and /* */ comments outside strings (#473)', () => {
+  const cases = [
+    ['# note', 'note'],
+    ['// note', 'note'],
+    ['/* note */', 'note'],
+    ['/** note */', 'note'],
+    ['count = 2 // note', 'note'],
+    ['count = 2 /* note */', 'note'],
+    ['ports = [80] /* http */ # note', 'note'],
+    ['}// note', 'note'],
+    ['}# note', 'note'],
+    ['tags = {/* note */}', 'note'],
+    ['source = "https://example.com" // note', 'note'],
+    ['arn = "arn:aws:s3:::bucket/*" # note', 'note'],
+    [String.raw`text = "a \" // b" // note`, 'note'],
+    ['arn = "${format("%s /*", "a // b")} // c" // note', 'note'],
+    ['text = "$${a" // note', 'note'],
+    ['text = "${var.a /* note */}"', 'note'],
+    ['source = "https://example.com"', null],
+    ['arn = "arn:aws:s3:::bucket/*"', null],
+    ['text = "a // b /* c # d"', null],
+    ['arn = "${format("%s /*", "a // b")} // c"', null],
+    ['text = "%{ if var.a != " // " }x%{ endif }"', null],
+    ['half = var.size / 2', null],
+    ['curl https://example.com', null],
+    ['rm -rf /tmp/*', null],
+  ];
+  for (const extension of ['tf', 'tfvars']) {
+    for (const [text, expected] of cases) {
+      assert.equal(getComment(text, 'hash', extension), expected, `${extension}: ${text}`);
+    }
+  }
+  assert.equal(getComment('// note', 'hash', 'toml'), null);
+  assert.equal(getComment('/* note */', 'hash', 'yml'), null);
+});
+
 test('returns null when there is no comment', () => {
   assert.equal(getComment('const a = b - c;', 'slash'), null);
   assert.equal(getComment('a = b', 'hash'), null);
