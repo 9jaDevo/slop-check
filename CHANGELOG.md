@@ -28,6 +28,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `debug-leftover` no longer flags `breakpoint()` or `console.debug(` inside strings, comments or method names
 - Bumping a submodule no longer scores files inside it when Git's `diff.submodule` is set to `diff`
   ([#547](https://github.com/tisankanj/slop-check/pull/547), [@Pybsama](https://github.com/Pybsama)).
 - The GitLab Code Quality recipe in the README compares a merge request with its target branch, not always the

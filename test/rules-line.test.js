@@ -295,6 +295,21 @@ describe('debug-leftover', () => {
     assertFlags('debug-leftover', 'a.py', 'print("here")');
     assertFlags('debug-leftover', 'a.py', 'print("debug:", user)');
   });
+  test('ignores breakpoint and console.debug in strings, comments and method names (#466)', () => {
+    assertClean('debug-leftover', 'a.py', 'HELP = "Call breakpoint() to stop here."');
+    assertClean('debug-leftover', 'a.py', 'run()  # you can add breakpoint() here');
+    assertClean('debug-leftover', 'a.py', 'def breakpoint():');
+    assertClean('debug-leftover', 'a.py', 'def breakpoint() -> None:');
+    assertClean('debug-leftover', 'a.py', 'obj.breakpoint()');
+    assertClean('debug-leftover', 'a.js', 'editor.breakpoint();');
+    assertClean('debug-leftover', 'a.js', 'const hint = "use console.debug( for details";');
+    assertClean('debug-leftover', 'a.js', 'run(); // console.debug(state) is too noisy');
+    assertFlags('debug-leftover', 'a.py', 'breakpoint()');
+    assertFlags('debug-leftover', 'a.py', 'if ready: breakpoint()');
+    assertFlags('debug-leftover', 'a.py', 'pdb.set_trace()');
+    assertFlags('debug-leftover', 'a.js', 'console.debug(x)');
+    assertFlags('debug-leftover', 'a.js', 'window.console.debug(x)');
+  });
   test('flags language-specific debugging calls only in their own files', () => {
     const cases = {
       py: ['print(f"{user=}")', 'import ipdb; ipdb.set_trace()', 'import pudb; pudb.set_trace()'],

@@ -160,11 +160,11 @@ const DEBUG_PYTHON_PRINT = new RegExp(
 // Both take arguments, as in `ipdb.set_trace(context=5)`.
 const PYTHON_DEBUGGER_CALL = /\b(?:ipdb|pudb)\.set_trace\(/;
 
-const DEBUG_OUTPUT = [
-  /^\s*debugger\s*;?\s*$/,
-  /\bbreakpoint\(\)/,
-  /\bpdb\.set_trace\(\)/,
-  /\bconsole\.debug\(/,
+const DEBUG_OUTPUT_CODE_ONLY = {
+  js: [/^\s*debugger\s*;?\s*$/, /\bconsole\.debug\(/],
+  py: [/(?<![\w$.])breakpoint\(\)(?!\s*(?:->|:))/, /\bpdb\.set_trace\(\)/],
+};
+const DEBUG_OUTPUT_TEXT = [
   /\bconsole\.log\(\s*(['"`])[A-Za-z]\w*:\s*\1\s*,/,
   DEBUG_CONSOLE_LOG,
 ];
@@ -1210,8 +1210,16 @@ export const RULES = [
       if (ctx.isCommentLine) {
         return false;
       }
-      if (matchesAny(ctx.text, DEBUG_OUTPUT)) {
+      if (matchesAny(ctx.text, DEBUG_OUTPUT_TEXT)) {
         return true;
+      }
+      const codeOnly = ctx.file.extension === 'py' ? DEBUG_OUTPUT_CODE_ONLY.py : (JAVASCRIPT_EXTENSIONS.includes(ctx.file.extension) ? DEBUG_OUTPUT_CODE_ONLY.js : null);
+      if (codeOnly) {
+        const marker = ctx.file.extension === 'py' ? '#' : '//';
+        const code = codeBeforeComment(withoutStrings(ctx.text), marker).replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '');
+        if (matchesAny(code, codeOnly)) {
+          return true;
+        }
       }
       const marker = ctx.file.extension === 'rb' ? '#' : '//';
       const printCall = DEBUG_PRINT_BY_EXTENSION[ctx.file.extension];
