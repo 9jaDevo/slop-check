@@ -339,27 +339,26 @@ const QUOTED_SECRET_NAME = `\\s*['"]${SECRET_NAME}['"]\\s*`;
 const NON_EMPTY_STRING = '(?:\'[^\']|"(?!#\\{)[^"]|`(?!\\$\\{)[^`])';
 const PYTHON_NON_EMPTY_STRING = `(?:[bB][rR]?|[rR][bB]?|[uU])?${NON_EMPTY_STRING}`;
 const JS_ENV_SECRET = `\\bprocess\\.env(?:\\??\\.${SECRET_NAME}|(?:\\?\\.)?\\[${QUOTED_SECRET_NAME}\\])!?`;
-const JS_SECRET_FALLBACKS = [
+const SECRET_FALLBACKS = [
   // JavaScript / TypeScript: process.env.NAME || 'x', process.env.NAME as string || 'x'
-  new RegExp(`${JS_ENV_SECRET}(?:\\s+(?:as|[|&])\\s*[^\\s|&;()]+)*\\s*(?:\\|\\||\\?\\?)=?\\s*${NON_EMPTY_STRING}`, 'g'),
+  new RegExp(`${JS_ENV_SECRET}(?:\\s+(?:as|[|&])\\s*[^\\s,|&;()]+)*\\s*(?:\\|\\||\\?\\?)=?\\s*${NON_EMPTY_STRING}`, 'g'),
   // Parenthesized TypeScript cast: (process.env.NAME as string) || 'x', (<string>process.env.NAME) || 'x'
-  new RegExp(`(?<![\\w$.])\\(\\s*(?:<[^<>()\\n]+>\\s*)?${JS_ENV_SECRET}(?:\\s+as\\s+[^()\\n]+)?\\)+!?\\s*(?:\\|\\||\\?\\?)=?\\s*${NON_EMPTY_STRING}`, 'g'),
+  new RegExp(`(?<![\\w$.\\])]|[^=]>)\\(\\s*(?:<[^<>()\\n]+>\\s*)?${JS_ENV_SECRET}(?:\\s+as\\s+[^()\\n]+)?\\)!?\\s*(?:\\|\\||\\?\\?)=?\\s*${NON_EMPTY_STRING}`, 'g'),
   // Unparenthesized TypeScript prefix cast: <string>process.env.NAME || 'x'
   new RegExp(`(?<![\\w$.])<[^<>()\\n]+>\\s*${JS_ENV_SECRET}\\s*(?:\\|\\||\\?\\?)=?\\s*${NON_EMPTY_STRING}`, 'g'),
-];
-const PYTHON_SECRET_FALLBACKS = [
   // Python: os.getenv('NAME', 'x'), os.getenv('NAME', b'x'), os.environ.get('NAME') or 'x'
   new RegExp(`\\b(?:environ\\.get|getenv)\\(${QUOTED_SECRET_NAME}(?:,\\s*(?:default\\s*=\\s*)?|\\)\\s*or\\s+)${PYTHON_NON_EMPTY_STRING}`, 'g'),
-];
-const RUBY_SECRET_FALLBACKS = [
   // Ruby: ENV.fetch('NAME', 'x'), ENV.fetch('NAME') { 'x' }, ENV['NAME'] || 'x'
   new RegExp(`\\bENV\\.fetch\\(?${QUOTED_SECRET_NAME}(?:,\\s*|\\)\\s*\\{\\s*)${NON_EMPTY_STRING}`, 'g'),
   new RegExp(`\\bENV\\[${QUOTED_SECRET_NAME}\\]\\s*\\|\\|=?\\s*${NON_EMPTY_STRING}`, 'g'),
 ];
-const ENV_DESTRUCTURE_TARGET = /\}\s*=\s*process(?:\?\.)?\.env\b/g;
+// `} = process.env`, but not a property of it, such as `} = process.env.config`.
+const ENV_DESTRUCTURE_TARGET = /\}\s*=\s*process\??\.env\b(?!\s*(?:\?\.|[.[]))/g;
 const DESTRUCTURED_SECRET_BINDING = new RegExp(
   `^(?:${SECRET_NAME}|\\[${QUOTED_SECRET_NAME}\\])(?:\\s*:\\s*[A-Za-z_$][\\w$]*)?\\s*=\\s*${NON_EMPTY_STRING}`,
 );
+// Most lines do not read the environment. This check first keeps the rule fast.
+const READS_ENVIRONMENT = /process\??\.env|environ|getenv|ENV/;
 const SECRET_FALLBACK_EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'vue', 'svelte', 'py', 'rb'];
 
 // False when `index` is in a comment or in the text of a string, so a message that only names the
@@ -506,12 +505,12 @@ function hasDestructuredSecretFallback(text, startsInString) {
 }
 
 function hasSecretFallback(ctx) {
+  if (!READS_ENVIRONMENT.test(ctx.text)) {
+    return false;
+  }
   const isJs = JAVASCRIPT_EXTENSIONS.includes(ctx.file.extension);
   const commentMarker = isJs ? '//' : '#';
-  const patterns = isJs
-    ? (ctx.text.includes('process') ? JS_SECRET_FALLBACKS : [])
-    : (ctx.file.extension === 'py' ? PYTHON_SECRET_FALLBACKS : RUBY_SECRET_FALLBACKS);
-  for (const pattern of patterns) {
+  for (const pattern of SECRET_FALLBACKS) {
     const isCodeAt = createCodeReader(ctx.text, commentMarker, ctx.startsInString);
     for (const match of ctx.text.matchAll(pattern)) {
       if (isCodeAt(match.index)) {
@@ -519,7 +518,7 @@ function hasSecretFallback(ctx) {
       }
     }
   }
-  return isJs && ctx.text.includes('process') && hasDestructuredSecretFallback(ctx.text, ctx.startsInString);
+  return isJs && hasDestructuredSecretFallback(ctx.text, ctx.startsInString);
 }
 
 // The copyright, registered and trademark signs count as pictographic in Unicode.
