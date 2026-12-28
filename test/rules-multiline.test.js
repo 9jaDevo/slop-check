@@ -26,7 +26,7 @@ describe('empty-catch', () => {
     assert.ok(ruleIds('a.go', lines('if err != nil {', '}')).includes('empty-catch'));
     assert.ok(ruleIds('a.go', lines('if err := write(); err != nil {', '}')).includes('empty-catch'));
     assert.ok(ruleIds('a.go', lines('if err := read(); err != nil {}')).includes('empty-catch'));
-    for (const names of ['_, err :=', 'n, err =', 'a, b, err :=', '_,err:=']) {
+    for (const names of ['_, err :=', 'n, err =', 'a, b, err :=', '_,err:=', 's.conn, err =']) {
       const check = `if ${names} r.Read(buf); err != nil {`;
       assert.ok(ruleIds('a.go', lines(`${check}}`)).includes('empty-catch'), check);
       assert.ok(ruleIds('a.go', lines(check, '}')).includes('empty-catch'), check);
