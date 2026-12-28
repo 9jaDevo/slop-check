@@ -258,7 +258,7 @@ describe('empty-catch', () => {
   });
 
   test('checks rescues in files with alternate Ruby names', () => {
-    for (const path of ['tasks/build.rake', 'pkg/Rakefile', 'Gemfile', 'pkg.gemspec', 'config.ru']) {
+    for (const path of ['tasks/build.rake', 'pkg/Rakefile', 'Gemfile', 'fastlane/Fastfile', 'pkg.gemspec', 'config.ru']) {
       assert.ok(ruleIds(path, lines('rescue', 'end')).includes('empty-catch'), path);
       assert.ok(!ruleIds(path, lines('rescue', '  raise', 'end')).includes('empty-catch'), path);
     }

@@ -220,10 +220,10 @@ slop-check checks these languages and file types:
 
 | Comment style | Languages |
 | --- | --- |
-| `//` | JavaScript, TypeScript, Java, Kotlin, Scala, Go, Rust, Swift, Dart, C, C++, Objective-C and Objective-C++ (.m, .mm), C#, PHP (also `#`, except `#[Attribute]`), Groovy, Zig, Solidity, SCSS, Less |
+| `//` | JavaScript, TypeScript, Java, Kotlin, Scala, Go, Rust, Swift, Dart, C, C++, Objective-C and Objective-C++ (.m, .mm), C#, PHP (also `#`, except `#[Attribute]`), Groovy (including `Jenkinsfile`), Zig, Solidity, SCSS, Less |
 | `/* */` | CSS |
 | `<!-- -->`, plus `<script>` and `<style>` blocks | HTML, Vue, Svelte |
-| `#` | Python, Ruby, Shell (sh, bash, zsh), PowerShell, YAML, TOML, Terraform, R, Perl, Elixir, Julia, Dockerfile, Containerfile, Makefile (.mk) |
+| `#` | Python, Ruby (including the build files below), Shell (sh, bash, zsh), PowerShell, YAML, TOML, Terraform, R, Perl, Elixir, Julia, Dockerfile, Containerfile, Makefile (.mk) |
 | `--` | SQL (also `/* */`, except `/*+ */` hints), Lua, Haskell |
 | Text | Markdown, MDX and plain text (buzzwords, plus template placeholders and chat replies (`chat-reply-markdown`) in Markdown) |
 | Code cells | Jupyter notebooks (`.ipynb`, CLI only) |
@@ -243,7 +243,8 @@ Swift `catch` blocks. `type-escape` covers TypeScript and Python. `debug-leftove
 `binding.pry`, `binding.irb`, `binding.break`, `binding.b` and `byebug`, PHP `var_dump`, `dd` and `dump`, and
 Python `pdb.set_trace()`, `ipdb.set_trace()`, `pudb.set_trace()`, `print(f"{x=}")` and `print("here")`.
 It also flags plain print calls with debug-only messages in Java, Go, C#, Kotlin, Ruby, Rust and PHP.
-Ruby checks also cover `Rakefile`, `Gemfile`, `.rake`, `.gemspec` and `.ru`
+Ruby checks also cover `Rakefile`, `Gemfile`, `Vagrantfile`, `Podfile`, `Fastfile`,
+`Appfile`, `Brewfile`, `Guardfile`, `.rake`, `.gemspec` and `.ru`
 files, and PHP checks also cover `.phtml` templates. Files in other languages
 are skipped.
 

@@ -11,6 +11,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
   `binding.break` and `binding.b`, also with arguments such as `context=5`. It skips mentions of these calls
   in strings and comments
   ([#529](https://github.com/tisankanj/slop-check/pull/529), [@Pybsama](https://github.com/Pybsama)).
+- Check `Jenkinsfile` as Groovy and `Vagrantfile`, `Podfile`, `Fastfile`, `Appfile`, `Brewfile` and
+  `Guardfile` as Ruby ([#480](https://github.com/tisankanj/slop-check/issues/480)).
 
 ### Fixed
 

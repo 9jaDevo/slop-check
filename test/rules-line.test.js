@@ -672,6 +672,13 @@ describe('change-history-comment', () => {
 });
 
 describe('narration-comment', () => {
+  test('checks build file comments but leaves quoted text alone', () => {
+    assertFlags('narration-comment', 'Podfile', '# Let me add this');
+    assertFlags('narration-comment', 'Jenkinsfile', '// Let me add this');
+    assertFlags('narration-comment', 'Jenkinsfile', '/* Let me add this */');
+    assertClean('narration-comment', 'Jenkinsfile', 'echo "// Let me add this"');
+  });
+
   test('reads every comment on a line that holds more than one (#494)', () => {
     assertFlags('narration-comment', 'a.js', '/* a */ f(); // Let me 3');
     assertFlags('narration-comment', 'a.js', '/* a */ // Let me 1');
