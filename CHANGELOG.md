@@ -14,6 +14,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- Bumping a submodule no longer scores files inside it when Git's `diff.submodule` is set to `diff`
+  ([#471](https://github.com/tisankanj/slop-check/issues/471)).
 - In HTML, Vue and Svelte, a comment right after a tag is read, and so is every comment on a line. A `<!--` in a
   quoted attribute stays text
   ([#531](https://github.com/tisankanj/slop-check/pull/531), [@25mohit](https://github.com/25mohit)).
