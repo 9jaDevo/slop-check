@@ -19,16 +19,31 @@ const POWERSHELL_EXTENSIONS = new Set(['ps1', 'psm1']);
 const POWERSHELL_BLOCK = { open: '<#', close: '#>', nest: false };
 const JULIA_BLOCK = { open: '#=', close: '=#', nest: true };
 const SQL_BLOCK = { open: '/*', close: '*/', nest: false };
-const HEREDOC_EXTENSIONS = new Set(['rb', ...SHELL_EXTENSIONS]);
+const PERL_EXTENSIONS = new Set(['pl', 'pm']);
+const TERRAFORM_EXTENSIONS = new Set(['tf', 'tfvars']);
+const HEREDOC_EXTENSIONS = new Set(['rb', ...SHELL_EXTENSIONS, ...PERL_EXTENSIONS, ...TERRAFORM_EXTENSIONS]);
 // Ruby heredocs take no space after `<<`, since `a << b` is a shift. Shell allows one,
 // and a backslash before the word, as in `cat << EOF` and `cat <<\EOF`.
 const RUBY_HEREDOC = /^<<([-~]?)(?:'(\w+)'|"(\w+)"|([A-Za-z_]\w*))/;
 const SHELL_HEREDOC = /^<<(-?)[ \t]*(?:'(\w+)'|"(\w+)"|\\?([A-Za-z_]\w*))/;
+// Perl allows a space only before a quoted word, and a quoted word can hold spaces.
+const PERL_HEREDOC = /^<<(~?)(?:[ \t]*'([^']+)'|[ \t]*"([^"]+)"|([A-Za-z_]\w*))/;
+const TERRAFORM_HEREDOC = /^<<(-?)()()([A-Za-z_][\w-]*)/;
 // Kotlin and Scala have raw strings between triple quotes, which run over many lines.
 const RAW_TRIPLE_QUOTE_EXTENSIONS = new Set(['kt', 'kts', 'scala']);
 const NESTED_COMMENT_EXTENSIONS = new Set(['rs', 'kt', 'kts', 'scala']);
 export const PHP_EXTENSIONS = new Set(['php', 'phtml']);
 const BACKTICK_EXTENSIONS = new Set(['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'go']);
+
+function getHeredocSyntax(extension) {
+  if (extension === 'rb') {
+    return RUBY_HEREDOC;
+  }
+  if (PERL_EXTENSIONS.has(extension)) {
+    return PERL_HEREDOC;
+  }
+  return TERRAFORM_EXTENSIONS.has(extension) ? TERRAFORM_HEREDOC : SHELL_HEREDOC;
+}
 
 export function getBlockCommentSyntax(extension) {
   if (POWERSHELL_EXTENSIONS.has(extension)) {
@@ -68,7 +83,7 @@ export function scanSlashBlock(text, start, extension, depth = 1) {
 }
 
 export function tracksMultilineStrings(extension) {
-  return extension === 'py' || extension === 'jl' || extension === 'sql' || extension === 'java' || extension === 'swift' || extension === 'rs' || RAW_TRIPLE_QUOTE_EXTENSIONS.has(extension)
+  return extension === 'py' || extension === 'toml' || extension === 'jl' || extension === 'sql' || extension === 'java' || extension === 'swift' || extension === 'rs' || RAW_TRIPLE_QUOTE_EXTENSIONS.has(extension)
     || POWERSHELL_EXTENSIONS.has(extension) || BACKTICK_EXTENSIONS.has(extension) || HEREDOC_EXTENSIONS.has(extension);
 }
 
@@ -195,10 +210,10 @@ function isRustLifetime(text, index) {
   return match !== null && text[index + match[0].length] !== "'";
 }
 
-// A `<<` that shifts bits instead of opening a heredoc: `a<<b` in Ruby, and anything
+// A `<<` that shifts bits instead of opening a heredoc: `a<<b` in Ruby and Perl, and anything
 // inside `((...))` arithmetic in shell, such as `$((1<<n))`.
 function isShift(text, index, extension) {
-  if (extension === 'rb') {
+  if (extension === 'rb' || PERL_EXTENSIONS.has(extension)) {
     return /[\w)\]}]/.test(text[index - 1] || '');
   }
   const before = text.slice(0, index);
@@ -560,15 +575,15 @@ function findInlineMarker(text, marker, extension, state, code) {
     if (quote) {
       // A backslash is plain text in a Go raw string and in shell single quotes.
       const literal = (extension === 'go' && quote === '`') || (quote === "'" && SHELL_EXTENSIONS.has(extension))
-        || (quote === '"""' && RAW_TRIPLE_QUOTE_EXTENSIONS.has(extension)) || rustRaw;
+        || (quote === '"""' && RAW_TRIPLE_QUOTE_EXTENSIONS.has(extension)) || (quote[0] === "'" && extension === 'toml') || rustRaw;
       if (char === '\\' && !literal) {
         continuedQuote = i === text.length - 1;
         i += 1;
       } else if (text.startsWith(quote, i)) {
         i += quote.length - 1;
-        // Extra quotes at the end of a Scala raw string belong to its contents.
-        if (extension === 'scala' && quote === '"""') {
-          while (text[i + 1] === '"') i += 1;
+        // Extra quotes at the end of a Scala raw string or a TOML string belong to its contents.
+        if ((extension === 'scala' || extension === 'toml') && quote.length === 3) {
+          while (text[i + 1] === quote[0]) i += 1;
         }
         quote = null;
         rustRaw = false;
@@ -599,7 +614,7 @@ function findInlineMarker(text, marker, extension, state, code) {
         continue;
       }
       if (text.startsWith('<<', i) && text[i - 1] !== '<' && text[i + 2] !== '<' && !isShift(text, i, extension)) {
-        const match = (extension === 'rb' ? RUBY_HEREDOC : SHELL_HEREDOC).exec(text.slice(i));
+        const match = getHeredocSyntax(extension).exec(text.slice(i));
         if (match) {
           state.heredocs.push({ word: match[2] || match[3] || match[4], indent: match[1] });
           i += match[0].length - 1;
@@ -642,7 +657,7 @@ function findInlineMarker(text, marker, extension, state, code) {
       }
       const triple = char.repeat(3);
       const multilineText = (extension === 'java' || extension === 'swift') && char === '"' && /^[ \t\f]*$/.test(text.slice(i + 3));
-      const tripleQuoted = extension === 'py' ? char !== '`'
+      const tripleQuoted = extension === 'py' || extension === 'toml' ? char !== '`'
         : multilineText || (RAW_TRIPLE_QUOTE_EXTENSIONS.has(extension) && char === '"');
       if (state && tripleQuoted && text.startsWith(triple, i)) {
         quote = triple;
@@ -665,10 +680,11 @@ function findInlineMarker(text, marker, extension, state, code) {
     const startsHere = text.startsWith(marker, i) || phpHash;
 
     // In shell, # inside a word (including $#) is not a comment marker.
-    const shellWord = HEREDOC_EXTENSIONS.has(extension) && extension !== 'rb'
+    const shellWord = SHELL_EXTENSIONS.has(extension)
       && !afterSpace && !/[;|&()<>]/.test(text[i - 1]);
     // A comment the rules do not read can still contain a delimiter we must ignore.
-    if (startsHere && !shellWord && (afterSpace || state)) {
+    // Perl uses # inside code too, as in $#list, and a real comment can still follow it.
+    if (startsHere && !shellWord && (afterSpace || (state && !PERL_EXTENSIONS.has(extension)))) {
       if (state) {
         state.quote = null;
         if (extension === 'rs') state.rustRaw = false;
@@ -1053,7 +1069,8 @@ export function consumeHeredocLine(text, extension, state) {
   }
   const { word, indent } = state.heredocs[0];
   let terminator = text;
-  if (indent && extension === 'rb') {
+  // Terraform allows an indent before the word, also without the `-`.
+  if (TERRAFORM_EXTENSIONS.has(extension) || (indent && !SHELL_EXTENSIONS.has(extension))) {
     terminator = terminator.replace(/^[ \t]*/, '');
   } else if (indent === '-') {
     terminator = terminator.replace(/^\t*/, '');

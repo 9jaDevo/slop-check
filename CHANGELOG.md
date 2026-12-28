@@ -14,6 +14,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 - In Markdown and MDX, `slop-check-ignore-file`, `-start` and `-end` in a code fence are examples. They no
   longer hide findings outside the fence, and `--report-unused-ignores` does not list them
   ([#522](https://github.com/tisankanj/slop-check/pull/522), [@jayantkjais](https://github.com/jayantkjais)).
+- Lines inside TOML `"""` and `'''` strings and inside Terraform and Perl heredocs are no longer read as
+  comments ([#483](https://github.com/tisankanj/slop-check/issues/483), [@arthurMPBBY](https://github.com/arthurMPBBY)).
 
 ## [1.10.0] - 2026-12-28
 
