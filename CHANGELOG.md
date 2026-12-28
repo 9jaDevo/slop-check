@@ -7,6 +7,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- A rule in `.slopcheckrc.json` (`rules` and `overrides`) can now be set to `"warn"`: its findings
+  are reported (`[warn]` in text, `"level": "warn"` in JSON, `note` in SARIF, `info` in GitLab,
+  and `::notice` in GitHub Actions) without counting in the score, `--max-score` or `--fail-on`
+  ([#283](https://github.com/tisankanj/slop-check/issues/283), [@monchorox](https://github.com/monchorox)).
 - `debug-leftover` catches Python `ipdb.set_trace()` and `pudb.set_trace()` and Ruby
   `binding.break` and `binding.b`, also with arguments such as `context=5`. It skips mentions of these calls
   in strings and comments

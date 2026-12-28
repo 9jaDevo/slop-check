@@ -287,7 +287,7 @@ Run `slop-check --init` to create a starter file in the repository root. It neve
 ```json
 {
   "$schema": "https://raw.githubusercontent.com/tisankanj/slop-check/v1.10.0/schema/slopcheckrc.schema.json",
-  "rules": { "em-dash": "on", "restating-comment": "off" },
+  "rules": { "em-dash": "on", "restating-comment": "off", "buzzword": "warn" },
   "ignore": ["docs/legacy/**", "**/*.generated.ts"],
   "overrides": [
     { "files": ["docs/**"], "rules": { "em-dash": "off" } },
@@ -301,6 +301,11 @@ Run `slop-check --init` to create a starter file in the repository root. It neve
 The `$schema` line is optional. It gives completion and typo warnings in editors that read JSON
 Schema, and it works from v1.6.0 on.
 
+Each rule in `rules` or `overrides` accepts `"on"`, `"off"` or `"warn"`. Setting a rule to
+`"warn"` keeps it running and reports its findings (marked `[warn]` in text, `"level": "warn"` in
+JSON, `note` in SARIF, `info` in GitLab, and `::notice` in GitHub Actions), without counting them
+toward the score, `--max-score` or `--fail-on`.
+
 `ignore` supports `**`, `*` and `?` glob patterns. You can use folder names such as
 `docs` or `docs/` to ignore a folder and its contents at any depth, or explicit
 patterns such as `./docs/**` and `/docs/**`. `/docs/` and `./docs/` match only the
@@ -310,7 +315,7 @@ and leading negation are not supported and produce a warning in config patterns.
 `[` and `]` match themselves, so a route folder such as `app/[slug]/**` works as
 written, but `[abc]` ranges are not supported.
 
-`overrides` turns rules `"on"` or `"off"` for matching paths without ignoring the
+`overrides` sets rules to `"on"`, `"off"` or `"warn"` for matching paths without ignoring the
 rest of the rules on those files. Each entry takes `files` (using the same glob
 patterns as `ignore`) and `rules`. Later entries win over earlier ones, and every
 matching entry wins over the top-level `rules`. Commit messages have no path, so

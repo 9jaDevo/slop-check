@@ -1216,3 +1216,22 @@ test('one paths selection written in different ways keeps one comment', async (t
   }
   assert.equal(markers.size, 1);
 });
+
+test('a rule set to "warn" emits ::notice and does not fail max-score or fail-on (#283)', async (t) => {
+  const { repo, env } = setup(t, {
+    inputs: { 'INPUT_MAX-SCORE': '0', 'INPUT_FAIL-ON': 'low', INPUT_COMMENT: 'false' },
+  });
+  git(repo, 'reset', '-q', '--hard', 'main');
+  commitFile(repo, '.slopcheckrc.json', '{"rules":{"empty-catch":"warn"}}');
+  commitFile(repo, 'old.js', 'try {\n  work();\n} catch (e) {}\n');
+
+  const { result, output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.deepEqual(result, { score: 0, failed: false });
+  assert.match(output, /^::notice file=old\.js,line=3,title=empty-catch::/m);
+  assert.doesNotMatch(output, /^::error file=old\.js/m);
+  assert.equal(
+    readFileSync(env.GITHUB_OUTPUT, 'utf8'),
+    'score=0\nfindings=1\nlabel=Hand-written\nhigh=0\nmedium=0\nlow=0\npassed=true\n',
+  );
+  assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /\[warn\] Error swallowed/);
+});
