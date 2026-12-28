@@ -1036,6 +1036,32 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
 // plus the commit-only rules.
 const COMMIT_TEXT = { path: '', style: 'text', extension: '', isTest: false, isExample: false };
 
+function* authoredCommitLines(message) {
+  let depth = 0;
+  for (const [index, raw] of message.split(/\r?\n/).entries()) {
+    // Only the subject can be a title copied by Git.
+    if (index === 0 && /^(?:fixup|squash|amend)! /.test(raw)) {
+      continue;
+    }
+    const line = index === 0 ? raw.replace(/^(?:Revert|Reapply) ".*"/, '') : raw;
+    if (line.trimStart().startsWith('>')) {
+      continue;
+    }
+
+    // Release notes can span lines or share a line with the author's words.
+    let text = '';
+    let start = 0;
+    for (const tag of line.matchAll(/<(\/?)blockquote(?:\s[^>]*)?>/gi)) {
+      if (depth === 0) {
+        text += line.slice(start, tag.index) + ' ';
+      }
+      depth = tag[1] ? Math.max(0, depth - 1) : depth + 1;
+      start = tag.index + tag[0].length;
+    }
+    yield depth === 0 ? text + line.slice(start) : text;
+  }
+}
+
 export function checkCommit(commit, enabled) {
   const rules = RULES.filter((rule) => {
     if (!enabled.has(rule.id)) {
@@ -1045,7 +1071,7 @@ export function checkCommit(commit, enabled) {
   });
   const findings = [];
 
-  for (const text of commit.message.split('\n')) {
+  for (const text of authoredCommitLines(commit.message)) {
     const ignored = ignoredRulesFor(text);
     if (ignored === 'all') {
       continue;

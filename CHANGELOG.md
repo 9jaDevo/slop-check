@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- Commit checks skip subjects copied by Git for reverts, reapplications and
+  autosquash, plus quoted messages and HTML blockquotes
+  ([#457](https://github.com/tisankanj/slop-check/issues/457)).
 - `placeholder-test` flags an empty test whose callback takes a parameter, such as
   `it('saves', async ({ page }) => {})` or `test('saves', t => {})`. A test that waits for `done`, `cb` or
   `callback` is still not flagged

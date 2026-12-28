@@ -18,6 +18,41 @@ test('flags em dashes (when on) and buzzwords in commit messages', () => {
   assert.deepEqual(ruleIds('feat: supercharge retries', DEFAULT_RULES), ['buzzword']);
 });
 
+test('skips the subject copied by git but checks the rest of the message', () => {
+  for (const subject of [
+    'Revert "feat: supercharge the cache"',
+    'Revert "rename "supercharge" in help text"',
+    'Reapply "feat: supercharge the cache"',
+    'fixup! feat: supercharge the cache',
+    'squash! feat: supercharge the cache',
+    'amend! feat: supercharge the cache',
+  ]) {
+    assert.deepEqual(ruleIds(subject, DEFAULT_RULES), [], subject);
+    assert.deepEqual(ruleIds(subject + '\n\nsupercharge retries', DEFAULT_RULES), ['buzzword'], subject);
+  }
+  assert.deepEqual(ruleIds('revert the supercharge flag', DEFAULT_RULES), ['buzzword']);
+  assert.deepEqual(ruleIds('Revert "supercharge the cache" after testing', DEFAULT_RULES), []);
+  assert.deepEqual(ruleIds('Revert "cache" to supercharge retries', DEFAULT_RULES), ['buzzword']);
+  assert.deepEqual(ruleIds('fix: cache\n\nfixup! supercharge retries', DEFAULT_RULES), ['buzzword']);
+});
+
+test('skips quoted lines and nested release notes but keeps author text and trailers', () => {
+  const message = [
+    'fix: update cache',
+    '',
+    '> supercharge retries',
+    '<blockquote cite="release">',
+    'supercharge retries',
+    '<blockquote>supercharge the cache</blockquote>',
+    'supercharge the cache',
+    '</blockquote> supercharge retries',
+    '',
+    'Co-Authored-By: Claude <noreply@anthropic.com>',
+  ].join('\n');
+  assert.deepEqual(ruleIds(message, ALL_RULES), ['buzzword', 'ai-attribution']);
+  assert.deepEqual(ruleIds('supercharge retries <blockquote>quoted</blockquote>', DEFAULT_RULES), ['buzzword']);
+});
+
 test('commit findings carry the short sha', () => {
   const findings = checkCommit({ sha: SHA, message: 'feat: supercharge retries' }, DEFAULT_RULES);
   assert.deepEqual(findings, [

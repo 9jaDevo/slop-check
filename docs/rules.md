@@ -11,6 +11,13 @@ Turn any rule on or off in `.slopcheckrc.json`:
 
 This file is full of bad examples on purpose, so the repo's own config ignores it.
 
+In commit messages, the checker skips a subject copied by Git, such as
+`Revert "feat: supercharge the cache"`, `Reapply "..."`, or the title after
+`fixup!`, `squash!` or `amend!`. It also skips lines starting with `>` and
+text inside HTML `<blockquote>` tags. It still checks the author's own words
+and trailers. For example, `revert the supercharge flag` still triggers
+`buzzword`.
+
 ---
 
 ## empty-catch
