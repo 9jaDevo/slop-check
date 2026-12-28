@@ -694,17 +694,24 @@ that moves to another line gets a new fingerprint.
 ```yaml
 slop-check:
   image: node:20
+  rules:
+    # Run in merge request pipelines, and on the default branch so GitLab has a report to compare with.
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   script:
-    # GitLab checks out only the pipeline's branch, so fetch the default branch and its history.
-    - git fetch --quiet origin "+refs/heads/$CI_DEFAULT_BRANCH:refs/remotes/origin/$CI_DEFAULT_BRANCH"
+    # In a merge request, compare with its target branch; otherwise with the default branch.
+    - BASE="${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-$CI_DEFAULT_BRANCH}"
+    # GitLab checks out only the pipeline's branch, so fetch the base branch and the history.
+    - git fetch --quiet origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
     - git fetch --quiet --unshallow || true
-    - npx @tisankan/slop-check "origin/$CI_DEFAULT_BRANCH" --format gitlab --output gl-code-quality-report.json
+    - npx @tisankan/slop-check "origin/$BASE" --format gitlab --output gl-code-quality-report.json
   artifacts:
     reports:
       codequality: gl-code-quality-report.json
 ```
 
-`--output` also shows the findings in the job log. It needs v1.10.0 or later.
+In a merge request, the report covers only the commits the merge request adds to its target branch, so a release
+branch's own findings are not listed. `--output` also shows the findings in the job log. It needs v1.10.0 or later.
 
 Commit-level findings have no file and line, so they are not in the report. `--format` cannot be combined
 with `--json` or `--badge`; use one of them per run.
