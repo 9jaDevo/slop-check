@@ -7,6 +7,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- `secret-fallback` catches `process.env` destructuring defaults, TypeScript casts, `<script>`
+  blocks in Vue and Svelte files (leaving templates alone), and Python bytes fallbacks such as
+  `b'dev'`
+  ([#542](https://github.com/tisankanj/slop-check/pull/542), [@monchorox](https://github.com/monchorox)).
 - `chat-reply-commit` catches chat replies pasted into commit messages, including
   `Here's a commit message` and `I hope this helps!`
   ([#540](https://github.com/tisankanj/slop-check/pull/540), [@Pybsama](https://github.com/Pybsama)).
