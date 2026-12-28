@@ -1336,6 +1336,7 @@ describe('chat-reply-markdown', () => {
     assertClean('chat-reply-markdown', 'README.md', "I've added a cache to the build step.");
     assertClean('chat-reply-markdown', 'README.md', '> I hope this helps, the cache is cleared.');
     assertClean('chat-reply-markdown', 'README.md', 'Here is the complete list of options.');
+    assertClean('chat-reply-markdown', 'README.md', 'Here is the commit message:');
   });
 
   test('does not flag chat replies inside a code fence', () => {
