@@ -7,6 +7,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- `secret-fallback` catches `process.env` destructuring defaults, TypeScript casts, `<script>`
+  blocks in Vue and Svelte files (leaving templates alone), and Python bytes fallbacks such as
+  `b'dev'`
+  ([#427](https://github.com/tisankanj/slop-check/issues/427), [@monchorox](https://github.com/monchorox)).
 - `debug-leftover` catches Python `ipdb.set_trace()` and `pudb.set_trace()` and Ruby
   `binding.break` and `binding.b`, also with arguments such as `context=5`. It skips mentions of these calls
   in strings and comments

@@ -1434,4 +1434,80 @@ describe('secret-fallback', () => {
     assertClean('secret-fallback', 'examples/a.js', "const secret = process.env.JWT_SECRET || 'x';");
     assertClean('secret-fallback', 'a.js', "const secret = process.env.JWT_SECRET || 'changeme';");
   });
+  test('flags process.env destructuring defaults and leaves non-defaults and other objects alone (#427)', () => {
+    assertFlags('secret-fallback', 'a.js', "const { JWT_SECRET = 'dev' } = process.env;");
+    assertFlags('secret-fallback', 'a.js', 'const { PORT = "3000", JWT_SECRET: secret = "dev" } = process.env;');
+    assertFlags('secret-fallback', 'a.js', "let { ['API_KEY']: apiKey = `dev` } = process.env;");
+    assertFlags('secret-fallback', 'a.ts', "const { JWT_SECRET = 'dev' } = process.env as NodeJS.ProcessEnv;");
+    assertClean('secret-fallback', 'a.js', "const { JWT_SECRET = '' } = process.env;");
+    assertClean('secret-fallback', 'a.js', 'const { JWT_SECRET } = process.env;');
+    assertClean('secret-fallback', 'a.js', "const { JWT_SECRET = 'dev' } = options;");
+    assertClean('secret-fallback', 'a.js', "const { TOKEN_TTL = '3600' } = process.env;");
+    assertClean('secret-fallback', 'a.js', 'const { A = "{ JWT_SECRET = \'dev\' }" } = process.env;');
+    assertClean('secret-fallback', 'a.js', 'const { JWT_SECRET = `${config.secret}` } = process.env;');
+    assertClean('secret-fallback', 'a.js', "// const { JWT_SECRET = 'dev' } = process.env;");
+  });
+  test('flags TypeScript casts on process.env (#427)', () => {
+    assertFlags('secret-fallback', 'b.ts', "const s = (process.env.JWT_SECRET as string) || 'dev';");
+    assertFlags('secret-fallback', 'b.ts', "const s = (process.env.JWT_SECRET as string | undefined) ?? 'dev';");
+    assertFlags('secret-fallback', 'b.ts', "const s = (process.env['API_TOKEN'] as string) || 'dev';");
+    assertFlags('secret-fallback', 'b.ts', "const s = (<string>process.env.JWT_SECRET) || 'dev';");
+    assertFlags('secret-fallback', 'b.ts', "const s = process.env.JWT_SECRET as string || 'dev';");
+    assertClean('secret-fallback', 'b.ts', "const s = (process.env.JWT_SECRET as string) || '';");
+    assertClean('secret-fallback', 'b.ts', "const s = (process.env.TOKEN_TTL as string) || '3600';");
+    assertClean('secret-fallback', 'b.ts', "const s = readSecret(process.env.JWT_SECRET) || 'dev';");
+  });
+  test('flags Vue and Svelte scripts while ignoring template and style blocks (#427)', () => {
+    assert.deepEqual(
+      ruleIds('c.vue', [
+        '<template>',
+        "  <p>const s = process.env.JWT_SECRET || 'dev';</p>",
+        "  <p>{{ process.env.JWT_SECRET || 'dev' }}</p>",
+        "  <div>x</div> <!-- process.env.JWT_SECRET || 'dev' -->",
+        '</template>',
+        '<script setup lang="ts">',
+        "const s = process.env.JWT_SECRET || 'dev';",
+        "const t = (process.env.API_TOKEN as string) ?? 'dev';",
+        '</script>',
+        '<style>',
+        ".note::after { content: \"process.env.JWT_SECRET || 'dev'\"; }",
+        '</style>',
+      ]).filter((id) => id === 'secret-fallback'),
+      ['secret-fallback', 'secret-fallback'],
+    );
+    assert.deepEqual(
+      ruleIds('c.svelte', [
+        '<script>',
+        "  const { JWT_SECRET = 'dev' } = process.env;",
+        '</script>',
+        "<p>const s = process.env.JWT_SECRET || 'dev';</p>",
+      ]).filter((id) => id === 'secret-fallback'),
+      ['secret-fallback'],
+    );
+  });
+  test('flags Python bytes fallbacks and leaves empty bytes alone (#427)', () => {
+    assertFlags('secret-fallback', 'd.py', "k = os.getenv('SECRET_KEY', b'dev')");
+    assertFlags('secret-fallback', 'd.py', 'k = os.environ.get("SECRET_KEY", b"dev")');
+    assertFlags('secret-fallback', 'd.py', "k = os.environ.get('SECRET_KEY') or rb'dev'");
+    assertFlags('secret-fallback', 'd.py', "k = getenv('API_KEY', default=br'dev')");
+    assertClean('secret-fallback', 'd.py', "k = os.getenv('SECRET_KEY', b'')");
+    assertClean('secret-fallback', 'd.py', "k = os.getenv('PASSWORD_MIN_LENGTH', b'8')");
+  });
+  test('reads a 10,000-character line in a few milliseconds (#427)', () => {
+    const rule = RULES.find((entry) => entry.id === 'secret-fallback');
+    const file = { extension: 'ts', isTest: false, isExample: false };
+    const lines = [
+      `const x = "${"process.env.JWT_SECRET || 'dev'; ".repeat(350)}";`,
+      `const { ${'A = "1", '.repeat(1200)}JWT_SECRET } = options;`,
+      `const y = ${'('.repeat(5000)}${'<'.repeat(5000)};`,
+      `const z = ${'process.env.JWT_SECRET as '.repeat(400)}string;`,
+    ];
+    const started = performance.now();
+    for (const text of lines) {
+      assert.ok(text.length >= 10000);
+      assert.equal(rule.check({ text, comment: null, isCommentLine: false, file }), false);
+    }
+    const elapsedMs = performance.now() - started;
+    assert.ok(elapsedMs < 50, `expected < 50ms for 10k-char lines, took ${elapsedMs.toFixed(2)}ms`);
+  });
 });
