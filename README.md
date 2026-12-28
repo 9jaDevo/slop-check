@@ -201,6 +201,7 @@ invalid inputs, Git errors, or a broken `.slopcheckrc.json`.
 | `empty-catch` | high | `catch (e) {}`, `except: pass`, `if err != nil {}` and empty Ruby, PowerShell or Swift catch-all handlers |
 | `focused-test` | high | Focused JavaScript and TypeScript tests (`it.only()`, `fit()`), RSpec examples and groups (`:focus`, `fdescribe`), and Ginkgo calls (`FIt`, `FDescribe`) |
 | `placeholder-code` | high | `// ... existing code ...`, `// code unchanged`, `// TODO: implement`, Kotlin `TODO()` and C# `throw new NotImplementedException()` outside test files |
+| `edit-marker` | high | `<<<<<<< SEARCH`, `>>>>>>> REPLACE`, `*** Begin Patch`, `*** Update File: ` |
 | `placeholder-test` | medium | `expect(true).toBe(true)`, `it('...', () => {})`, `assert True`, `def test_x(): pass` |
 | `catch-rethrow` | medium | A catch block that only rethrows |
 | `debug-leftover` | medium | `debugger`, `console.log('user:', user)`, `breakpoint()`, `ipdb.set_trace()`, `dbg!`, `binding.pry`, `binding.break`, `var_dump()`, `print(f"{x=}")` |

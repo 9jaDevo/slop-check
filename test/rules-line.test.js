@@ -115,6 +115,34 @@ describe('placeholder-code', () => {
   });
 });
 
+describe('edit-marker', () => {
+  test('flags edit blocks and conflict markers in code files', () => {
+    for (const line of [
+      '<<<<<<< SEARCH',
+      '>>>>>>> REPLACE',
+      '<<<<<<< HEAD',
+      '*** Begin Patch',
+      '*** End Patch',
+      '*** Update File: src/b.py',
+      '*** Add File: src/c.py',
+      '*** Delete File: src/d.py',
+    ]) {
+      assertFlags('edit-marker', 'src/a.py', line);
+    }
+  });
+
+  test('leaves separators, prose, indented markers, tests, fixtures and Markdown alone', () => {
+    for (const line of ['=======', 'a <<<<<<< b', '  <<<<<<< SEARCH', '<<<<<<<< SEARCH', '*** Begin Patchwork']) {
+      assertClean('edit-marker', 'src/a.py', line);
+    }
+    assertClean('edit-marker', 'test/a.py', '<<<<<<< SEARCH');
+    assertClean('edit-marker', 'test/fixtures/a.py', '<<<<<<< SEARCH');
+    assertClean('edit-marker', 'README.md', '<<<<<<< SEARCH');
+    assertClean('edit-marker', 'src/a.html', '<<<<<<< SEARCH');
+    assertClean('edit-marker', 'src/a.vue', '<<<<<<< SEARCH');
+  });
+});
+
 describe('focused-test', () => {
   test('flags focused RSpec blocks and metadata', () => {
     for (const line of [
