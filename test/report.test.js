@@ -204,6 +204,43 @@ test('baseline count survives a shortened Markdown report', () => {
   assert.match(md, /2000 high, 0 medium, 0 low\./);
 });
 
+test('markdown summary preserves the complete report beyond the comment limit', () => {
+  const findings = Array.from({ length: 2000 }, (_, index) => ({ ...RESULT.findings[0], line: index + 1 }));
+  const md = formatMarkdown({ ...RESULT, findings }, { maxBytes: 1024 * 1024 - 1 });
+  assert.ok(Buffer.byteLength(md) < 1024 * 1024);
+  assert.doesNotMatch(md, /report cut short/);
+  assert.equal((md.match(/Error swallowed\./g) || []).length, findings.length);
+  assert.equal(formatMarkdown(RESULT, { maxBytes: 1024 * 1024 - 1 }), formatMarkdown(RESULT));
+});
+
+test('a shortened summary counts UTF-8 bytes and names the omitted findings', () => {
+  const findings = Array.from({ length: 1200 }, (_, index) => ({
+    ...RESULT.findings[0], file: 'unicode.js', line: index + 1, message: 'é'.repeat(500),
+  }));
+  const md = formatMarkdown({ ...RESULT, findings }, {
+    maxBytes: 1024 * 1024 - 1, fullReport: 'in the job log',
+  });
+  const shown = (md.match(/^unicode\.js:\d+  empty-catch  é+$/gm) || []).length;
+  assert.ok(shown > 0 && shown < findings.length);
+  assert.ok(Buffer.byteLength(md) < 1024 * 1024);
+  assert.ok(md.includes(`${findings.length - shown} findings not shown`));
+  assert.match(md, /see the full report in the job log/);
+});
+
+test('the summary byte budget includes Markdown wrappers and fences', () => {
+  const findings = Array.from({ length: 30 }, (_, index) => ({
+    ...RESULT.findings[0], file: 'a````b.js', line: index + 1, message: '界'.repeat(20),
+  }));
+  const marker = '<!-- ' + 'x'.repeat(180) + ' -->';
+  const md = formatMarkdown({ ...RESULT, findings }, { maxBytes: 1000, marker });
+  assert.ok(Buffer.byteLength(md) <= 1000);
+  assert.ok(md.startsWith(marker));
+  const fence = /^(`+)text$/m.exec(md)[1];
+  assert.ok(fence.length > 4);
+  assert.ok(md.includes(`\n${fence}\n`));
+  assert.match(md, /findings not shown/);
+});
+
 test('markdown report matches action summary structure and supports optional marker (#282)', () => {
   const md = formatMarkdown(RESULT, { version: '1.5.0' });
   assert.match(md, /^### Slop score: 7\/100 \(Mostly human\)\n\n```text\n/);

@@ -12,6 +12,7 @@ import { runCheck } from './run.js';
 const MARKER = '<!-- slop-check -->';
 const ZERO_SHA = '0'.repeat(40);
 const API_TIMEOUT_MS = 10000;
+const MAX_STEP_SUMMARY_BYTES = 1024 * 1024 - 1;
 
 function parseBooleanInput(raw) {
   const normalized = (raw || '').trim().toLowerCase();
@@ -181,8 +182,8 @@ function commentMarker(folder, paths = []) {
   return `<!-- slop-check: ${folder ? `${encodeURIComponent(folder)} ` : ''}paths ${hash} -->`;
 }
 
-function buildReport(result, marker = MARKER) {
-  return formatMarkdown(result, { marker, docsUrl: docsUrl(), fullReport: 'in the job log' });
+function buildReport(result, marker = MARKER, maxBytes) {
+  return formatMarkdown(result, { marker, docsUrl: docsUrl(), fullReport: 'in the job log', maxBytes });
 }
 
 // Only a personal access token can read /user. GITHUB_TOKEN is refused, and it posts as a bot.
@@ -409,13 +410,13 @@ export async function runAction({ env, fetchFn, cwd }) {
     writeAnnotations(result.findings);
   }
   const marker = commentMarker(folder, inputs.paths);
-  const report = buildReport(result, marker);
   if (env.GITHUB_STEP_SUMMARY) {
-    appendFileSync(env.GITHUB_STEP_SUMMARY, report);
+    appendFileSync(env.GITHUB_STEP_SUMMARY, buildReport(result, marker, MAX_STEP_SUMMARY_BYTES));
   }
 
   const prNumber = event.pull_request ? event.pull_request.number : null;
   if (inputs.comment && prNumber && inputs.token) {
+    const report = buildReport(result, marker);
     let failedStatus;
     try {
       const createIfMissing = inputs.comment === true || result.findings.length > 0;
@@ -423,7 +424,7 @@ export async function runAction({ env, fetchFn, cwd }) {
     } catch (error) {
       failedStatus = error.message;
     }
-    // Fork PRs get a read-only token. The job summary still has the full report.
+    // Fork PRs get a read-only token. The job summary does not need the token.
     if (failedStatus) {
       process.stdout.write(`::warning::slop-check could not post the PR comment (${failedStatus}). The job summary has the report.\n`);
     }

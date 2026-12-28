@@ -11,6 +11,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
   `it('saves', async ({ page }) => {})` or `test('saves', t => {})`. A test that waits for `done`, `cb` or
   `callback` is still not flagged
   ([#525](https://github.com/tisankanj/slop-check/pull/525), [@jay23606](https://github.com/jay23606)).
+- The GitHub Action uses its larger step-summary byte limit separately from the PR-comment limit,
+  and states how many findings do not fit if it must shorten the summary.
+
 - `disclaimer-comment` allows descriptions such as `Returns true if this is a mock location`. It still
   flags `This is a mock` and `This is a placeholder` at the start of a comment, or after a label such
   as `Note:` or `TODO`
