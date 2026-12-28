@@ -32,7 +32,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
   longer hide findings outside the fence, and `--report-unused-ignores` does not list them
   ([#522](https://github.com/tisankanj/slop-check/pull/522), [@jayantkjais](https://github.com/jayantkjais)).
 - Lines inside TOML `"""` and `'''` strings and inside Terraform and Perl heredocs are no longer read as
-  comments ([#483](https://github.com/tisankanj/slop-check/issues/483), [@arthurMPBBY](https://github.com/arthurMPBBY)).
+  comments ([#527](https://github.com/tisankanj/slop-check/pull/527), [@arthurMPBBY](https://github.com/arthurMPBBY)).
 - `empty-catch` finds a block that holds only blank lines, in every language it reads
   ([#532](https://github.com/tisankanj/slop-check/pull/532), [@Amaann190](https://github.com/Amaann190)).
 

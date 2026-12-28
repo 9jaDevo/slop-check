@@ -568,6 +568,13 @@ function findInlineMarker(text, marker, extension, state, code) {
   // can start another expression before the outer one ends.
   const interpolation = state?.interpolation;
   let continuedQuote = false;
+  // Where a Terraform `//` or `/* */` comment ends. A `<<EOT` before it opens no heredoc.
+  let noteEnd = 0;
+  if (state?.inTerraformBlock) {
+    const close = text.indexOf('*/');
+    state.inTerraformBlock = close === -1;
+    noteEnd = close === -1 ? text.length : close + 2;
+  }
 
   for (let i = 0; i < text.length; i += 1) {
     const char = text[i];
@@ -613,7 +620,16 @@ function findInlineMarker(text, marker, extension, state, code) {
         i += 1;
         continue;
       }
-      if (text.startsWith('<<', i) && text[i - 1] !== '<' && text[i + 2] !== '<' && !isShift(text, i, extension)) {
+      if (TERRAFORM_EXTENSIONS.has(extension) && i >= noteEnd) {
+        if (text.startsWith('//', i)) {
+          noteEnd = text.length;
+        } else if (text.startsWith('/*', i)) {
+          const close = text.indexOf('*/', i + 2);
+          state.inTerraformBlock = close === -1;
+          noteEnd = close === -1 ? text.length : close + 2;
+        }
+      }
+      if (i >= noteEnd && text.startsWith('<<', i) && text[i - 1] !== '<' && text[i + 2] !== '<' && !isShift(text, i, extension)) {
         const match = getHeredocSyntax(extension).exec(text.slice(i));
         if (match) {
           state.heredocs.push({ word: match[2] || match[3] || match[4], indent: match[1] });
@@ -683,8 +699,9 @@ function findInlineMarker(text, marker, extension, state, code) {
     const shellWord = SHELL_EXTENSIONS.has(extension)
       && !afterSpace && !/[;|&()<>]/.test(text[i - 1]);
     // A comment the rules do not read can still contain a delimiter we must ignore.
-    // Perl uses # inside code too, as in $#list, and a real comment can still follow it.
-    if (startsHere && !shellWord && (afterSpace || (state && !PERL_EXTENSIONS.has(extension)))) {
+    // Perl uses # inside code too, as in $#list, and a real comment can still follow it. After `;` it is a comment.
+    const hashInPerlCode = PERL_EXTENSIONS.has(extension) && text[i - 1] !== ';';
+    if (startsHere && !shellWord && (afterSpace || (state && !hashInPerlCode))) {
       if (state) {
         state.quote = null;
         if (extension === 'rs') state.rustRaw = false;

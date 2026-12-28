@@ -1268,6 +1268,11 @@ describe('comments inside TOML strings and Terraform and Perl heredocs (#483)', 
       ), ['narration-comment:4']);
       assert.deepEqual(findings(path, 'doc = <<EOT', '# Let me check', '  EOT', '# Let me check'), ['narration-comment:4']);
       assert.deepEqual(findings(path, 'a = "<<EOT"', '# Let me check'), ['narration-comment:2']);
+      assert.deepEqual(findings(path, '// doc = <<EOT', '// EOT', '# Let me check'), ['narration-comment:3']);
+      assert.deepEqual(findings(path, '/* doc = <<EOT */', '# Let me check'), ['narration-comment:2']);
+      assert.deepEqual(findings(path, '/*', ' * doc = <<-EOT', ' */', '# Let me check'), ['narration-comment:4']);
+      assert.deepEqual(findings(path, '/* why */ doc = <<EOT', '# Let me check', 'EOT', '# Let me check'), ['narration-comment:4']);
+      assert.deepEqual(findings(path, 'a = f("https://example.com", <<EOT', '# Let me check', 'EOT', ')'), []);
     }
   });
 
@@ -1287,5 +1292,6 @@ describe('comments inside TOML strings and Terraform and Perl heredocs (#483)', 
   test('a Perl shift opens no heredoc, and a # inside code hides no later comment', () => {
     assert.deepEqual(findings('a.pl', 'my $y = $x << 2;', 'my $z = $x<<WIDTH;', '# Let me check'), ['narration-comment:3']);
     assert.deepEqual(findings('a.pl', 'my $n = $#list; # Let me check'), ['narration-comment:1']);
+    assert.deepEqual(findings('a.pl', 'my $x = 1;# print <<EOT;', '# Let me check'), ['narration-comment:2']);
   });
 });
