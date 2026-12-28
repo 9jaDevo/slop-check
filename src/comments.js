@@ -127,38 +127,58 @@ function cleanHtmlComment(text) {
   return text.replace(/^<!--/, '').replace(/--!?>\s*$/, '').trim();
 }
 
-// HTML quotes have meaning inside a tag, not in the text between tags.
+const HTML_COMMENT_OR_TAG = /<!--|<[A-Za-z/!?]/g;
+// A quote opens a value only after `=`, so the apostrophe in `<b don't` is text.
+// A Svelte value such as `{() => save()}` is one piece, so its `>` does not end the tag.
+const HTML_INSIDE_TAG = /<!--|>|=\s*["']|=\s*\{(?:[^{}]|\{[^{}]*\})*\}/g;
+
+// Reads the comments on one line of markup. `state` carries an open comment, tag or quoted
+// value to the next line. `markupText` is the line with everything but its comments blanked.
 export function readHtmlComments(text, state = {}) {
   const comments = [];
   let markupText = '';
-  let visibleText = '';
-  let at = 0;
   let i = 0;
   while (i < text.length) {
-    const char = text[i];
     if (state.quote) {
-      if (char === state.quote) state.quote = null;
-      i += 1;
-    } else if (state.inComment || text.startsWith('<!--', i)) {
-      const start = state.inComment ? i : i + 4;
-      const end = findHtmlCommentEnd(text, start);
-      const stop = end === -1 ? text.length : end;
-      comments.push(state.inComment
-        ? text.slice(i, stop).replace(/--!?>\s*$/, '').trim()
-        : cleanHtmlComment(text.slice(i, stop)));
-      markupText += ' '.repeat(i - at) + text.slice(i, stop);
-      visibleText += text.slice(at, i) + ' '.repeat(stop - i);
-      at = stop;
-      i = stop;
-      state.inComment = end === -1;
-    } else {
-      if (state.inTag && (char === '"' || char === "'")) state.quote = char;
-      else if (state.inTag && char === '>') state.inTag = false;
-      else if (char === '<' && /[A-Za-z/!?]/.test(text[i + 1] || '')) state.inTag = true;
-      i += 1;
+      const close = text.indexOf(state.quote, i);
+      if (close === -1) {
+        break;
+      }
+      state.quote = null;
+      i = close + 1;
+      continue;
     }
+
+    let start = i;
+    if (!state.inComment) {
+      const pattern = state.inTag ? HTML_INSIDE_TAG : HTML_COMMENT_OR_TAG;
+      pattern.lastIndex = i;
+      const match = pattern.exec(text);
+      if (match === null) {
+        break;
+      }
+      if (match[0] !== '<!--') {
+        const last = match[0].at(-1);
+        if (match[0][0] !== '=') {
+          state.inTag = last !== '>';
+        } else if (last !== '}') {
+          state.quote = last;
+        }
+        i = match.index + match[0].length;
+        continue;
+      }
+      start = match.index;
+    }
+
+    const end = findHtmlCommentEnd(text, state.inComment ? start : start + 4);
+    const stop = end === -1 ? text.length : end;
+    const raw = text.slice(start, stop);
+    comments.push(state.inComment ? raw.replace(/--!?>\s*$/, '').trim() : cleanHtmlComment(raw));
+    markupText += ' '.repeat(start - markupText.length) + raw;
+    state.inComment = end === -1;
+    i = stop;
   }
-  return { comments, markupText: markupText + ' '.repeat(text.length - at), visibleText: visibleText + text.slice(at) };
+  return { comments, markupText: markupText + ' '.repeat(text.length - markupText.length) };
 }
 
 function isRegexStart(text, index) {

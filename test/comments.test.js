@@ -624,7 +624,6 @@ test('a PHP # inside a word does not hide the real comment after it', () => {
   assert.equal(getComment('a{color:red}#main{color:blue}', 'slash', 'php', state), null);
 });
 
-
 test('HTML comments are read after tags and quoted attributes remain text', () => {
   assert.equal(getComment('<p>a</p><!-- note -->', 'html'), 'note');
   assert.equal(getComment('<div><!-- note --></div>', 'html'), 'note');
@@ -635,4 +634,12 @@ test('HTML comments are read after tags and quoted attributes remain text', () =
   const state = {};
   assert.deepEqual(readHtmlComments('<p title="', state).comments, []);
   assert.deepEqual(readHtmlComments('<!-- still attribute -->">x</p><!-- actual -->', state).comments, ['actual']);
+});
+
+test('an apostrophe in a tag or an unquoted value does not hide the comments after it', () => {
+  for (const line of ["<b don't", "<a title=it's>", "1 <a don't care"]) {
+    const state = {};
+    readHtmlComments(line, state);
+    assert.deepEqual(readHtmlComments('<!-- note -->', state).comments, ['note'], line);
+  }
 });

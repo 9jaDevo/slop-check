@@ -1,6 +1,6 @@
 // Runs the enabled rules over one file's added lines.
 
-import { BLOCK_LINE_STAR, PHP_EXTENSIONS, consumeHeredocLine, getBlockCommentSyntax, getComment, readBlockLine, readHtmlComments, readSlashComments, readTestCode, scanSlashBlock, trackAfterBlock, tracksMultilineStrings } from './comments.js';
+import { BLOCK_LINE_STAR, PHP_EXTENSIONS, consumeHeredocLine, findHtmlCommentEnd, getBlockCommentSyntax, getComment, readBlockLine, readHtmlComments, readSlashComments, readTestCode, scanSlashBlock, trackAfterBlock, tracksMultilineStrings } from './comments.js';
 import { getLanguage, getRuleExtension, isExampleFile, isFixtureFile, isTestFile } from './languages.js';
 import { RULES, isMarkdownFile, withoutJsxTextLines } from './rules.js';
 
@@ -418,6 +418,23 @@ function pythonDocstrings() {
   };
 }
 
+// Whether the HTML comment left open on line `index` goes on below it. A `<!--` in a script string
+// or a `{...}` expression is text. Below it comes another `<!--` or nothing, not a `-->`.
+function htmlCommentGoesOn(lines, index, wasInComment) {
+  const text = lines[index].text.trim();
+  const startsLine = wasInComment || text.startsWith('<!--');
+  if (startsLine && findHtmlCommentEnd(text, wasInComment ? 0 : 4) === -1) {
+    return true;
+  }
+  for (let i = index + 1; i < lines.length && lines[i].number === lines[i - 1].number + 1; i += 1) {
+    const mark = /<!--|--!?>/.exec(lines[i].text);
+    if (mark !== null) {
+      return mark[0] !== '<!--';
+    }
+  }
+  return false;
+}
+
 // Works out which lines are comments, following /* ... */ blocks across lines so
 // code examples inside doc comments are not read as code. For Perl files, also
 // marks POD blocks (=word ... =cut) and lines at/after __END__ or __DATA__ as
@@ -437,7 +454,7 @@ function readComments(lines, style, extension = '') {
   let inEnd = false;
   let previousNumber = null;
 
-  for (const line of lines) {
+  for (const [index, line] of lines.entries()) {
     const contiguous = previousNumber !== null && line.number === previousNumber + 1;
     if (!contiguous) {
       blockDepth = 0;
@@ -507,8 +524,12 @@ function readComments(lines, style, extension = '') {
     if (style === 'html') {
       const startsInComment = Boolean(htmlState.inComment);
       const { comments, markupText } = readHtmlComments(line.text, htmlState);
+      if (htmlState.inComment && !htmlCommentGoesOn(lines, index, startsInComment)) {
+        htmlState = {};
+      }
       const comment = comments[0] ?? (startsInComment ? '' : null);
-      result.push({ comment, comments, markupText, isCommentLine: comment !== null && (startsInComment || trimmed.startsWith('<!--')), isDoc: false });
+      const isCommentLine = startsInComment || trimmed.startsWith('<!--');
+      result.push({ comment, comments, markupText, isCommentLine: comment !== null && isCommentLine, isDoc: false });
       continue;
     }
     if (!inString && (style === 'slash' || style === 'css') && trimmed.startsWith('/*')) {
@@ -757,7 +778,8 @@ function findMarkupSections(lines) {
   let open = null;
   let opener = null;
   let htmlState = {};
-  for (const { text } of lines) {
+  for (const [index, { text }] of lines.entries()) {
+    const wasInComment = Boolean(htmlState.inComment);
     if (open !== null && !open.close.test(text)) {
       sections.push(open.section);
       continue;
@@ -783,10 +805,19 @@ function findMarkupSections(lines) {
         open = openBlock(opener.name, opener.attributes);
         opener = null;
       } else {
-        const { visibleText } = readHtmlComments(text.slice(at), htmlState);
-        const tag = SECTION_TAG.exec(visibleText);
+        const tag = SECTION_TAG.exec(text.slice(at));
+        readHtmlComments(text.slice(at, tag === null ? text.length : at + tag.index), htmlState);
         if (tag === null) {
           break;
+        }
+        if (htmlState.inComment) {
+          const end = findHtmlCommentEnd(text, at + tag.index);
+          if (end === -1) {
+            break;
+          }
+          htmlState.inComment = false;
+          at = end;
+          continue;
         }
         htmlState = {};
         at += tag.index + tag[0].length;
@@ -796,6 +827,9 @@ function findMarkupSections(lines) {
           opener = { name: tag[1], attributes: tag[2] };
         }
       }
+    }
+    if (htmlState.inComment && !htmlCommentGoesOn(lines, index, wasInComment)) {
+      htmlState = {};
     }
   }
   return sections;
