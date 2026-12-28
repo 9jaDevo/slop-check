@@ -582,7 +582,11 @@ test('long Action reports keep complete lines, the counts and the highest findin
   const { output } = await captureStdout(() => runAction({ env, fetchFn, cwd: repo }));
   const comment = calls.find((call) => call.method === 'POST').body.body;
 
-  assert.equal(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), comment);
+  const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
+  assert.ok(Buffer.byteLength(summary) < 1024 * 1024);
+  assert.match(summary, /1 high, 3000 medium, 0 low\./);
+  assert.equal((summary.match(/Debug output left behind\./g) || []).length, 3000);
+  assert.doesNotMatch(summary, /report cut short/);
   assert.ok(comment.length < 65536);
   assert.match(comment, /1 high, 3000 medium, 0 low\./);
   assert.match(comment, /^z-last\.js:3.*empty-catch/m);

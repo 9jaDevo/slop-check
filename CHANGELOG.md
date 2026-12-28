@@ -5,15 +5,28 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ## [Unreleased]
 
+### Added
+
+- `debug-leftover` catches Python `ipdb.set_trace()` and `pudb.set_trace()` and Ruby
+  `binding.break` and `binding.b`, also with arguments such as `context=5`. It skips mentions of these calls
+  in strings and comments
+  ([#529](https://github.com/tisankanj/slop-check/pull/529), [@Pybsama](https://github.com/Pybsama)).
+
 ### Fixed
 
 - HTML, Vue and Svelte markup reads comments immediately after tags and every comment on a
   line, while leaving comment markers inside quoted attributes as text (#485).
 
+- Commit checks skip the subject Git copies for a revert, a reapply or an autosquash commit, lines that start
+  with `>`, and text in an HTML `<blockquote>`
+  ([#530](https://github.com/tisankanj/slop-check/pull/530), [@Debykyl88](https://github.com/Debykyl88)).
 - `placeholder-test` flags an empty test whose callback takes a parameter, such as
   `it('saves', async ({ page }) => {})` or `test('saves', t => {})`. A test that waits for `done`, `cb` or
   `callback` is still not flagged
   ([#525](https://github.com/tisankanj/slop-check/pull/525), [@jay23606](https://github.com/jay23606)).
+- The Action's job summary has its own limit, just under 1 MiB, so a large report is no longer cut at the limit
+  of a pull request comment. If the summary is still cut, it says how many findings are missing
+  ([#528](https://github.com/tisankanj/slop-check/pull/528), [@Murtuza-Chawala](https://github.com/Murtuza-Chawala)).
 - `disclaimer-comment` allows descriptions such as `Returns true if this is a mock location`. It still
   flags `This is a mock` and `This is a placeholder` at the start of a comment, or after a label such
   as `Note:` or `TODO`
@@ -21,6 +34,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 - In Markdown and MDX, `slop-check-ignore-file`, `-start` and `-end` in a code fence are examples. They no
   longer hide findings outside the fence, and `--report-unused-ignores` does not list them
   ([#522](https://github.com/tisankanj/slop-check/pull/522), [@jayantkjais](https://github.com/jayantkjais)).
+- Lines inside TOML `"""` and `'''` strings and inside Terraform and Perl heredocs are no longer read as
+  comments ([#527](https://github.com/tisankanj/slop-check/pull/527), [@arthurMPBBY](https://github.com/arthurMPBBY)).
+- `empty-catch` finds a block that holds only blank lines, in every language it reads
+  ([#532](https://github.com/tisankanj/slop-check/pull/532), [@Amaann190](https://github.com/Amaann190)).
 
 ## [1.10.0] - 2026-12-28
 

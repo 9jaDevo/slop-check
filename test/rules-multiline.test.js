@@ -144,6 +144,47 @@ describe('empty-catch', () => {
     assert.ok(!ruleIds('a.go', [[3, 'if err != nil {'], [9, '}']]).includes('empty-catch'));
   });
 
+  test('flags a block with only blank lines in it (#472)', () => {
+    const blocks = [
+      ['a.js', '} catch (error) {', '', '}'],
+      ['a.js', '} catch (error) {', '', '  ', '\t', '}'],
+      ['a.js', '} catch (error) {', '', '} finally {'],
+      ['A.java', '} catch (IOException e) {', '', '}'],
+      ['a.cs', '} catch (Exception e)', '{', '', '}'],
+      ['a.cs', '} catch (Exception e)', '{', '', '', '}'],
+      ['a.cs', '} catch (Exception e)', '', '{', '}'],
+      ['a.js', 'load().catch(() => {', '', '});'],
+      ['a.go', 'if err != nil {', '', '}'],
+      ['a.go', 'if err := write(); err != nil {', '', '', '}'],
+      ['a.py', 'except Exception:', '', '    pass'],
+    ];
+    for (const [path, ...texts] of blocks) {
+      assert.ok(ruleIds(path, lines(...texts)).includes('empty-catch'), `${path} ${JSON.stringify(texts)}`);
+    }
+  });
+  test('leaves a block with a blank line and something else in it alone (#472)', () => {
+    const blocks = [
+      ['a.js', '} catch (error) {', '', '  // the cache is optional', '}'],
+      ['a.js', '} catch (error) {', '  // the cache is optional', '', '}'],
+      ['a.js', '} catch (error) {', '', '  /* the cache is optional */', '', '}'],
+      ['a.js', '} catch (error) {', '', '  log(error);', '}'],
+      ['a.js', '} catch (ignored) {', '', '}'],
+      ['a.js', '} catch (_) {', '', '}'],
+      ['a.js', '} catch {', '', '}'],
+      ['a.cs', '} catch (Exception e)', '{', '', '  // not found yet', '}'],
+      ['a.cs', '} catch (Exception e)', '{', '', '  Log(e);', '}'],
+      ['a.js', 'load().catch(() => {', '', '  // the cache is optional', '});'],
+      ['a.js', 'load().catch(() => {', '', '}); // the cache is optional'],
+      ['a.go', 'if err != nil {', '', '  // the cache is optional', '}'],
+      ['a.go', 'if err != nil {', '', '} else {', '  fallback()', '}'],
+      ['a.py', 'except Exception:', '', '    # the cache is optional', '    pass'],
+      ['a.py', 'except ImportError:', '', '    pass'],
+    ];
+    for (const [path, ...texts] of blocks) {
+      assert.ok(!ruleIds(path, lines(...texts)).includes('empty-catch'), `${path} ${JSON.stringify(texts)}`);
+    }
+    assert.ok(!ruleIds('a.js', [[3, '} catch (error) {'], [4, ''], [9, '}']]).includes('empty-catch'));
+  });
   test('flags empty promise handlers in JavaScript and TypeScript', () => {
     const handlers = [
       ['fetchUser(id).catch(() => {});'],
@@ -1187,5 +1228,70 @@ describe('Markdown ignore examples (#461)', () => {
     const doc = lines('```', 'It is a game-changer.', '<!-- slop-check-ignore-next-line -->',
       'It is a game-changer.', 'It is a game-changer. <!-- slop-check-ignore -->', '```');
     assert.deepEqual(ruleIds('README.md', doc), ['buzzword']);
+  });
+});
+
+describe('comments inside TOML strings and Terraform and Perl heredocs (#483)', () => {
+  function findings(path, ...texts) {
+    const numbered = lines(...texts).map(([number, text]) => ({ number, text }));
+    return checkFile({ path, lines: numbered }, DEFAULT_RULES)
+      .map((finding) => `${finding.rule}:${finding.line}`);
+  }
+
+  for (const quote of ['"""', "'''"]) {
+    test(`TOML ${quote} strings`, () => {
+      assert.deepEqual(findings('a.toml',
+        `help = ${quote}`, '# Let me show you the options', quote, '# Let me show you the options',
+      ), ['narration-comment:4']);
+      assert.deepEqual(findings('a.toml',
+        `help = ${quote}one line${quote} # Let me check`, '# Let me check',
+      ), ['narration-comment:1', 'narration-comment:2']);
+    });
+  }
+
+  test('a TOML string can end in extra quotes, and a literal string has no escapes', () => {
+    assert.deepEqual(findings('a.toml', 'a = """say "hi"""" # Let me check', '# Let me check'),
+      ['narration-comment:1', 'narration-comment:2']);
+    assert.deepEqual(findings('a.toml', "path = '''", "C:\\''' # Let me check", '# Let me check'),
+      ['narration-comment:2', 'narration-comment:3']);
+    assert.deepEqual(findings('a.toml', "path = 'C:\\' # Let me check"), ['narration-comment:1']);
+  });
+
+  test('Terraform heredocs', () => {
+    for (const path of ['a.tf', 'a.tfvars']) {
+      assert.deepEqual(findings(path,
+        'doc = <<EOT', '# Let me show you the options', 'EOT', '# Let me check',
+      ), ['narration-comment:4']);
+      // Terraform allows an indent before the end word, also without the `-`.
+      assert.deepEqual(findings(path,
+        'doc = trimspace(<<-END-DOC', '  # Let me check', '  END-DOC', ') # Let me check',
+      ), ['narration-comment:4']);
+      assert.deepEqual(findings(path, 'doc = <<EOT', '# Let me check', '  EOT', '# Let me check'), ['narration-comment:4']);
+      assert.deepEqual(findings(path, 'a = "<<EOT"', '# Let me check'), ['narration-comment:2']);
+      assert.deepEqual(findings(path, '// doc = <<EOT', '// EOT', '# Let me check'), ['narration-comment:3']);
+      assert.deepEqual(findings(path, '/* doc = <<EOT */', '# Let me check'), ['narration-comment:2']);
+      assert.deepEqual(findings(path, '/*', ' * doc = <<-EOT', ' */', '# Let me check'), ['narration-comment:4']);
+      assert.deepEqual(findings(path, '/* why */ doc = <<EOT', '# Let me check', 'EOT', '# Let me check'), ['narration-comment:4']);
+      assert.deepEqual(findings(path, 'a = f("https://example.com", <<EOT', '# Let me check', 'EOT', ')'), []);
+    }
+  });
+
+  test('Perl heredocs', () => {
+    for (const path of ['a.pl', 'a.pm']) {
+      for (const opener of ['<<END;', '<<"END";', "<<'END';", '<< "END";']) {
+        assert.deepEqual(findings(path,
+          `my $s = ${opener}`, '# Let me show you the options', '  END', '# Let me check', 'END', '# Let me check',
+        ), ['narration-comment:6'], opener);
+      }
+      assert.deepEqual(findings(path, 'print <<~END;', '  # Let me check', '  END', '# Let me check'), ['narration-comment:4']);
+      assert.deepEqual(findings(path, 'print <<"THE END";', '# Let me check', 'THE END', '# Let me check'), ['narration-comment:4']);
+      assert.deepEqual(findings(path, 'f(<<A, <<B);', '# Let me check', 'A', '# Let me check', 'B', '# Let me check'), ['narration-comment:6']);
+    }
+  });
+
+  test('a Perl shift opens no heredoc, and a # inside code hides no later comment', () => {
+    assert.deepEqual(findings('a.pl', 'my $y = $x << 2;', 'my $z = $x<<WIDTH;', '# Let me check'), ['narration-comment:3']);
+    assert.deepEqual(findings('a.pl', 'my $n = $#list; # Let me check'), ['narration-comment:1']);
+    assert.deepEqual(findings('a.pl', 'my $x = 1;# print <<EOT;', '# Let me check'), ['narration-comment:2']);
   });
 });

@@ -197,7 +197,7 @@ invalid inputs, Git errors, or a broken `.slopcheckrc.json`.
 | `placeholder-code` | high | `// ... existing code ...`, `// code unchanged`, `// TODO: implement`, Kotlin `TODO()` and C# `throw new NotImplementedException()` outside test files |
 | `placeholder-test` | medium | `expect(true).toBe(true)`, `it('...', () => {})`, `assert True`, `def test_x(): pass` |
 | `catch-rethrow` | medium | A catch block that only rethrows |
-| `debug-leftover` | medium | `debugger`, `console.log('user:', user)`, `breakpoint()`, `dbg!`, `binding.pry`, `var_dump()`, `print(f"{x=}")` |
+| `debug-leftover` | medium | `debugger`, `console.log('user:', user)`, `breakpoint()`, `ipdb.set_trace()`, `dbg!`, `binding.pry`, `binding.break`, `var_dump()`, `print(f"{x=}")` |
 | `type-escape` | medium | `as any`, `: any`, `@ts-ignore`, bare `# type: ignore` |
 | `lint-escape` | low | Bare `eslint-disable`, `# noqa`, `# pylint: disable=all`, `//nolint`, `@SuppressWarnings("all")`, `#pragma warning disable`, `# rubocop:disable all`, `// swiftlint:disable all`, `# mypy: ignore-errors`, `#![allow(warnings)]`, `#[allow(clippy::all)]` |
 | `change-history-comment` | medium | `// Updated to use ...`, `// Added error handling` |
@@ -240,9 +240,9 @@ A few rules need to understand the code itself. `empty-catch` knows
 empty handlers on discarded promise chains in JavaScript and TypeScript,
 Python `except`, Go `if err != nil {}`, Ruby `rescue`, and broad PowerShell and
 Swift `catch` blocks. `type-escape` covers TypeScript and Python. `debug-leftover` also knows Rust `dbg!`, Ruby
-`binding.pry`, `binding.irb` and `byebug`, PHP `var_dump`, `dd` and `dump`, and
-Python `print(f"{x=}")` and `print("here")`. It also flags plain print calls
-with debug-only messages in Java, Go, C#, Kotlin, Ruby, Rust and PHP.
+`binding.pry`, `binding.irb`, `binding.break`, `binding.b` and `byebug`, PHP `var_dump`, `dd` and `dump`, and
+Python `pdb.set_trace()`, `ipdb.set_trace()`, `pudb.set_trace()`, `print(f"{x=}")` and `print("here")`.
+It also flags plain print calls with debug-only messages in Java, Go, C#, Kotlin, Ruby, Rust and PHP.
 Ruby checks also cover `Rakefile`, `Gemfile`, `.rake`, `.gemspec` and `.ru`
 files, and PHP checks also cover `.phtml` templates. Files in other languages
 are skipped.
@@ -712,7 +712,8 @@ with `--json` or `--badge`; use one of them per run.
 ## GitHub code scanning (SARIF)
 
 `--format markdown` prints the report the Action writes to the job summary: the score, the findings, a link
-to each rule and the badge. Use it to post a comment on GitLab, Bitbucket, Azure DevOps or Gitea.
+to each rule and the badge. Use it to post a comment on GitLab, Bitbucket, Azure DevOps or Gitea. A report over
+60,000 characters is cut to fit in a comment, with the heaviest findings first.
 
 `--format sarif` prints a [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html) log
 that GitHub code scanning reads: one result per file finding, with the rule id, the message, the file and the
