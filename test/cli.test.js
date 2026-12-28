@@ -64,13 +64,14 @@ test('--stats rejects output formats without a stats report', () => {
   }
 });
 
-test('--list-rules lists all 19 rules with weight and status', () => {
+test('--list-rules lists every rule with weight and status', () => {
   const { stdout } = run(tmpdir(), ['--list-rules']);
   const rows = stdout.trim().split('\n');
-  assert.equal(rows.length, 19);
+  assert.equal(rows.length, RULES.length);
   assert.match(stdout, /empty-catch\s+high\s+on/);
   assert.match(stdout, /lint-escape\s+low\s+on/);
   assert.match(stdout, /focused-test\s+high\s+on/);
+  assert.match(stdout, /chat-reply-commit\s+medium\s+on/);
   assert.match(stdout, /ai-attribution\s+high\s+off/);
 });
 

@@ -7,19 +7,31 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- `chat-reply-commit` catches chat replies pasted into commit messages, including
+  `Here's a commit message` and `I hope this helps!`
+  ([#540](https://github.com/tisankanj/slop-check/pull/540), [@Pybsama](https://github.com/Pybsama)).
 - `debug-leftover` catches Python `ipdb.set_trace()` and `pudb.set_trace()` and Ruby
   `binding.break` and `binding.b`, also with arguments such as `context=5`. It skips mentions of these calls
   in strings and comments
   ([#529](https://github.com/tisankanj/slop-check/pull/529), [@Pybsama](https://github.com/Pybsama)).
+- Check `Jenkinsfile` as Groovy and `Vagrantfile`, `Podfile`, `Fastfile`, `Appfile`, `Brewfile` and
+  `Guardfile` as Ruby
+  ([#541](https://github.com/tisankanj/slop-check/pull/541), [@Pybsama](https://github.com/Pybsama)).
 
 ### Fixed
 
+- The GitLab Code Quality recipe in the README compares a merge request with its target branch, not always the
+  default branch. It runs in merge request pipelines, on the default branch and on protected branches
+  ([#543](https://github.com/tisankanj/slop-check/pull/543), [@jay23606](https://github.com/jay23606)).
 - In HTML, Vue and Svelte, a comment right after a tag is read, and so is every comment on a line. A `<!--` in a
   quoted attribute stays text
   ([#531](https://github.com/tisankanj/slop-check/pull/531), [@25mohit](https://github.com/25mohit)).
 - Commit checks skip the subject Git copies for a revert, a reapply or an autosquash commit, lines that start
   with `>`, and text in an HTML `<blockquote>`
   ([#530](https://github.com/tisankanj/slop-check/pull/530), [@Debykyl88](https://github.com/Debykyl88)).
+- The Action explains failed PR comments: token authentication, write permissions, rate limits, and network errors.
+  It omits raw error text and keeps the job summary and configured gates unchanged
+  ([#544](https://github.com/tisankanj/slop-check/pull/544), [@Hiue259](https://github.com/Hiue259)).
 - `placeholder-test` flags an empty test whose callback takes a parameter, such as
   `it('saves', async ({ page }) => {})` or `test('saves', t => {})`. A test that waits for `done`, `cb` or
   `callback` is still not flagged
@@ -40,6 +52,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
   comments ([#527](https://github.com/tisankanj/slop-check/pull/527), [@arthurMPBBY](https://github.com/arthurMPBBY)).
 - `empty-catch` finds a block that holds only blank lines, in every language it reads
   ([#532](https://github.com/tisankanj/slop-check/pull/532), [@Amaann190](https://github.com/Amaann190)).
+- `empty-catch` flags an empty Go check that assigns more than the error, such as
+  `if _, err := w.Write(data); err != nil {}`
+  ([#545](https://github.com/tisankanj/slop-check/pull/545), [@DonFazen](https://github.com/DonFazen)).
 
 ## [1.10.0] - 2026-12-28
 
