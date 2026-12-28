@@ -15,7 +15,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 ### Fixed
 
 - The GitLab Code Quality recipe in the README compares a merge request with its target branch, not always the
-  default branch, and runs in merge request pipelines and on the default branch.
+  default branch. It runs in merge request pipelines, on the default branch and on protected branches
+  ([#543](https://github.com/tisankanj/slop-check/pull/543), [@jay23606](https://github.com/jay23606)).
 - In HTML, Vue and Svelte, a comment right after a tag is read, and so is every comment on a line. A `<!--` in a
   quoted attribute stays text
   ([#531](https://github.com/tisankanj/slop-check/pull/531), [@25mohit](https://github.com/25mohit)).

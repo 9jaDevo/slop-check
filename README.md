@@ -695,9 +695,11 @@ that moves to another line gets a new fingerprint.
 slop-check:
   image: node:20
   rules:
-    # Run in merge request pipelines, and on the default branch so GitLab has a report to compare with.
+    # GitLab compares a merge request with the last report of its target branch, so the job also runs
+    # on the default branch and on protected branches, such as a release branch.
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"
   script:
     # In a merge request, compare with its target branch; otherwise with the default branch.
     - BASE="${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-$CI_DEFAULT_BRANCH}"

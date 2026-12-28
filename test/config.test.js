@@ -407,8 +407,9 @@ test('JSON Schema stays in sync with KNOWN_KEYS, ALLOWED_KEYS and RULES (#280)',
 test('the GitLab recipe in the README compares with the merge request target branch (#482)', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
   const recipe = readme.slice(readme.indexOf('## GitLab Code Quality report'), readme.indexOf('## GitHub code scanning'));
-  assert.ok(recipe.includes('CI_MERGE_REQUEST_TARGET_BRANCH_NAME'),'the GitLab recipe does not compare with the merge request target branch');
+  assert.ok(recipe.includes('CI_MERGE_REQUEST_TARGET_BRANCH_NAME'), 'the GitLab recipe does not compare with the merge request target branch');
   assert.ok(recipe.includes('merge_request_event'), 'the GitLab recipe does not run in merge request pipelines');
+  assert.ok(recipe.includes('CI_COMMIT_REF_PROTECTED'), 'a release branch gets no report to compare with');
 });
 
 test('the README and the schema name one schema URL, for this version or the next', () => {
