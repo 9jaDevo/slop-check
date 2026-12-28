@@ -28,6 +28,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `ai-attribution` no longer flags human co-authors whose name or email domain happens to contain a tool name, such as `Claude Martin` or `Devin Moreno`
 - Bumping a submodule no longer scores files inside it when Git's `diff.submodule` is set to `diff`
   ([#547](https://github.com/tisankanj/slop-check/pull/547), [@Pybsama](https://github.com/Pybsama)).
 - The GitLab Code Quality recipe in the README compares a merge request with its target branch, not always the

@@ -102,13 +102,27 @@ test('ai-attribution is off by default', () => {
 });
 
 test('ai-attribution flags tool credit when enabled', () => {
-  assert.deepEqual(ruleIds('feat: a\n\nCo-Authored-By: Claude <noreply@anthropic.com>', ALL_RULES), ['ai-attribution']);
+  for (const trailer of [
+    'Co-Authored-By: Claude <noreply@anthropic.com>',
+    'Co-Authored-By: Claude Sonnet <noreply@anthropic.com>',
+    'Co-authored-by: Copilot <175728472+Copilot@users.noreply.github.com>',
+    'Co-authored-by: Cursor <cursoragent@cursor.com>',
+    'Co-authored-by: devin-ai-integration[bot] <devin-ai-integration[bot]@users.noreply.github.com>',
+  ]) {
+    assert.deepEqual(ruleIds(`feat: a\n\n${trailer}`, ALL_RULES), ['ai-attribution'], trailer);
+  }
   assert.deepEqual(ruleIds('feat: a\n\nGenerated with [Claude Code](https://claude.com/claude-code)', ALL_RULES), ['ai-attribution']);
-  assert.deepEqual(ruleIds('feat: a\n\nCo-authored-by: Copilot <175728472+Copilot@users.noreply.github.com>', ALL_RULES), ['ai-attribution']);
 });
 
 test('ai-attribution leaves human co-authors alone', () => {
-  assert.deepEqual(ruleIds('feat: a\n\nCo-authored-by: Kapishan Yogarasa <240426761+kapishan-2005@users.noreply.github.com>', ALL_RULES), []);
+  for (const trailer of [
+    'Co-authored-by: Kapishan Yogarasa <240426761+kapishan-2005@users.noreply.github.com>',
+    'Co-authored-by: Devin Moreno <devin.moreno@example.com>',
+    'Co-authored-by: Claude Martin <claude.martin@example.fr>',
+    'Co-authored-by: Ana Silva <ana@cursor.example>',
+  ]) {
+    assert.deepEqual(ruleIds(`feat: a\n\n${trailer}`, ALL_RULES), [], trailer);
+  }
 });
 
 test('code rules do not run on commit messages', () => {

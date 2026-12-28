@@ -588,9 +588,11 @@ const CATCH_NAME_NO_BRACE = /\bcatch\s*\([^)]*?(\w+)\s*\)\s*$/;
 const NEXT_CATCH_LINE = /^\}?\s*catch\b/;
 const NEXT_CATCH_SAME_LINE = /\{\s*throw\b[^}]*\}\s*catch\b/;
 
+const AI_TOOL_NAME = String.raw`(?:claude(?:\s+(?:code|sonnet|opus|haiku|instant|3(?:\.\d)?|4(?:\.\d)?))?|github copilot|copilot|cursor(?:\s+agent)?|chatgpt|openai|gemini(?:\s+(?:code assist|pro|flash))?|codeium|windsurf|devin-ai-integration(?:\[bot\])?)`;
 const AI_ATTRIBUTION = [
-  /^co-authored-by:.*\b(?:claude|copilot|cursor|chatgpt|openai|gemini|codeium|windsurf|devin)\b/i,
-  /^co-authored-by:.*noreply@anthropic\.com/i,
+  new RegExp(String.raw`^co-authored-by:\s*${AI_TOOL_NAME}\s*<`, 'i'),
+  /^co-authored-by:.*<[^>]*@(?:anthropic\.com|cursor\.com|cognition\.ai|codeium\.com|windsurf\.ai)>/i,
+  /^co-authored-by:.*\b(?:copilot|devin-ai-integration)\b.*\[bot\]/i,
   /\bgenerated (?:with|by) \[?(?:claude|chatgpt|copilot|cursor|gemini|codex|windsurf)/i,
   /^(?:created|written|authored|powered) (?:with|by) \[?(?:claude|chatgpt|copilot|cursor|gemini|codex)/i,
 ];
