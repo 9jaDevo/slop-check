@@ -404,22 +404,32 @@ function codeFence(text) {
   return '`'.repeat(Math.max(3, longest + 1));
 }
 
-function shortenReport(result, fullReport) {
+function shortenReport(result, fullReport, {
+  limit = MAX_REPORT_LENGTH, size = (text) => text.length, countOmitted = false,
+} = {}) {
   const { findings } = result;
-  const footer = `... report cut short; see the full report ${fullReport}.`;
+  function footer(shown) {
+    const omitted = findings.length - shown;
+    const count = countOmitted ? `${omitted} ${omitted === 1 ? 'finding' : 'findings'} not shown; ` : '';
+    return `... report cut short; ${count}see the full report ${fullReport}.`;
+  }
   const lines = [countBySeverity(findings), ...baselineNote(result), ''];
-  let remaining = MAX_REPORT_LENGTH - lines.join('\n').length - 1 - footer.length;
+  const footerSize = Math.max(size(footer(0)), size(footer(findings.length)));
+  let remaining = limit - size(lines.join('\n')) - 1 - footerSize;
+  let shown = 0;
   for (const finding of [...findings].sort((a, b) => b.weight - a.weight)) {
     const place = finding.cell ? ` cell ${finding.cell}, line ${finding.line}` : `:${finding.line}`;
     const location = finding.file ? `${finding.file}${place}` : `commit ${finding.commit}`;
     const row = `${location}  ${finding.rule}  ${finding.message}`;
-    if (row.length + 1 > remaining) {
+    const rowSize = size(row) + 1;
+    if (rowSize > remaining) {
       break;
     }
     lines.push(row);
-    remaining -= row.length + 1;
+    remaining -= rowSize;
+    shown += 1;
   }
-  lines.push(footer);
+  lines.push(footer(shown));
   return lines.join('\n');
 }
 
@@ -428,14 +438,9 @@ function ruleDocLinks(findings, docsUrl) {
   return rules.map((rule) => `[\`${rule}\`](${docsUrl}#${encodeURIComponent(rule)})`).join(', ');
 }
 
-// The Action's job summary and pull request comment, and `--format markdown` for the same report
-// on other hosts. `marker` is the hidden first line the Action finds its own comment by.
-export function formatMarkdown(result, options = {}) {
+function renderMarkdown(result, text, options, fence = codeFence(text)) {
   const version = options.version;
   const docsUrl = options.docsUrl ?? (version ? `${REPO_URL}/blob/v${version}/docs/rules.md` : `${REPO_URL}/blob/main/docs/rules.md`);
-  const fullText = formatText(result, { color: false, allHint: false, badgeHint: false });
-  const text = fullText.length > MAX_REPORT_LENGTH ? shortenReport(result, options.fullReport ?? 'in the text output') : fullText;
-  const fence = codeFence(text);
   const lines = [];
   if (options.marker) {
     lines.push(options.marker);
@@ -453,4 +458,25 @@ export function formatMarkdown(result, options = {}) {
   }
   lines.push(badgeMarkdown(result.score, result.color), '');
   return lines.join('\n');
+}
+
+// The PR comment and `--format markdown` keep their character limit. The
+// Action's job summary instead has a byte limit for the whole Markdown report.
+export function formatMarkdown(result, options = {}) {
+  const fullText = formatText(result, { color: false, allHint: false, badgeHint: false });
+  const fullReport = options.fullReport ?? 'in the text output';
+  if (options.maxBytes !== undefined) {
+    const full = renderMarkdown(result, fullText, options);
+    if (Buffer.byteLength(full) <= options.maxBytes) return full;
+    // The fence for the full text is at least as long as the shortened one.
+    // Reserve its size and the other Markdown parts before selecting rows.
+    const overhead = Buffer.byteLength(renderMarkdown(result, '', options, codeFence(fullText)));
+    const text = shortenReport(result, fullReport, {
+      limit: options.maxBytes - overhead, size: Buffer.byteLength, countOmitted: true,
+    });
+    return renderMarkdown(result, text, options);
+  }
+
+  const text = fullText.length > MAX_REPORT_LENGTH ? shortenReport(result, fullReport) : fullText;
+  return renderMarkdown(result, text, options);
 }
