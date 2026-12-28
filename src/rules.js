@@ -722,7 +722,8 @@ function isEmptyCatch(ctx) {
     return false;
   }
   const code = withoutStrings(ctx.text);
-  const nextLine = ctx.next ? ctx.next.text.trim() : '';
+  // Blank lines are not a body, so the block is read without them.
+  const [nextLine = '', lineAfterNext = ''] = ctx.lookahead.map((line) => line.text.trim()).filter((text) => text !== '');
   if (ctx.file.extension === 'ps1' || ctx.file.extension === 'psm1') {
     return emptyBroadCatch(ctx, code, POWERSHELL_BROAD_CATCH);
   }
@@ -756,8 +757,7 @@ function isEmptyCatch(ctx) {
   // Allman style: `catch (...)` with `{` on the next line.
   const noBrace = CATCH_NO_BRACE.exec(code);
   if (noBrace !== null && !isDeliberateCatchName(noBrace[1], ctx.file.extension)) {
-    const afterBrace = ctx.lookahead && ctx.lookahead[1] ? ctx.lookahead[1].text.trim() : '';
-    return nextLine === '{' && afterBrace.startsWith('}');
+    return nextLine === '{' && lineAfterNext.startsWith('}');
   }
   return false;
 }
