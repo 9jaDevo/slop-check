@@ -1460,3 +1460,17 @@ test('a rule set to "warn" emits ::notice and does not fail max-score or fail-on
   );
   assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /\[warn\] Error swallowed/);
 });
+
+test('a very long error still fits in the comment (#467)', async (t) => {
+  const { repo, env } = setup(t);
+  commitFile(repo, '.slopcheckrc.json', JSON.stringify({ extends: `../${'A'.repeat(70000)}` }));
+  const { calls, fetchFn } = fakeFetch([
+    { status: 200, json: [{ id: 42, body: `${MARKER} old report`, user: BOT }] },
+    { status: 200, json: {} },
+  ]);
+  const { result } = await captureStdout(() => runAction({ env, fetchFn, cwd: repo }));
+  assert.equal(result.exitCode, 2);
+  const comment = calls.find((call) => call.method === 'PATCH').body.body;
+  assert.ok(comment.length < 3000);
+  assert.match(comment, /cut short, see the job log\)\n```\n$/);
+});

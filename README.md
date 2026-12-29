@@ -195,7 +195,7 @@ The Action exits 1 when the score exceeds the configured limit and 2 for
 invalid inputs, Git errors, or a broken `.slopcheckrc.json`. When a run stops with exit 2, the job
 summary shows the error. If a slop-check comment already exists for the same folder and paths, it is
 updated to say the run could not check the change; no new comment is created, and `comment: false`
-posts nothing.
+posts nothing. A wrong input value stops the run before it reads the folder, so the comment stays as it is.
 
 ## Rules: what slop-check flags
 

@@ -189,15 +189,26 @@ function commentMarker(folder, paths = []) {
   return `<!-- slop-check: ${folder ? `${encodeURIComponent(folder)} ` : ''}paths ${hash} -->`;
 }
 
+// A config file can put a very long name in the error, and GitHub refuses a comment over 65,536
+// characters. The job log has the whole text.
+const MAX_ERROR_LENGTH = 2000;
+
 function errorReport(message, marker = MARKER) {
-  const fence = codeFence(message);
-  return `${marker}\n### slop-check could not check this change\n\n${fence}text\n${message.trimEnd()}\n${fence}\n`;
+  const text = message.length > MAX_ERROR_LENGTH
+    ? `${message.slice(0, MAX_ERROR_LENGTH)}... (cut short, see the job log)`
+    : message.trimEnd();
+  const fence = codeFence(text);
+  return `${marker}\n### slop-check could not check this change\n\n${fence}text\n${text}\n${fence}\n`;
 }
 
 async function reportError(env, inputs, event, folder, message, fetchFn) {
   const marker = folder === undefined ? MARKER : commentMarker(folder, inputs.paths);
   if (env.GITHUB_STEP_SUMMARY) {
-    appendFileSync(env.GITHUB_STEP_SUMMARY, errorReport(message, marker));
+    try {
+      appendFileSync(env.GITHUB_STEP_SUMMARY, errorReport(message, marker));
+    } catch {
+      process.stdout.write('::warning::slop-check could not write the job summary.\n');
+    }
   }
   const prNumber = event.pull_request ? event.pull_request.number : null;
   if (folder === undefined || !inputs.comment || !prNumber || !inputs.token) {
