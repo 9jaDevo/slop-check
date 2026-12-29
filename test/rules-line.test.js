@@ -2014,6 +2014,11 @@ describe('secret-fallback', () => {
     assertClean('secret-fallback', 'settings.py', 'TOKEN_TTL = config("TOKEN_TTL", default="60")');
     assertClean('secret-fallback', 'settings.js', 'const k = config("SECRET_KEY", default="abc")');
   });
+  test('reads a config() call with many arguments quickly (#754)', () => {
+    const start = performance.now();
+    assertClean('secret-fallback', 'settings.py', `SECRET_KEY = config("SECRET_KEY"${', a'.repeat(200)})`);
+    assert.ok(performance.now() - start < 1000);
+  });
   test('reads a 10,000-character line quickly (#427)', () => {
     const rule = RULES.find((entry) => entry.id === 'secret-fallback');
     const file = { extension: 'ts', isTest: false, isExample: false };

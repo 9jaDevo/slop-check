@@ -475,7 +475,7 @@ const SECRET_FALLBACKS = [
 ];
 // Python django-environ and python-decouple: require default= so unrelated config() calls stay quiet.
 const PYTHON_SECRET_FALLBACK = new RegExp(
-  `\\b(?:env(?:\\.str)?|config)\\(${QUOTED_SECRET_NAME}(?:,\\s*[^,\\n)]+)*,\\s*default\\s*=\\s*${PYTHON_NON_EMPTY_STRING}`,
+  `\\b(?:env(?:\\.str)?|config)\\(${QUOTED_SECRET_NAME}(?:,[^,\\n)]+)*,\\s*default\\s*=\\s*${PYTHON_NON_EMPTY_STRING}`,
   'g',
 );
 // `} = process.env`, but not a property of it, such as `} = process.env.config`.
