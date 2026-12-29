@@ -1584,6 +1584,15 @@ export const RULES = [
     check: (ctx) => !ctx.isMarkup && EDIT_MARKER.test(ctx.text),
   },
   {
+    id: 'source-code-fence',
+    weight: HIGH,
+    defaultOn: true,
+    scope: 'line',
+    message: 'Remove the Markdown code fence left in the source file.',
+    appliesTo: isCodeFile,
+    check: (ctx) => ctx.isFileBoundary && /^\s*`{3,}(?:[\w.+#-]+)?\s*$/.test(ctx.text),
+  },
+  {
     id: 'chat-citation',
     weight: HIGH,
     defaultOn: true,

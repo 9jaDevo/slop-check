@@ -7,6 +7,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- `source-code-fence` flags pasted Markdown backtick fences on the first or last non-blank line of a code file.
 - New config key `customRules` adds your own regular expression rules, with ignore markers, `overrides`, `--fail-on` and
   every report format. A pattern that is too slow stops the run with exit 2
   ([#796](https://github.com/tisankanj/slop-check/pull/796), [@monchorox](https://github.com/monchorox)).

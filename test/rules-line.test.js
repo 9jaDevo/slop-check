@@ -2113,3 +2113,29 @@ test('restating-comment skips Ruby declaration docs but checks statements', () =
   }
   assert.ok(flags('# Save the user', 'user.save'));
 });
+
+describe('source-code-fence', () => {
+  const rule = new Set(['source-code-fence']);
+  function findings(path, text, changed, fenceKnown = true) {
+    const markerLines = text.map((text, index) => ({ number: index + 1, text }));
+    const lines = changed ? markerLines.filter((line) => changed.includes(line.number)) : markerLines;
+    return checkFile({ path, lines, markerLines: fenceKnown ? markerLines : null, fenceKnown }, rule)
+      .map((finding) => finding.line);
+  }
+  test('flags only first and last non-blank fence lines', () => {
+    const fence = '\x60\x60\x60';
+    const source = ['', fence + 'ts', 'export const a = 1;', fence, ''];
+    assert.deepEqual(findings('a.ts', source), [2, 4]);
+    assert.deepEqual(findings('a.ts', source, [3, 4]), [4]);
+    assert.deepEqual(findings('a.py', [fence + 'python', 'total = 1']), [1]);
+    assert.deepEqual(findings('a.py', ['total = 1', fence]), [2]);
+  });
+  test('keeps Markdown examples, strings, interior fences and unknown file context quiet', () => {
+    const fence = '\x60\x60\x60';
+    assert.deepEqual(findings('README.md', [fence + 'ts', 'export const a = 1;', fence]), []);
+    assert.deepEqual(findings('a.js', ['const md = \x60', fence + 'js', 'run();', fence, '\x60;']), []);
+    assert.deepEqual(findings('a.py', ['def f():', '    """', '    ' + fence, '    f()', '    ' + fence, '    """']), []);
+    assert.deepEqual(findings('a.ts', ['const a = 1;', fence, 'const b = 2;']), []);
+    assert.deepEqual(findings('a.ts', [fence + 'ts'], undefined, false), []);
+  });
+});
