@@ -7,7 +7,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
-- Check C++ template/module and Arduino files (`.ipp`, `.tpp`, `.inl`, `.cppm`, `.ixx`, `.c++`, `.h++`, `.ino`), C# scripts (`.csx`), PowerShell manifests (`.psd1`), `.markdown`, and shell dotfiles/scripts (`.ksh`, `.bashrc`, `.zshrc`, `.zshenv`) using their language's rules (#761).
+- Check C++ template/module and Arduino files (`.ipp`, `.tpp`, `.inl`, `.cppm`, `.ixx`, `.c++`, `.h++`, `.ino`), C# scripts (`.csx`), PowerShell manifests (`.psd1`), `.markdown`, and shell dotfiles/scripts (`.ksh`, `.bashrc`, `.zshrc`, `.zshenv`) using their language's rules ([#779](https://github.com/tisankanj/slop-check/pull/779), [@omerdeb](https://github.com/omerdeb)).
 - `lint-escape` flags bare `# flake8: noqa` and `# ruff: noqa` comments that silence checks for an entire
   Python file, so a score can go up
   ([#769](https://github.com/tisankanj/slop-check/pull/769), [@Debykyl88](https://github.com/Debykyl88)).
