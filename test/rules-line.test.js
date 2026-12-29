@@ -2017,3 +2017,13 @@ test('debug-leftover catches debugger calls outside comments and strings', () =>
   assertClean('debug-leftover', 'a.ps1', 'Wait-DebuggerHelper');
   assert.deepEqual(ruleIds('a.dart', ['final text = """', 'debugger();', '""";']), []);
 });
+
+test('lint-escape recognizes ALL in Kotlin annotation arguments', () => {
+  for (const file of ['a.kt', 'a.kts']) {
+    assertFlags('lint-escape', file, '@Suppress("ALL")');
+    assertFlags('lint-escape', file, '@file:Suppress("UNUSED", "ALL", "DEPRECATION")');
+    assertClean('lint-escape', file, '@Suppress("UNCHECKED_CAST")');
+    assertClean('lint-escape', file, '// @Suppress("ALL")');
+    assertClean('lint-escape', file, '@Suppress("UNUSED") val name = "ALL"');
+  }
+});

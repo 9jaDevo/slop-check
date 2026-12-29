@@ -313,6 +313,7 @@ const PYTHON_DIRECTIVES = [
   /^pylint:\s*disable\s*=\s*[\w-]+(?:\s*,\s*[\w-]+)*$/i,
 ];
 const GO_BARE_NOLINT = /^nolint(?::all)?(?:\s*\/\/.*)?$/;
+const KOTLIN_SUPPRESS_ALL = /@(?:file:)?Suppress\s*\(\s*(?:"[^"]*"\s*,\s*)*"ALL"\s*[,)]/;
 const JVM_SUPPRESS_ALL = /@SuppressWarnings\s*\(\s*(?:value\s*=\s*)?\{?\s*"all"\s*\}?\s*\)/i;
 const CSHARP_BARE_PRAGMA = /^\s*#pragma\s+warning\s+disable\s*$/;
 
@@ -1415,6 +1416,9 @@ function isLintEscape(ctx) {
   const code = codeBeforeComment(ctx.text, '//').replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '');
   if (ext === 'cs') {
     return CSHARP_BARE_PRAGMA.test(code);
+  }
+  if ((ext === 'kt' || ext === 'kts') && !ctx.startsInString && KOTLIN_SUPPRESS_ALL.test(code)) {
+    return true;
   }
   return JVM_SUPPRESS_ALL.test(code);
 }
