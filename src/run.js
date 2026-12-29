@@ -7,7 +7,7 @@ import { checkCommit, checkFile, findUnusedIgnores, ignoredRulesForFile, markerC
 import { tracksMultilineStrings } from './comments.js';
 import { enabledRules, globMatches, isIgnored, loadConfig, warnRules } from './config.js';
 import { parseDiff } from './diff.js';
-import { hasGeneratedHeader, hasGoGeneratedHeader } from './generated.js';
+import { isGeneratedFile } from './generated.js';
 import { commitSha, defaultBaseRef, findBase, findBaseFromSha, findRepoRoot, getAllFiles, getBranchPaths, getCommentPrefix, getCommitFiles, getCommits, getDiffText, getStagedPaths, getUntrackedFiles, isOverSizeLimit, linguistIgnoredPaths, MAX_READ_BYTES, parseRange, readCommitMessage, readFilesAtRevision, readSourceLines, requireCommits, SlopCheckError } from './git.js';
 import { getExtension, getLanguage, getRuleExtension } from './languages.js';
 import { changedCells, readNotebook } from './notebooks.js';
@@ -117,7 +117,7 @@ function physicalPath(path) {
 // folder it names. `*` and `**` work as in `ignore`, through the same matcher.
 // The path from the repository root, so `ignore` and `overrides` match an absolute name, `./a.js` and a
 // name typed in a subfolder. The file may not exist yet, so its folder is what gets resolved.
-function repoPathOf(name, root, cwd) {
+export function repoPathOf(name, root, cwd, flag) {
   const target = resolve(physicalPath(cwd), name);
   let folder = dirname(target);
   const missing = [];
@@ -127,7 +127,7 @@ function repoPathOf(name, root, cwd) {
   }
   const path = relative(physicalPath(root), join(physicalPath(folder), ...missing, basename(target)));
   if (path === '' || path === '..' || path.startsWith(`..${sep}`) || isAbsolute(path)) {
-    throw new SlopCheckError(`--stdin-filename "${name}" must be a file inside the repository`);
+    throw new SlopCheckError(`${flag} "${name}" must be a file inside the repository`);
   }
   return path.split(sep).join('/');
 }
@@ -184,7 +184,7 @@ export function runCheck(options) {
 
   if (isStdinFile) {
     const text = options.stdinText || '';
-    const path = repoPathOf(options.stdinFilename, scopeRoot, options.cwd);
+    const path = repoPathOf(options.stdinFilename, scopeRoot, options.cwd, '--stdin-filename');
     const lines = text.split('\n').map((line, index) => ({ number: index + 1, text: line.replace(/\r$/, '') }));
     files = isChecked(path) ? [{ path, lines }] : [];
   } else if (isStdin) {
@@ -271,7 +271,7 @@ export function runCheck(options) {
   } else if (options.committedOnly && options.mode === 'branch') {
     revision = 'HEAD';
   }
-  const marked = isStdin || isStdinFile ? new Set() : linguistIgnoredPaths(root, files.map(file => file.path), revision);
+  const marked = isStdin || isStdinFile ? new Map() : linguistIgnoredPaths(root, files.map(file => file.path), revision);
   files = files.filter(file => !marked.has(file.path));
   const sourcePaths = files.map((file) => file.path).filter((path) => !isNotebook(path));
   const sources = revision ? readFilesAtRevision(root, revision, sourcePaths) : new Map();
@@ -280,8 +280,7 @@ export function runCheck(options) {
   // the paths are known and the header has been read (#152, #262).
   files = files.filter((file) => {
     // A Markdown heading starts with `#` too, and prose has no generated-code marker.
-    const style = getLanguage(file.path)?.style;
-    if (style === 'text') {
+    if (getLanguage(file.path)?.style === 'text') {
       return true;
     }
     let lines = topLines(file.lines);
@@ -290,7 +289,7 @@ export function runCheck(options) {
     } else if (options.mode !== 'all' && !isStdin && !isStdinFile) {
       lines = headerLines(root, file);
     }
-    return getExtension(file.path) === 'go' ? !hasGoGeneratedHeader(lines) : !hasGeneratedHeader(lines, style);
+    return !isGeneratedFile(file.path, lines);
   });
 
   const hasOverrides = Boolean(config.overrides?.length);

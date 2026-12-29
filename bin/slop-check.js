@@ -4,9 +4,10 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { CONFIG_FILE, enabledRules, loadConfig, loadConfigFile, warnRules } from '../src/config.js';
 import { commitExists, findRepoRoot, parseRange, SlopCheckError } from '../src/git.js';
+import { describeFile } from '../src/print-config.js';
 import { formatAnnotations, formatGitlab, formatJson, formatJunit, formatMarkdown, formatSarif, formatText, formatUnusedIgnores } from '../src/report.js';
 import { RULES } from '../src/rules.js';
-import { runCheck } from '../src/run.js';
+import { repoPathOf, runCheck } from '../src/run.js';
 import { badgeMarkdown } from '../src/score.js';
 
 const HELP = `Usage: slop-check [base] [options]
@@ -41,6 +42,7 @@ Options:
   --path <path>            check only this file or folder, or a glob (repeatable)
   --rule <id>              run only this rule, ignoring config and overrides (repeatable)
   --list-rules             print every rule with its weight and status (supports --json)
+  --print-config <path>    say whether a file is checked, or why not, and which rules are on for it
   --init                   create a starter .slopcheckrc.json in the repository root
   --explain <rule>         explain a rule with examples
   --no-color               disable colour (also set by NO_COLOR)
@@ -73,6 +75,7 @@ const OPTIONS = {
   ignore: { type: 'string', multiple: true },
   path: { type: 'string', multiple: true },
   rule: { type: 'string', multiple: true },
+  'print-config': { type: 'string' },
   init: { type: 'boolean' },
   'list-rules': { type: 'boolean' },
   explain: { type: 'string' },
@@ -186,6 +189,26 @@ function explainRule(ruleId) {
   return `${section}\n`;
 }
 
+// Only `--config` and `--ignore` change the answer, so any other flag is a mistake.
+function printConfig(flags, positionals, namedConfig) {
+  const other = Object.keys(flags).find((name) => !['print-config', 'config', 'ignore', 'no-color'].includes(name));
+  if (other !== undefined || positionals.length > 0) {
+    throw new SlopCheckError(`--print-config cannot be used with ${other === undefined ? 'a base' : `--${other}`}`);
+  }
+  if (flags['print-config'] === '') {
+    throw new SlopCheckError('--print-config needs a file');
+  }
+  const root = findRepoRoot(process.cwd());
+  const config = namedConfig || loadConfig(root);
+  printConfigProblems(config);
+  if (config.errors.length > 0) {
+    return 2;
+  }
+  config.ignore = [...config.ignore, ...(flags.ignore || [])];
+  process.stdout.write(describeFile(root, repoPathOf(flags['print-config'], root, process.cwd(), '--print-config'), config));
+  return 0;
+}
+
 function parseRules(values) {
   if (!values) {
     return null;
@@ -216,7 +239,7 @@ function parseMaxScore(value) {
   return number;
 }
 
-const VALUE_OPTIONS = new Set(['--max-score', '--config', '--ignore', '--rule', '--fail-on', '--baseline', '--update-baseline', '--output', '--stdin-filename']);
+const VALUE_OPTIONS = new Set(['--max-score', '--config', '--ignore', '--rule', '--fail-on', '--baseline', '--update-baseline', '--output', '--stdin-filename', '--print-config']);
 
 // `--commit-msg` takes the file as a positional so pre-commit can run
 // `slop-check --commit-msg <user-args...> <file>`, while still allowing
@@ -358,6 +381,9 @@ function main() {
   if (flags.version) {
     process.stdout.write(`${readVersion()}\n`);
     return 0;
+  }
+  if (flags['print-config'] !== undefined) {
+    return printConfig(flags, positionals, flags.config === undefined ? null : loadNamedConfig(flags.config));
   }
   const runsNoCheck = flags.init || flags['list-rules'] || flags.explain !== undefined;
   if (flags.rule && runsNoCheck) {

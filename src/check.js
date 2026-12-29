@@ -1001,9 +1001,28 @@ function readsCode(rule, lines) {
   return needs instanceof RegExp ? lines.some(({ text }) => needs.test(text)) : Boolean(needs);
 }
 
+// What the rules know about a file, for `appliesTo`.
+function fileInfo(path) {
+  return {
+    path,
+    style: getLanguage(path).style,
+    extension: getRuleExtension(path),
+    isTest: isTestFile(path),
+    isFixture: isFixtureFile(path),
+    isExample: isExampleFile(path),
+  };
+}
+
+// True when a rule can find something in a file with this path. Rust keeps tests beside the code, so
+// a rule for tests can run in any Rust file.
+export function ruleRunsOn(rule, path) {
+  const info = fileInfo(path);
+  if (rule.scope !== 'line') return false;
+  return rule.appliesTo(info) || (info.extension === 'rs' && rule.appliesTo({ ...info, isTest: true }));
+}
+
 export function checkFile(file, allEnabled, baseline, path = file.path, stats = null) {
-  const language = getLanguage(file.path);
-  if (!language) {
+  if (!getLanguage(file.path)) {
     return [];
   }
 
@@ -1020,14 +1039,7 @@ export function checkFile(file, allEnabled, baseline, path = file.path, stats = 
   const blocks = findIgnoredBlocks(ignoreLines);
   const nextLine = findNextLineIgnored(ignoreLines);
 
-  const info = {
-    path: file.path,
-    style: language.style,
-    extension: getRuleExtension(file.path),
-    isTest: isTestFile(file.path),
-    isFixture: isFixtureFile(file.path),
-    isExample: isExampleFile(file.path),
-  };
+  const info = fileInfo(file.path);
   const docInfo = { ...info, style: 'text' };
   const rules = RULES.filter((rule) => rule.scope === 'line' && allEnabled.has(rule.id) && rule.appliesTo(info));
   const docRules = rules.filter((rule) => rule.appliesTo(docInfo));

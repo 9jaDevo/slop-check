@@ -56,8 +56,9 @@ function refExists(cwd, ref) {
   }
 }
 
+// The paths Git attributes mark as generated or vendored, each with the attribute.
 export function linguistIgnoredPaths(root, paths, revision) {
-  const skipped = new Set();
+  const skipped = new Map();
   if (!paths.length) return skipped;
   const from = revision === ':0' ? ['--cached'] : revision ? [`--source=${revision}`] : [];
   let fields;
@@ -70,7 +71,7 @@ export function linguistIgnoredPaths(root, paths, revision) {
     throw error;
   }
   for (let i = 0; i + 2 < fields.length; i += 3) {
-    if (fields[i + 2] === 'set' || fields[i + 2] === 'true') skipped.add(fields[i]);
+    if (fields[i + 2] === 'set' || fields[i + 2] === 'true') skipped.set(fields[i], fields[i + 1]);
   }
   return skipped;
 }
@@ -433,6 +434,16 @@ export function getBranchPaths(cwd, base, revision) {
 // A whole-file check also needs staged paths whose diff only removed lines.
 export function getStagedPaths(cwd) {
   return git(['diff', '--cached', '--name-only', '--diff-filter=ACMR', '-z'], cwd).split('\0').filter(Boolean);
+}
+
+// A tracked file is never ignored, also when a pattern in `.gitignore` matches it.
+export function isGitIgnored(cwd, path) {
+  try {
+    git(['check-ignore', '-q', '--', path], cwd);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function isOverSizeLimit(cwd, path) {
