@@ -782,7 +782,8 @@ Good: // Retry once, then wait 5s
 Medium. On by default. Reads commit messages only.
 
 Catches the same line openings as [chat-reply-markdown](#chat-reply-markdown),
-plus introductions such as `Here is the commit message` and `Here's a commit message`.
+plus introductions such as `Here is the commit message`, `Here's a commit message`,
+and `Sure, here's a commit message` (or `Sure! Here is the commit message`).
 
 Why: A pasted reply can bury the subject in a chat transcript. Keep the subject
 and explanation when pasting a suggested message.
