@@ -3,14 +3,30 @@ import assert from 'node:assert/strict';
 import { getLanguage, getRuleExtension, isTestFile, isExampleFile } from '../src/languages.js';
 
 test('getLanguage knows slash-comment languages', () => {
-  for (const path of ['a.ts', 'src/a.go', 'lib/a.dart', 'A.Java', 'widget.cxx', 'widget.hh', 'widget.hxx', 'build.gradle', 'view.phtml', 'main.zig', 'Cart.sol', 'src/Program.fs', 'src/Library.fsx', 'src/Signature.fsi', 'shaders/a.glsl', 'shaders/a.hlsl', 'api/a.proto', 'prisma/schema.prisma', 'infra/main.bicep']) {
+  for (const path of ['a.ts', 'src/a.go', 'lib/a.dart', 'A.Java', 'widget.cxx', 'widget.hh', 'widget.hxx', 'a.ipp', 'a.tpp', 'a.inl', 'a.cppm', 'a.ixx', 'a.c++', 'a.h++', 'a.ino', 'script.csx', 'build.gradle', 'view.phtml', 'main.zig', 'Cart.sol', 'src/Program.fs', 'src/Library.fsx', 'src/Signature.fsi', 'shaders/a.glsl', 'shaders/a.hlsl', 'api/a.proto', 'prisma/schema.prisma', 'infra/main.bicep']) {
     assert.deepEqual(getLanguage(path), { style: 'slash' }, path);
   }
 });
 
 test('getLanguage knows hash-comment languages and Dockerfiles', () => {
-  for (const path of ['a.py', '.github/ci.yml', 'Dockerfile', 'Dockerfile.dev', 'Dockerfile.prod', 'deploy/api.dockerfile', 'Foo.pm', 'tasks.rake', 'Rakefile', 'Gemfile', 'prod.tfvars', 'Cart.ps1', 'module.psm1', 'cart.jl', 'src/a.nim', 'src/a.cr', 'src/a.gd', 'scripts/a.fish', 'api/schema.graphql', 'api/schema.gql', 'infra/main.hcl', 'cmake/helpers.cmake']) {
+  for (const path of ['a.py', '.github/ci.yml', 'Dockerfile', 'Dockerfile.dev', 'Dockerfile.prod', 'deploy/api.dockerfile', 'Foo.pm', 'tasks.rake', 'Rakefile', 'Gemfile', 'prod.tfvars', 'Cart.ps1', 'module.psm1', 'manifest.psd1', 'a.ksh', '.bashrc', '.zshrc', '.zshenv', 'cart.jl', 'src/a.nim', 'src/a.cr', 'src/a.gd', 'scripts/a.fish', 'api/schema.graphql', 'api/schema.gql', 'infra/main.hcl', 'cmake/helpers.cmake', 'BUILD', 'BUILD.bazel', 'WORKSPACE', 'WORKSPACE.bazel', 'MODULE.bazel', 'defs.bzl', 'rules.star']) {
     assert.deepEqual(getLanguage(path), { style: 'hash' }, path);
+  }
+  for (const path of ['BUILD', 'BUILD.bazel', 'WORKSPACE', 'WORKSPACE.bazel', 'MODULE.bazel', 'defs.bzl', 'rules.star']) {
+    assert.equal(getRuleExtension(path), 'star', path);
+  }
+});
+
+test('maps additional extensions to their main rule extension (#761)', () => {
+  for (const path of ['a.ipp', 'a.tpp', 'a.inl', 'a.cppm', 'a.ixx', 'a.c++', 'a.h++', 'a.ino']) {
+    assert.equal(getRuleExtension(path), 'cpp', path);
+  }
+  assert.equal(getRuleExtension('script.csx'), 'cs');
+  assert.equal(getRuleExtension('manifest.psd1'), 'ps1');
+  assert.equal(getRuleExtension('README.markdown'), 'md');
+  assert.deepEqual(getLanguage('README.markdown'), { style: 'text' });
+  for (const path of ['a.ksh', '.bashrc', '.zshrc', '.zshenv']) {
+    assert.equal(getRuleExtension(path), 'sh', path);
   }
 });
 

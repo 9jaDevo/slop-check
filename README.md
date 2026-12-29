@@ -263,12 +263,12 @@ slop-check checks these languages and file types:
 
 | Comment style | Languages |
 | --- | --- |
-| `//` | JavaScript, TypeScript, Java, Kotlin, Scala, Go, Rust, Swift, Dart, C, C++, Objective-C and Objective-C++ (.m, .mm), C#, PHP (also `#`, except `#[Attribute]`), Groovy (including `Jenkinsfile`), Zig, Solidity, SCSS, Less, F#, GLSL, HLSL, WGSL, Metal, Protobuf, Prisma, Bicep |
+| `//` | JavaScript, TypeScript, Java, Kotlin, Scala, Go, Rust, Swift, Dart, C, C++ (also `.ipp`, `.tpp`, `.inl`, `.cppm`, `.ixx`, `.c++`, `.h++`, `.ino`), Objective-C and Objective-C++ (.m, .mm), C# (also `.csx`), PHP (also `#`, except `#[Attribute]`), Groovy (including `Jenkinsfile`), Zig, Solidity, SCSS, Less, F#, GLSL, HLSL, WGSL, Metal, Protobuf, Prisma, Bicep |
 | `/* */` | CSS |
 | `<!-- -->`, plus `<script>` and `<style>` blocks | HTML, Vue, Svelte, Astro |
-| `#` | Python (also `.pyw` and `.pyi`), Ruby (including the build files below), Shell (sh, bash, zsh), PowerShell, YAML, TOML, Terraform and HCL (also `//` and `/* */`), R, Perl, Elixir, Julia, Dockerfile, Containerfile, Makefile (.mk), Nim, Crystal, GDScript, fish, GraphQL, CMake |
+| `#` | Python (also `.pyw` and `.pyi`), Ruby (including the build files below), Shell (sh, bash, zsh, ksh, `.bashrc`, `.zshrc`, `.zshenv`), PowerShell (`.ps1`, `.psm1`, `.psd1`), YAML, TOML, Terraform and HCL (also `//` and `/* */`), R, Perl, Elixir, Julia, Dockerfile, Containerfile, Makefile (.mk), Nim, Crystal, GDScript, fish, GraphQL, CMake, Bazel and Starlark (`BUILD`, `WORKSPACE`, `.bazel`, `.bzl`, `.star`) |
 | `--` | SQL (also `/* */`, except `/*+ */` hints), Lua, Haskell |
-| Text | Markdown, MDX and plain text (buzzwords, chat citations (`chat-citation`) and sandbox paths (`sandbox-path`), plus template placeholders and chat replies (`chat-reply-markdown`) in Markdown) |
+| Text | Markdown (`.md`, `.markdown`), MDX and plain text (buzzwords, chat citations (`chat-citation`) and sandbox paths (`sandbox-path`), plus template placeholders and chat replies (`chat-reply-markdown`) in Markdown) |
 | Code cells | Jupyter notebooks (`.ipynb`) |
 
 In HTML, Vue and Svelte files, a `<script>` block is read as JavaScript (TypeScript with
@@ -696,6 +696,7 @@ slop-check <A>..<B>        check the commits from the merge base of A and B up t
   --update-baseline <file> with --all, save the current findings as a baseline
   --report-unused-ignores  with --all, list slop-check-ignore markers that hide nothing
   --no-untracked           skip untracked files in branch mode
+  --no-commits             skip commit messages in branch and range mode
   --stdin                  read a unified diff from standard input
   --stdin-filename <path>  check one unsaved file from standard input
   --quiet                  print nothing when there are no findings

@@ -27,6 +27,7 @@ Options:
   --update-baseline <file> with --all, save the current findings as a baseline
   --report-unused-ignores  with --all, list slop-check-ignore markers that hide nothing
   --no-untracked           skip untracked files in branch mode
+  --no-commits             skip commit messages in branch and range mode
   --stdin                  read a unified diff from standard input
   --stdin-filename <path>  check one unsaved file from standard input
   --quiet                  print nothing when there are no findings
@@ -61,6 +62,7 @@ const OPTIONS = {
   'update-baseline': { type: 'string' },
   'report-unused-ignores': { type: 'boolean' },
   'no-untracked': { type: 'boolean' },
+  'no-commits': { type: 'boolean' },
   stdin: { type: 'boolean' },
   'stdin-filename': { type: 'string' },
   quiet: { type: 'boolean' },
@@ -433,6 +435,9 @@ function main() {
   if (flags['report-unused-ignores'] && !flags.all) {
     throw new SlopCheckError('--report-unused-ignores only works with --all');
   }
+  if (flags['no-commits'] && flags['commit-msg']) {
+    throw new SlopCheckError('--no-commits cannot be used with --commit-msg');
+  }
   if (flags.rule && flags['update-baseline'] !== undefined) {
     throw new SlopCheckError('--rule cannot be used with --update-baseline');
   }
@@ -513,7 +518,7 @@ function main() {
     result = runCheck({
       baseline: flags.baseline, updateBaseline: flags['update-baseline'],
       cwd: process.cwd(), mode, ref: positionals[0], commitMsg: commitMsgFile, config, diffText, stdinText, stdinFilename: flags['stdin-filename'],
-      reportUnusedIgnores: flags['report-unused-ignores'], paths: flags.path, extraIgnores: Boolean(flags.ignore), untracked: !flags['no-untracked'], output: flags.output,
+      reportUnusedIgnores: flags['report-unused-ignores'], paths: flags.path, extraIgnores: Boolean(flags.ignore), untracked: !flags['no-untracked'], commits: !flags['no-commits'], output: flags.output,
       notebooks: flags.format !== 'gitlab' && flags.format !== 'github' && flags.format !== 'sarif',
     });
   } catch (error) {

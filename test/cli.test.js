@@ -2041,3 +2041,31 @@ test('--print-config refuses a folder, a path outside the repository, other flag
   writeFileSync(join(dir, '.slopcheckrc.json'), '{');
   assert.equal(run(dir, ['--print-config', 'a.js']).code, 2);
 });
+
+test('--no-commits skips commit messages without affecting file findings (#762)', (t) => {
+  const dir = makeRepo(t);
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  commitFile(dir, 'clean.js', 'export const value = 1;\n', 'feat: supercharge retries');
+
+  const withCommits = run(dir, ['--max-score', '0']);
+  assert.equal(withCommits.code, 1);
+  assert.match(withCommits.stdout, /buzzword/);
+
+  const skipped = run(dir, ['--no-commits', '--max-score', '0']);
+  assert.equal(skipped.code, 0, skipped.stdout + skipped.stderr);
+  assert.doesNotMatch(skipped.stdout, /buzzword/);
+
+  commitFile(dir, 'dirty.js', '// Updated to use the new cache API\n', 'chore: supercharge again');
+
+  const fileOnly = run(dir, ['--no-commits', '--json']);
+  assert.equal(fileOnly.code, 0);
+  const parsed = JSON.parse(fileOnly.stdout);
+  assert.equal(parsed.findings.filter((f) => f.commit).length, 0);
+  const fileFindings = parsed.findings.filter((f) => f.file);
+  assert.equal(fileFindings.length, 1);
+  assert.equal(fileFindings[0].file, 'dirty.js');
+
+  const conflict = run(dir, ['--no-commits', '--commit-msg', 'msg.txt']);
+  assert.equal(conflict.code, 2);
+  assert.match(conflict.stderr, /cannot be used with --commit-msg/);
+});

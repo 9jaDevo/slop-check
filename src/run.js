@@ -259,7 +259,7 @@ export function runCheck(options) {
       const keep = (path) => !seen.has(path) && (!output || resolve(root, path) !== output) && isChecked(path);
       files = [...files, ...getUntrackedFiles(root, keep, scanStats)];
     }
-    commits = base ? getCommits(root, base.sha, head) : [];
+    commits = base && options.commits !== false ? getCommits(root, base.sha, head) : [];
   }
 
   // A staged check scores the index and the Action or a range scores commits, so those copies

@@ -46,6 +46,7 @@ export const SAMPLES = [
   { ...block('css', 'scss', 'less'), lines: ['a::after { content: "/*"; }', "/* don't stop */", 'b { background: url("data:image/png;base64,//8="); }'] },
   { ...page('html', 'htm', 'vue', 'svelte', 'astro'), lines: ["<p>it's a \" quote</p>", '<script src="/a.js"></script>', '<script>', "const a = '<!-- b';", '</script>', '<style>', 'a::after { content: "/*"; }', '</style>'] },
   { ...hash('py'), lines: [`s = ${TRIPLE}`, `# ${TODO}`, `it's "here \\${TRIPLE}`, `# ${TODO}`, TRIPLE, `q = '"' # TODO: implement`, 'n = 7 // 2', "t = r'''a # b'''"] },
+  { ...hash('star'), lines: [`s = ${TRIPLE}`, `# ${TODO}`, `it's "here \\${TRIPLE}`, `# ${TODO}`, TRIPLE, `q = '"' # TODO: implement`, "t = r'''a # b'''"] },
   { ...hash('rb'), lines: ['s = <<~TEXT', `  # ${TODO}`, '  it\'s "here', 'TEXT', 'r = /["\'#]/', 'u = "a#{b}#c"'] },
   { ...hash('sh', 'bash', 'zsh'), lines: ['cat <<EOF', `# ${TODO}`, 'it\'s "here', 'EOF', "echo 'it'\\''s'", 'echo it\\\'s "$#" ${#a} a#b', 'echo "', `# ${TODO}`, '"'] },
   { ...hash('ps1', 'psm1'), lines: ['$s = @"', `# ${TODO}`, 'it\'s "here', '"@', "$q = 'it''s \"'", '$t = "a `" b"', '$p = "C:\\"'] },
