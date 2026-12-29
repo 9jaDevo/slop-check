@@ -44,6 +44,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- A clean `--format junit` run has one passing test case, so Jenkins no longer rejects the report as empty
+  ([#802](https://github.com/tisankanj/slop-check/pull/802), [@crick137](https://github.com/crick137)).
 - `--output` refuses to overwrite the baseline that `.slopcheckrc.json` names, in every mode and from a subfolder
   ([#799](https://github.com/tisankanj/slop-check/pull/799), [@volkan-creator](https://github.com/volkan-creator)).
 - A low `diff.renameLimit` in the Git config no longer makes moved and renamed files count as new

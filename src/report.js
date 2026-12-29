@@ -450,6 +450,10 @@ export function formatJunit(result) {
     groups.get(key).push(finding);
   }
   const cases = [];
+  // Jenkins rejects an empty test suite by default.
+  if (result.findings.length === 0) {
+    cases.push('<testcase name="slop-check" classname="slop-check"/>');
+  }
   let failed = 0;
   for (const [name, findings] of [...files, ...[...commits].map(([commit, found]) => [`commit ${commit}`, found])]) {
     const failures = [];
