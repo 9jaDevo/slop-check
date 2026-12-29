@@ -199,16 +199,30 @@ function commentMarker(folder, paths = [], config = '') {
   return `<!-- slop-check: ${folder ? `${encodeURIComponent(folder)} ` : ''}${parts.join(' ')} -->`;
 }
 
+function previousScore(comment) {
+  if (!comment || typeof comment.body !== 'string') {
+    return null;
+  }
+  const match = /^<!-- slop-check-score: (\d+) -->$/.exec(comment.body.split('\n')[1] || '');
+  if (!match) {
+    return null;
+  }
+  const score = Number(match[1]);
+  return Number.isInteger(score) && score >= 0 && score <= 100 ? score : null;
+}
+
 // A config file can put a very long name in the error, and GitHub refuses a comment over 65,536
 // characters. The job log has the whole text.
 const MAX_ERROR_LENGTH = 2000;
 
-function errorReport(message, marker = MARKER) {
+function errorReport(message, marker = MARKER, score = null) {
   const text = message.length > MAX_ERROR_LENGTH
     ? `${message.slice(0, MAX_ERROR_LENGTH)}... (cut short, see the job log)`
     : message.trimEnd();
   const fence = codeFence(text);
-  return `${marker}\n### slop-check could not check this change\n\n${fence}text\n${text}\n${fence}\n`;
+  // The next run compares with the last score, so it stays in the comment.
+  const scoreLine = score === null ? '' : `<!-- slop-check-score: ${score} -->\n`;
+  return `${marker}\n${scoreLine}### slop-check could not check this change\n\n${fence}text\n${text}\n${fence}\n`;
 }
 
 async function reportError(env, inputs, event, folder, message, fetchFn, sleep) {
@@ -226,7 +240,7 @@ async function reportError(env, inputs, event, folder, message, fetchFn, sleep) 
   }
   let failure;
   try {
-    failure = await upsertComment(env, inputs, prNumber, errorReport(message, marker), fetchFn, false, marker, sleep);
+    failure = await upsertComment(env, inputs, prNumber, (existing) => errorReport(message, marker, previousScore(existing)), fetchFn, false, marker, sleep);
   } catch (error) {
     failure = commentRequestFailure(error, inputs.token);
   }
@@ -352,7 +366,7 @@ async function fetchWithRetry(fetchFn, url, options, wait) {
   }
 }
 
-async function upsertComment(env, inputs, prNumber, body, fetchFn, createIfMissing, marker = MARKER, sleep = defaultSleep) {
+async function upsertComment(env, inputs, prNumber, bodyFor, fetchFn, createIfMissing, marker = MARKER, sleep = defaultSleep) {
   const apiRoot = env.GITHUB_API_URL || 'https://api.github.com';
   const api = `${apiRoot}/repos/${env.GITHUB_REPOSITORY}`;
   const headers = {
@@ -417,6 +431,7 @@ async function upsertComment(env, inputs, prNumber, body, fetchFn, createIfMissi
   if (!existing && !createIfMissing) {
     return null;
   }
+  const body = typeof bodyFor === 'function' ? bodyFor(existing) : bodyFor;
   if (existing) {
     const response = await retryFetch(`${api}/issues/comments/${existing.id}`, {
       method: 'PATCH', headers, body: JSON.stringify({ body }),
@@ -685,11 +700,15 @@ export async function runAction({ env, fetchFn, cwd, sleep = defaultSleep }) {
 
   const prNumber = event.pull_request ? event.pull_request.number : null;
   if (inputs.comment && prNumber && inputs.token) {
-    const report = formatMarkdown(result, reportOptions);
+    const bodyFor = (existing) => formatMarkdown(result, {
+      ...reportOptions,
+      previousScore: previousScore(existing),
+      scoreMarker: `<!-- slop-check-score: ${result.score} -->`,
+    });
     let failure;
     try {
       const createIfMissing = inputs.comment === true || result.findings.length > 0 || configChanged;
-      failure = await upsertComment(env, inputs, prNumber, report, fetchFn, createIfMissing, marker, sleep);
+      failure = await upsertComment(env, inputs, prNumber, bodyFor, fetchFn, createIfMissing, marker, sleep);
     } catch (error) {
       failure = commentRequestFailure(error, inputs.token);
     }

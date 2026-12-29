@@ -162,6 +162,9 @@ valid `retry-after` of at most 30 seconds. It stops when the server requires a
 longer wait or the primary rate limit is exhausted. A POST that timed out or
 got a 5xx is checked for the comment before it is sent again.
 
+The PR comment keeps the last score in a hidden line, so after a push it shows `, was 45`
+when the score changed. The job summary does not change.
+
 On `push`, a branch other than the default branch is compared with its merge base with
 the default branch, so every push scores the whole branch, not only the new commits.
 That needs the default branch in the checkout: use `actions/checkout` with
