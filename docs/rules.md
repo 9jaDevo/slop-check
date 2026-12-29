@@ -790,10 +790,6 @@ Catches an emoji at the start of a comment, or inside a logging call such as
 C# `Console.Write`/`Console.WriteLine`, Java `System.out.printf`, Ruby `puts` and
 `logger.*`, or PHP `echo` (with or without parentheses) and `error_log`.
 
-The rule counts characters with Unicode `Emoji_Presentation` and emoji characters
-followed by U+FE0F. A plain warning sign (⚠) is no longer flagged. The emoji
-version (⚠️) still counts, as do ✅ and 🚀.
-
 Why: emoji in logs break log search and look out of place in production output.
 
 ```js
@@ -807,9 +803,9 @@ logger.info('user.saved', { userId: user.id });
 ```
 
 Emoji used as data (`const icon = '🦄'`) is not flagged. Text symbols such as `↔`, `▶`, `♦` and the
-plain warning sign `⚠` are not flagged unless followed by the emoji variation
-selector (U+FE0F), as in `⚠️`. Symbols with default Unicode emoji presentation,
-such as `✅` and `🚀`, are flagged.
+plain warning sign `⚠` are not flagged either. They count only with the emoji variation
+selector (U+FE0F) after them, as in `⚠️`. Characters that show as an emoji by default
+(Unicode `Emoji_Presentation`), such as `✅` and `🚀`, always count.
 
 ## buzzword
 
