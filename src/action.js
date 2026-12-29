@@ -59,6 +59,13 @@ function readInputs(env) {
   };
 }
 
+// The input is split at commas, so `packages/{a,b}` arrives as `packages/{a` and `b}`. Neither
+// matches a file, and neither does a pattern starting with `!`, so the job would check nothing
+// and pass. Names such as `app/[slug]` and `{{project}}` are real folders and stay valid.
+function findUnsupportedPath(paths) {
+  return paths.find((path) => path.startsWith('!') || path.split('{').length !== path.split('}').length);
+}
+
 function readEvent(env) {
   if (!env.GITHUB_EVENT_PATH) {
     return {};
@@ -117,7 +124,7 @@ function findDefaultBranchRef(root, defaultBranch) {
 
 function pickBase(eventName, event, root) {
   if (event.pull_request) {
-    return { baseSha: event.pull_request.base.sha };
+    return { baseSha: event.pull_request.base.sha, headSha: event.pull_request.head?.sha };
   }
   // A push to a feature branch may merge the default branch in; diffing from `before`
   // would score every line brought in from the default branch (#90). A workflow_dispatch
@@ -180,10 +187,6 @@ function commentMarker(folder, paths = []) {
   const selected = paths.map((path) => normalize(path).replace(/[\\/]+$/, ''));
   const hash = createHash('sha256').update([...new Set(selected)].sort().join('\0')).digest('hex').slice(0, 12);
   return `<!-- slop-check: ${folder ? `${encodeURIComponent(folder)} ` : ''}paths ${hash} -->`;
-}
-
-function buildReport(result, marker = MARKER, maxBytes) {
-  return formatMarkdown(result, { marker, docsUrl: docsUrl(), fullReport: 'in the job log', maxBytes });
 }
 
 function errorReport(message, marker = MARKER) {
@@ -406,6 +409,13 @@ export async function runAction({ env, fetchFn, cwd }) {
     if (inputs.baseline && inputs.scope !== 'all') {
       throw new SlopCheckError('baseline requires scope: all');
     }
+    const unsupportedPath = findUnsupportedPath(inputs.paths);
+    if (unsupportedPath !== undefined) {
+      throw new SlopCheckError(
+        `paths does not support "${unsupportedPath}": brace lists such as {a,b} and a leading ! do not work here. `
+        + 'List each path on its own line.',
+      );
+    }
     const workingDirectory = resolveWorkingDirectory(cwd, inputs.workingDirectory);
     const workdir = workingDirectory.dir;
     folder = workingDirectory.folder;
@@ -468,14 +478,32 @@ export async function runAction({ env, fetchFn, cwd }) {
   if (inputs.annotations) {
     writeAnnotations(result.findings);
   }
+  const usesConfigLimit = inputs.maxScore === null;
+  const maxScore = usesConfigLimit ? config.maxScore : inputs.maxScore;
+  const scoreLimitHit = maxScore !== null && result.score > maxScore;
+  const failOn = inputs.failOn ?? config.failOn;
+  const enforced = result.findings.filter((finding) => finding.level !== 'warn');
+  const counts = countSeverities(enforced);
+  const worst = counts.high > 0 ? 'high' : counts.medium > 0 ? 'medium' : counts.low > 0 ? 'low' : null;
+  const findingsAtOrAbove = {
+    high: counts.high,
+    medium: counts.high + counts.medium,
+    low: enforced.length,
+  };
+  const failOnHit = failOn !== null && findingsAtOrAbove[failOn] > 0;
+
   const marker = commentMarker(folder, inputs.paths);
+  const reportOptions = {
+    marker, docsUrl: docsUrl(), fullReport: 'in the job log',
+    maxScore, scoreLimitHit, failOn, failOnHit,
+  };
   if (env.GITHUB_STEP_SUMMARY) {
-    appendFileSync(env.GITHUB_STEP_SUMMARY, buildReport(result, marker, MAX_STEP_SUMMARY_BYTES));
+    appendFileSync(env.GITHUB_STEP_SUMMARY, formatMarkdown(result, { ...reportOptions, maxBytes: MAX_STEP_SUMMARY_BYTES }));
   }
 
   const prNumber = event.pull_request ? event.pull_request.number : null;
   if (inputs.comment && prNumber && inputs.token) {
-    const report = buildReport(result, marker);
+    const report = formatMarkdown(result, reportOptions);
     let failure;
     try {
       const createIfMissing = inputs.comment === true || result.findings.length > 0;
@@ -489,29 +517,16 @@ export async function runAction({ env, fetchFn, cwd }) {
     }
   }
 
-  const usesConfigLimit = inputs.maxScore === null;
-  const maxScore = usesConfigLimit ? config.maxScore : inputs.maxScore;
-  const scoreFailed = maxScore !== null && result.score > maxScore;
-  if (scoreFailed) {
+  if (scoreLimitHit) {
     const source = usesConfigLimit ? '.slopcheckrc.json' : 'action input';
     process.stdout.write(`::error::Slop score ${result.score} is above max-score ${maxScore} (from ${source}).\n`);
   }
 
-  const failOn = inputs.failOn ?? config.failOn;
-  const enforced = result.findings.filter((finding) => finding.level !== 'warn');
-  const counts = countSeverities(enforced);
-  const worst = counts.high > 0 ? 'high' : counts.medium > 0 ? 'medium' : counts.low > 0 ? 'low' : null;
-  const findingsAtOrAbove = {
-    high: counts.high,
-    medium: counts.high + counts.medium,
-    low: enforced.length,
-  };
-  const failOnHit = failOn !== null && findingsAtOrAbove[failOn] > 0;
   if (failOnHit) {
     process.stdout.write(`::error::A ${worst} finding is at or above fail-on ${failOn}.\n`);
   }
 
-  const passed = !scoreFailed && !failOnHit;
+  const passed = !scoreLimitHit && !failOnHit;
   if (env.GITHUB_OUTPUT) {
     const outputs = [
       `score=${result.score}`,

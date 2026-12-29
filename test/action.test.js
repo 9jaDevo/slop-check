@@ -404,6 +404,18 @@ test("comment: 'False' and 'FALSE' make no requests", async (t) => {
   }
 });
 
+test('the summary and PR comment name both failed limits from config and inputs', async (t) => {
+  const { repo, env } = setup(t, { inputs: { 'INPUT_FAIL-ON': 'medium' } });
+  commitFile(repo, '.slopcheckrc.json', JSON.stringify({ maxScore: 0 }));
+  const { calls, fetchFn } = fakeFetch([]);
+  const result = await quietly(() => runAction({ env, fetchFn, cwd: repo }));
+  assert.equal(result.failed, true);
+  const comment = calls.find((call) => call.method === 'POST').body.body;
+  for (const report of [comment, readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8')]) {
+    assert.match(report, /max-score 0.*fail-on medium/);
+  }
+});
+
 test('a score above max-score fails', async (t) => {
   const { repo, env } = setup(t, { inputs: { 'INPUT_MAX-SCORE': '10', INPUT_COMMENT: 'false' } });
   const result = await quietly(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
@@ -421,6 +433,40 @@ test('push with an all-zero before falls back to the default base', async (t) =>
   const result = await quietly(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
   assert.equal(result.score, 25);
   assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /changes since main/);
+});
+
+test('a pull request merge commit compares with its first parent (#448)', async (t) => {
+  const { repo, env, baseSha } = setup(t, { inputs: { INPUT_COMMENT: 'false' } });
+  git(repo, 'checkout', '-q', 'feature');
+  git(repo, 'rm', '-q', 'b.js');
+  commitFile(repo, 'mine.js', 'export const mine = 1;\n', 'feat: add mine');
+  const headSha = git(repo, 'rev-parse', 'HEAD').trim();
+  git(repo, 'checkout', '-q', 'main');
+  commitFile(repo, 'teammate.js', 'try {\n  run();\n} catch (e) {}\n', 'feat: a game-changer');
+  git(repo, 'merge', '-q', '--no-ff', '-m', 'merge feature', 'feature');
+  writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({ pull_request: { number: 7, base: { sha: baseSha }, head: { sha: headSha } } }));
+  const { result } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.deepEqual(result, { score: 0, failed: false });
+  const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
+  assert.doesNotMatch(summary, /teammate\.js/);
+  assert.doesNotMatch(summary, /empty-catch/);
+  assert.doesNotMatch(summary, /buzzword/);
+  assert.match(summary, /1 file, 1 added line/);
+});
+
+test('a head commit that merges the base branch keeps the base sha rule (#448)', async (t) => {
+  const { repo, env, baseSha } = setup(t, { inputs: { INPUT_COMMENT: 'false' } });
+  git(repo, 'checkout', '-q', 'feature');
+  git(repo, 'rm', '-q', 'b.js');
+  commitFile(repo, 'mine.js', 'export const mine = 1;\n', 'feat: add mine');
+  git(repo, 'checkout', '-q', 'main');
+  commitFile(repo, 'teammate.js', 'try {\n  run();\n} catch (e) {}\n', 'feat: add teammate');
+  git(repo, 'checkout', '-q', 'feature');
+  git(repo, 'merge', '-q', '--no-ff', '-m', 'merge main', 'main');
+  const headSha = git(repo, 'rev-parse', 'HEAD').trim();
+  writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({ pull_request: { number: 7, base: { sha: baseSha }, head: { sha: headSha } } }));
+  const { result } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.deepEqual(result, { score: 25, failed: false });
 });
 
 test('a missing base commit fails with a clear error', async (t) => {
@@ -1284,6 +1330,9 @@ test('fail-on fails the job on a high finding even when the score is under max-s
   assert.deepEqual(result, { score: 25, failed: true });
   assert.match(output, /::error::A high finding is at or above fail-on high\./);
   assert.doesNotMatch(output, /is above max-score/);
+  const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
+  assert.match(summary, /fail-on high/);
+  assert.doesNotMatch(summary, /max-score/);
   const actionOutput = readFileSync(env.GITHUB_OUTPUT, 'utf8');
   assert.match(actionOutput, /^high=1$/m);
   assert.match(actionOutput, /^medium=0$/m);
@@ -1359,6 +1408,27 @@ test('paths that select no file say so in the log and do not fail', async (t) =>
     const { result, output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
     assert.equal(result.failed, false);
     assert.equal(output.includes('slop-check: paths selected no files to check\n'), expected, paths);
+  }
+});
+
+test('paths with a brace list or a leading ! fail instead of checking nothing', async (t) => {
+  for (const paths of ['packages/{a,b}', 'lib\n!lib/vendor', '{a, b}/src', 'src/*.{js,ts}']) {
+    const { repo, env } = setup(t, { inputs: { INPUT_COMMENT: 'false', INPUT_PATHS: paths } });
+    const { result, output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+    assert.deepEqual(result, { score: null, failed: true, exitCode: 2 }, paths);
+    assert.match(output, /::error::slop-check: paths does not support/, paths);
+  }
+});
+
+test('paths keeps folder names with brackets and paired braces', async (t) => {
+  for (const paths of ['app/[slug]', '{{project}}', 'docs/a!b']) {
+    const { repo, env, baseSha } = setup(t, { inputs: { INPUT_COMMENT: 'false', INPUT_PATHS: paths } });
+    mkdirSync(join(repo, paths), { recursive: true });
+    commitFile(repo, `${paths}/index.js`, 'try {\n  run();\n} catch (e) {}\n');
+    writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({ pull_request: { number: 7, base: { sha: baseSha } } }));
+    const { result, output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+    assert.equal(result.failed, false, paths);
+    assert.ok(result.score > 0, `${paths}: ${output}`);
   }
 });
 
