@@ -1515,3 +1515,38 @@ test('a real marker in a diff that starts inside a fence still works with --stdi
   const diffText = `--- a/doc.md\n+++ b/doc.md\n@@ -3,0 +4,5 @@\n${added.map((line) => `+${line}\n`).join('')}`;
   assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'stdin', diffText })), []);
 });
+
+test('catch-rethrow sees an unchanged handler below a new rethrow (#447)', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'a.py', 'try:\n    run()\nexcept Exception:\n    log()\n');
+  commitFile(dir, 'A.cs', 'try {\n    Run();\n}\ncatch (Exception ex)\n{\n    Log(ex);\n}\n');
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  writeFileSync(join(dir, 'a.py'), 'try:\n    run()\nexcept KeyboardInterrupt:\n    raise\nexcept Exception:\n    log()\n');
+  writeFileSync(join(dir, 'A.cs'), 'try {\n    Run();\n}\ncatch (OperationCanceledException)\n{\n    throw;\n}\ncatch (Exception ex)\n{\n    Log(ex);\n}\n');
+  git(dir, 'add', '.');
+  assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'staged' })), []);
+  git(dir, 'commit', '-q', '-m', 'fix: rethrow cancellation');
+  assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'branch', committedOnly: true })), []);
+});
+
+test('catch-rethrow sees a later handler below more than four comment lines (#447)', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'a.py', 'try:\n    run()\nexcept Exception:\n    log()\n');
+  commitFile(dir, 'A.cs', 'try {\n    Run();\n}\ncatch (Exception ex)\n{\n    Log(ex);\n}\n');
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  writeFileSync(join(dir, 'a.py'), 'try:\n    run()\nexcept KeyboardInterrupt:\n    raise\n# one\n# two\n# three\n# four\n# five\nexcept Exception:\n    log()\n');
+  writeFileSync(join(dir, 'A.cs'), 'try {\n    Run();\n}\ncatch (OperationCanceledException)\n{\n    throw;\n}\n// one\n// two\n// three\n// four\n// five\ncatch (Exception ex)\n{\n    Log(ex);\n}\n');
+  git(dir, 'add', '.');
+  assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'staged' })), []);
+  git(dir, 'commit', '-q', '-m', 'fix: rethrow cancellation');
+  assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'branch', committedOnly: true })), []);
+});
+
+test('catch-rethrow still flags a lone rethrow (#447)', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'a.py', 'try:\n    run()\nexcept ValueError as e:\n    log()\n');
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  writeFileSync(join(dir, 'a.py'), 'try:\n    run()\nexcept KeyError as e:\n    raise\n');
+  git(dir, 'add', 'a.py');
+  assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'staged' })), ['catch-rethrow']);
+});

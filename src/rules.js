@@ -903,14 +903,14 @@ function isCatchRethrow(ctx) {
     return false;
   }
   const code = withoutStrings(ctx.text);
-  const nextLine = ctx.next ? ctx.next.text.trim() : '';
+  const nextLine = ctx.next ? ctx.next.text.trim() : (ctx.lookahead?.[0]?.text.trim() ?? '');
   if (ctx.file.extension === 'py') {
     const opens = PYTHON_EXCEPT_OPENS.exec(code);
     if (!opens) {
       return false;
     }
     // A re-raise before a sibling except lets that error skip the broader handler.
-    const following = ctx.lookahead.slice(1).find((line) => line.text.trim() && !line.isCommentLine);
+    const following = (ctx.lookaheadCode || ctx.lookahead || []).slice(1).find((line) => line.text.trim() && !line.isCommentLine);
     const sameIndent = following && following.text.search(/\S/) === ctx.text.search(/\S/);
     if (sameIndent && /^except\b/.test(following.text.trimStart())) {
       return false;
@@ -939,7 +939,7 @@ function rethrowsTheSameError(ctx, code, nextLine) {
     return isRethrowOf(nextLine, opens[1]);
   }
   const allman = CATCH_NAME_NO_BRACE.exec(code);
-  const following = ctx.lookahead || [];
+  const following = ctx.lookaheadCode || ctx.lookahead || [];
   if (allman !== null && nextLine === '{' && following[1]) {
     return isRethrowOf(following[1].text.trim(), allman[1]);
   }
@@ -954,7 +954,7 @@ function anotherCatchFollows(ctx, code) {
   if (NEXT_CATCH_SAME_LINE.test(code)) {
     return true;
   }
-  const following = ctx.lookahead || [];
+  const following = ctx.lookaheadCode || ctx.lookahead || [];
   return following.some((line) => NEXT_CATCH_LINE.test(line.text.trim()));
 }
 

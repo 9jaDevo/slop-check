@@ -596,6 +596,24 @@ function readLookahead(lines, comments, index) {
   return result;
 }
 
+// The next lines that hold code, skipping blank and comment lines. A catch or
+// except handler can sit below any number of comments (#447).
+function readLookaheadCode(lines, comments, index) {
+  const result = [];
+  let expected = lines[index].number + 1;
+  for (let i = index + 1; i < lines.length && result.length < LOOKAHEAD_LINES; i += 1) {
+    if (lines[i].number !== expected) {
+      break;
+    }
+    expected += 1;
+    if (lines[i].text.trim() === '' || comments[i]?.isCommentLine) {
+      continue;
+    }
+    result.push({ number: lines[i].number, text: lines[i].text, ...comments[i] });
+  }
+  return result;
+}
+
 const RUST_TEST_ATTR = /^#\[(?:cfg\(test\)\]|(?:[A-Za-z_][A-Za-z0-9_]*::)*test\s*(?:\(|\]))/;
 
 // Blanks Rust string and char literals and cuts a line comment, so only real braces are
@@ -965,6 +983,15 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
   const rules = RULES.filter((rule) => rule.scope === 'line' && enabled.has(rule.id) && rule.appliesTo(info));
   const docRules = rules.filter((rule) => rule.appliesTo(docInfo));
   const comments = readAddedLineData(file, info, rules.some((rule) => rule.needsCode));
+  const contextLines = file.markerLines || file.lines;
+  let contextComments = comments;
+  let contextIndexByNumber = null;
+  if (contextLines !== file.lines) {
+    contextComments = MARKUP_STYLES.has(info.style)
+      ? readMarkupLineData(contextLines, false)
+      : readComments(contextLines, info.style, info.extension);
+    contextIndexByNumber = new Map(contextLines.map((line, index) => [line.number, index]));
+  }
   const debugWrappers = info.extension === 'php' ? readPhpDebugWrappers(file, info, comments) : null;
   const testInfo = { ...info, isTest: true };
   const testRules = rules.filter((rule) => rule.appliesTo(testInfo));
@@ -1001,11 +1028,19 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
       activeInfo = testInfo;
       activeRules = testRules;
     }
-    // The line right above, when this change added it too. A rule that reads a header (a
-    // Python `def test_...:`) needs it; unlike `next` it carries no comment data.
-    const above = previous && previous.number === line.number - 1 ? { number: previous.number, text: previous.text } : null;
+    // The line right above in the whole file, when the caller has it. A rule that reads a
+    // header (a Python `def test_...:`) needs it; unlike `next` it carries no comment data.
+    const contextIndex = contextIndexByNumber ? contextIndexByNumber.get(line.number) : i;
+    const contextLine = contextIndex === undefined ? null : contextLines[contextIndex - 1];
+    const above = contextLine && contextLine.number === line.number - 1 ? { number: contextLine.number, text: contextLine.text } : null;
+    const lookahead = contextIndex === undefined
+      ? readLookahead(file.lines, comments, i)
+      : readLookahead(contextLines, contextComments, contextIndex);
+    const lookaheadCode = contextIndex === undefined
+      ? readLookaheadCode(file.lines, comments, i)
+      : readLookaheadCode(contextLines, contextComments, contextIndex);
     const text = comments[i].markupText ?? line.text;
-    const baseCtx = { text, ...comments[i], previousIsComment, previous: above, next, lookahead: readLookahead(file.lines, comments, i), file: activeInfo, debugWrappers: debugWrappers ? debugWrappers[i] : null, inFence: Boolean(fenced && fenced.has(line.number)), fenceKnown: file.fenceKnown };
+    const baseCtx = { text, ...comments[i], previousIsComment, previous: above, next, lookahead, lookaheadCode, file: activeInfo, debugWrappers: debugWrappers ? debugWrappers[i] : null, inFence: Boolean(fenced && fenced.has(line.number)), fenceKnown: file.fenceKnown };
     const lineComments = comments[i].comments;
     const contexts = lineComments && lineComments.length > 1
       ? lineComments.map((comment) => ({ ...baseCtx, comment }))
