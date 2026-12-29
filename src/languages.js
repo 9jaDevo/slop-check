@@ -50,6 +50,9 @@ export function getRuleExtension(path) {
   if (RUBY_FILES.includes(name) || ['rake', 'gemspec', 'ru'].includes(extension)) {
     return 'rb';
   }
+  if (extension === 'pyw' || extension === 'pyi') {
+    return 'py';
+  }
   return extension === 'phtml' ? 'php' : extension;
 }
 

@@ -28,6 +28,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 - A `--baseline` run counts the entries that no longer match a finding, in the report and as
   `staleBaseline` in `--json`
   ([#629](https://github.com/tisankanj/slop-check/pull/629), [@tisankanj](https://github.com/tisankanj)).
+- Check Python windowed scripts (`.pyw`) and type stubs (`.pyi`) with the Python rules
+  ([#627](https://github.com/tisankanj/slop-check/pull/627), [@volkan-creator](https://github.com/volkan-creator)).
 - The report says how many findings `slop-check-ignore` markers hid (`Markers hid 2 findings.`) and
   how many files whole-file markers skipped. `--json` includes `suppressed` and `suppressedFiles`;
   the score and exit code do not change
