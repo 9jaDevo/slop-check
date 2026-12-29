@@ -146,6 +146,11 @@ const PLACEHOLDER_STUB_BY_EXTENSION = {
   cs: /\bthrow\s+new\s+(?:(?:global::)?System\.)?NotImplementedException\s*\(/,
 };
 
+// Go stub messages an editor or coding tool leaves behind (#652). Only these two
+// narrow forms count: `panic("unimplemented")` and `panic("not implemented")` are
+// often written on purpose for methods that must never run.
+const GO_PLACEHOLDER_PANIC_MESSAGES = new Set(['implement me', 'todo: implement']);
+
 // Plain print calls whose first string starts with a debugging word. For `debug`
 // and `here`, only a string that is just the word (`"here"`, `"HERE 2"`,
 // `"debug {}"`) or the word followed by `:` or `=` (`"debug: " + user`) counts,
@@ -1198,11 +1203,66 @@ function isPlaceholderComment(ctx) {
   return !ctx.isDocComment && !ctx.isDocstring && matchesAny(ctx.comment, OMITTED_CODE);
 }
 
+// A Go `panic("implement me")` stub (#652). The message is inside a string, so
+// this reads the line instead of stripping strings first: a panic mentioned in a
+// comment or another string is not a stub, and neither is a member call such as
+// `helper.panic("implement me")`.
+function isGoPlaceholderPanic(text) {
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    const next = text[i + 1];
+    if (ch === '/' && next === '/') {
+      return false;
+    }
+    if (ch === '/' && next === '*') {
+      const end = text.indexOf('*/', i + 2);
+      if (end === -1) return false;
+      i = end + 2;
+      continue;
+    }
+    if (ch === '"' || ch === '`' || ch === "'") {
+      i += 1;
+      while (i < text.length && text[i] !== ch) {
+        i += ch !== '`' && text[i] === '\\' ? 2 : 1;
+      }
+      i += 1;
+      continue;
+    }
+    const call = /^panic\s*\(\s*(["`])/.exec(text.slice(i));
+    if (call && !/[\w$.]/.test(text[i - 1] || '')) {
+      const quote = call[1];
+      let j = i + call[0].length;
+      let message = '';
+      while (j < text.length && text[j] !== quote) {
+        if (quote !== '`' && text[j] === '\\' && j + 1 < text.length) {
+          message += text[j + 1];
+          j += 2;
+        } else {
+          message += text[j];
+          j += 1;
+        }
+      }
+      if (text[j] === quote && /^\s*\)/.test(text.slice(j + 1))
+        && GO_PLACEHOLDER_PANIC_MESSAGES.has(message.toLowerCase())) {
+        return true;
+      }
+      i = j + 1;
+      continue;
+    }
+    i += 1;
+  }
+  return false;
+}
+
 function isPlaceholderStub(ctx) {
   // Test fakes often stub uncalled interface methods with NotImplementedException or TODO().
   // A line inside a multi-line string is text, not code.
   if (ctx.isCommentLine || ctx.startsInString || ctx.file.isTest) {
     return false;
+  }
+  if (ctx.file.extension === 'go') {
+    return isGoPlaceholderPanic(ctx.text);
   }
   const pattern = PLACEHOLDER_STUB_BY_EXTENSION[ctx.file.extension];
   if (!pattern) {
