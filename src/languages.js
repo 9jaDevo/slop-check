@@ -5,6 +5,7 @@ const STYLE_BY_EXTENSION = {
     'js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'java', 'kt', 'kts', 'scala',
     'go', 'rs', 'swift', 'dart', 'c', 'h', 'cc', 'cpp', 'cxx', 'hh', 'hpp', 'hxx', 'cs',
     'php', 'groovy', 'gradle', 'zig', 'sol', 'scss', 'less', 'm', 'mm',
+    'fs', 'fsx', 'fsi', 'glsl', 'hlsl', 'wgsl', 'metal',
   ],
   css: ['css'],
   html: ['html', 'htm'],
@@ -12,6 +13,7 @@ const STYLE_BY_EXTENSION = {
   hash: [
     'py', 'rb', 'sh', 'bash', 'zsh', 'ps1', 'psm1', 'yml', 'yaml', 'toml', 'tf', 'tfvars', 'r',
     'pl', 'pm', 'ex', 'exs', 'jl', 'dockerfile', 'containerfile', 'mk',
+    'nim', 'cr', 'gd', 'fish',
   ],
   dash: ['sql', 'lua', 'hs'],
   text: ['md', 'mdx', 'txt'],

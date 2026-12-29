@@ -652,6 +652,14 @@ function isCodeFile(file) {
   return file.style !== 'text';
 }
 
+// The catch and debug rules were written for other languages, so only the comment rules matter
+// here (#395).
+const COMMENT_RULES_ONLY = ['fs', 'fsx', 'fsi', 'glsl', 'hlsl', 'wgsl', 'metal', 'nim', 'cr', 'gd', 'fish'];
+
+function hasCatchAndDebugRules(file) {
+  return isCodeFile(file) && !COMMENT_RULES_ONLY.includes(file.extension);
+}
+
 // Command line scripts print on purpose.
 function isScriptFile(file) {
   const folders = file.path.split('/').slice(0, -1);
@@ -1184,7 +1192,7 @@ export const RULES = [
     defaultOn: true,
     scope: 'line',
     message: 'Error swallowed. Log it, handle it, or let it throw.',
-    appliesTo: isCodeFile,
+    appliesTo: hasCatchAndDebugRules,
     check: isEmptyCatch,
   },
   {
@@ -1263,7 +1271,7 @@ export const RULES = [
     defaultOn: true,
     scope: 'line',
     message: 'This try/catch does nothing. Remove it.',
-    appliesTo: isCodeFile,
+    appliesTo: hasCatchAndDebugRules,
     check: isCatchRethrow,
   },
   {
@@ -1274,7 +1282,7 @@ export const RULES = [
     needsCode: /\bdebugger\b|\bbreakpoint\(|\bset_trace\(|\bconsole\.debug\(/,
     message: 'Debug output left behind.',
     // An example prints to show its output, so its `console.log` is the point (#73).
-    appliesTo: (file) => isCodeFile(file) && !file.isTest && !file.isExample && !isScriptFile(file),
+    appliesTo: (file) => hasCatchAndDebugRules(file) && !file.isTest && !file.isExample && !isScriptFile(file),
     check: (ctx) => {
       if (ctx.isCommentLine) {
         return false;

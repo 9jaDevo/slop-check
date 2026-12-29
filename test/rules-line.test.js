@@ -30,6 +30,23 @@ describe('placeholder-code', () => {
     // A pointer write starts with *, but it is code, not a block comment line (#34).
     assertFlags('placeholder-code', 'a.go', '*out = 0 // TODO: implement');
     assertFlags('placeholder-code', 'a.c', '\t*out = 0; // TODO: implement');
+    for (const path of ['a.fs', 'a.fsx', 'a.fsi', 'a.glsl', 'a.hlsl']) {
+      assertFlags('placeholder-code', path, '// your code here');
+    }
+    for (const path of ['a.nim', 'a.cr', 'a.gd', 'a.fish']) {
+      assertFlags('placeholder-code', path, '# your code here');
+    }
+  });
+  test('new hash comment languages keep multiline string contents separate', () => {
+    for (const [path, quote, declaration] of [
+      ['a.nim', '"""', 'let message = '],
+      ['a.gd', '"""', 'var message = '],
+      ['a.gd', String.fromCharCode(39).repeat(3), 'var message = '],
+    ]) {
+      const text = [declaration + quote, '# your code here', quote, '# your code here'];
+      const file = { path, lines: text.map((text, i) => ({ number: i + 1, text })) };
+      assert.deepEqual(checkFile(file, new Set(['placeholder-code'])).map(f => f.line), [4]);
+    }
   });
   test('flags other wordings of the same leftover (#36)', () => {
     assertFlags('placeholder-code', 'a.js', '// ... (rest of the code remains the same)');
@@ -1529,6 +1546,40 @@ test('a C# raw string ends at as many quotes as it starts with (#399)', () => {
 test('chat-citation reads HTML comments but not the page text (#396)', () => {
   assert.deepEqual(ruleIds('a.html', ['<!-- ' + 'turn0' + 'search3 -->']), ['chat-citation']);
   assert.deepEqual(ruleIds('a.html', ['<p>' + 'turn0' + 'search3</p>']), []);
+});
+
+test('strings in the new languages do not hide or invent comments (#395)', () => {
+  const TODO = 'TODO: implement';
+  const cases = [
+    ['a.fs', ['let s = """', `// ${TODO}`, '"""', `// ${TODO}`], [4]],
+    ['a.fs', ['let s = "a', `// ${TODO}`, 'b"', `// ${TODO}`], [4]],
+    ['a.fs', [`let x' = f x' // ${TODO}`], [1]],
+    ['a.fs', [`let f (a: 'T) = a // ${TODO}`], [1]],
+    ['a.fs', [`let c = '"' // ${TODO}`], [1]],
+    ['a.nim', [`let x = 10'i32 # ${TODO}`], [1]],
+    ['a.nim', ['let s = """', `# ${TODO}`, '"""', `# ${TODO}`], [4]],
+    ['a.nim', ['#[ a #[ b ]#', `${TODO} ]#`, 'let a = 1'], [2]],
+    ['a.cr', ['q = <<-SQL', `# ${TODO}`, 'SQL', `# ${TODO}`], [4]],
+    ['a.fish', ["set x 'a", `# ${TODO}`, "b'", `# ${TODO}`], [4]],
+    ['a.gd', ['var s = """', `# ${TODO}`, '"""', `# ${TODO}`], [4]],
+    ['a.wgsl', [`let a = 1; // ${TODO}`], [1]],
+    ['a.metal', [`int a = 1; // ${TODO}`], [1]],
+  ];
+  for (const [path, text, expected] of cases) {
+    const file = { path, lines: text.map((line, index) => ({ number: index + 1, text: line })) };
+    const found = checkFile(file, new Set(['placeholder-code'])).map((finding) => finding.line);
+    assert.deepEqual(found, expected, `${path}: ${text[0]}`);
+  }
+});
+
+test('the catch and debug rules stay off for the new languages (#395)', () => {
+  assert.deepEqual(ruleIds('a.nim', ['breakpoint()']), []);
+  assert.deepEqual(ruleIds('a.fs', ['debugger;', 'try { } catch (e) {}']), []);
+});
+
+test('an escaped quote in fish and a quote in an F# comment open no string (#395)', () => {
+  assert.deepEqual(ruleIds('a.fish', ["echo it\\'s \\\"fine", '# TODO: implement']), ['placeholder-code']);
+  assert.deepEqual(ruleIds('a.fs', ['(* a " quote', '   and more *)', 'let y = (*) 2 3', '// TODO: implement']), ['placeholder-code']);
 });
 
 describe('secret-fallback', () => {
