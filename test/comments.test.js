@@ -727,6 +727,21 @@ test('comments behind the closing */ of a multi-line block comment are read (#61
   );
 });
 
+test('Starlark and Bazel files track triple-quoted strings (#756)', () => {
+  const defaultRules = new Set(RULES.filter((rule) => rule.defaultOn).map((rule) => rule.id));
+  const check = (path, texts) =>
+    checkFile({ path, lines: texts.map((text, index) => ({ number: index + 1, text })) }, defaultRules);
+
+  assert.deepEqual(
+    check('defs.bzl', ['DOC = """', '# Updated to use the new cache API', '"""', '# Updated to use the new cache API']).map((f) => [f.rule, f.line]),
+    [['change-history-comment', 4]]
+  );
+  assert.deepEqual(
+    check('BUILD', ['# Updated to use the new cache API']).map((f) => [f.rule, f.line]),
+    [['change-history-comment', 1]]
+  );
+});
+
 test('Dart raw strings treat backslashes as plain text (#674)', () => {
   const defaultRules = new Set(RULES.filter((rule) => rule.defaultOn).map((rule) => rule.id));
   const check = (texts) =>
