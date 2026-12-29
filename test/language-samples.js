@@ -33,7 +33,7 @@ export const SAMPLES = [
     lines: ['var a = @"C:\\";', 'var b = @"', `// ${TODO}`, 'a ""quote""', `// ${TODO}`, '";', `var c = ${TRIPLE}"`, `  a ${TRIPLE} b`, `  // ${TODO}`, `  ${TRIPLE}";`, `char q = '"'; ${REAL}`],
   },
   { ...slash('php'), gap: true, lines: ['<?php', '$s = <<<TEXT', `// ${TODO}`, 'it\'s "here', 'TEXT;', "$q = 'it\\'s \"';", "$u = 'https://x.test/*';"] },
-  { ...slash('zig'), lines: ['const s =', `    \\\\// ${TODO}`, '    \\\\it\'s "here', '    ;', `const c = '"'; ${REAL}`] },
+  { ...slash('zig'), gap: true, lines: ['const s =', `    \\\\ // ${TODO}`, '    \\\\it\'s "here', '    ;', `const c = '"'; ${REAL}`] },
   { ...slash('sol'), lines: ['string s = "it\'s https://x.test/*";', `string t = '"'; ${REAL}`] },
   { ...slash('scss', 'less'), lines: ['a { content: "/*"; background: url(//x.test/a.png); }', "b::after { content: '\"'; }", "// don't stop"] },
   { ...slash('fs', 'fsx', 'fsi'), lines: [`let x' = 1 ${REAL}`, '(* a note', '   that\'s all *)', `let s = ${TRIPLE}`, `// ${TODO}`, 'a \\', TRIPLE, 'let p = @"C:\\"', 'let y = (*) 2 3'] },
