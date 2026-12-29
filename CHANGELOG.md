@@ -8,7 +8,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 ### Added
 
 - Blade `{{-- ... --}}` comments in `.blade.php` files are read, including multi-line comments and comments after
-  markup, so comment rules apply there and a score can go up. Normal PHP files and `{{ $name }}` output stay unchanged.
+  markup, so comment rules apply there and a score can go up. Normal PHP files and `{{ $name }}` output stay unchanged
+  ([#794](https://github.com/tisankanj/slop-check/pull/794), [@omerdeb](https://github.com/omerdeb)).
 
 - New option `--no-commits` skips commit messages in branch and range mode. File findings stay the same
   ([#784](https://github.com/tisankanj/slop-check/pull/784), [@omerdeb](https://github.com/omerdeb)).
