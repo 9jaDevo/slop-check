@@ -16,6 +16,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- An apostrophe in a plain YAML or Makefile value, such as `Don't skip tests`, no longer hides the comment after it
+  ([#690](https://github.com/tisankanj/slop-check/pull/690), [@omerdeb](https://github.com/omerdeb)).
 - Dart raw strings such as `r'C:\'` read a backslash as plain text, so the comment after one is no longer lost
   ([#688](https://github.com/tisankanj/slop-check/pull/688), [@omerdeb](https://github.com/omerdeb)).
 - `type-escape` no longer flags `any` in a comment after code or in the text of a multi-line template string. A real

@@ -40,6 +40,7 @@ const RAW_TRIPLE_QUOTE_EXTENSIONS = new Set(['kt', 'kts', 'scala', 'cs', ...FSHA
 // `@"..."` runs over many lines, and a backslash in it is plain text.
 const VERBATIM_STRING_EXTENSIONS = new Set(['cs', ...FSHARP_EXTENSIONS]);
 const GROOVY_EXTENSIONS = new Set(['groovy', 'gradle']);
+const APOSTROPHE_EXTENSIONS = new Set(['yml', 'yaml', 'mk']);
 const NESTED_COMMENT_EXTENSIONS = new Set(['rs', 'kt', 'kts', 'scala', 'swift', 'dart']);
 export const PHP_EXTENSIONS = new Set(['php', 'phtml']);
 const BACKTICK_EXTENSIONS = new Set(['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'go']);
@@ -762,6 +763,11 @@ function findInlineMarker(text, marker, extension, state, code) {
         continue;
       }
       if (char === "'" && FSHARP_EXTENSIONS.includes(extension) && isQuoteInName(text, i)) {
+        continue;
+      }
+      // A shell option such as `cut -d'#'` in a `run: |` block or `$(shell ...)` still opens a string.
+      if (char === "'" && APOSTROPHE_EXTENSIONS.has(extension) && /[\p{L}\p{N}]/u.test(text[i - 1] || '')
+        && !/(?:^|\s)-[A-Za-z]$/.test(text.slice(Math.max(0, i - 3), i))) {
         continue;
       }
       if (char === '`' && state?.jsxBacktick) {
