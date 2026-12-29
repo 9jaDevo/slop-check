@@ -1180,15 +1180,18 @@ export function checkCommit(commit, enabled) {
   }));
 }
 
-// Pull request titles and descriptions are checked like commit messages, without the
-// lines inside code fences or HTML comments that templates use (#390).
+// Pull request titles and descriptions are checked like commit messages, so a quote and the title
+// in `Revert "..."` do not count. Lines inside code fences or HTML comments that templates use
+// are left out too (#390).
 function readPullRequestLines(text) {
   const lines = String(text || '').split(/\r?\n/).map((text, index) => ({ number: index + 1, text }));
   const fenced = markdownFenceLines(lines);
-  return lines.filter((line) => !fenced.has(line.number))
+  // A `<!--` right after a backtick is a word in inline code, not a comment. One that never ends
+  // hides the rest only at the start of a line, as on GitHub.
+  const written = lines.filter((line) => !fenced.has(line.number))
     .map((line) => line.text).join('\n')
-    .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
-    .split('\n').filter((line) => !line.trimStart().startsWith('>'));
+    .replace(/(?<!`)<!--[\s\S]*?-->|^ {0,3}<!--[\s\S]*/gm, '');
+  return readAuthoredLines(written);
 }
 
 export function checkPullRequestText(text, enabled, heading) {

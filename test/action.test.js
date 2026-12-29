@@ -1051,8 +1051,8 @@ test('pull-request-text checks the title and description and skips fences and co
   }));
   await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
   const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
-  assert.match(summary, /^pull request title$/m);
-  assert.match(summary, /^pull request description$/m);
+  assert.match(summary, /^- pull request title: buzzword:/m);
+  assert.match(summary, /^- pull request description: buzzword:/m);
   assert.equal((summary.match(/Marketing words where plain words would do\./g) || []).length, 2);
 });
 
@@ -1095,7 +1095,7 @@ test('pull-request-text respects warn-only rules and keeps the finding in the su
   const { result } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
   assert.deepEqual(result, { score: 0, failed: false });
   const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
-  assert.match(summary, /^pull request title$/m);
+  assert.match(summary, /^- pull request title: buzzword:/m);
   assert.match(summary, /\[warn\] Marketing words/);
   assert.match(readFileSync(env.GITHUB_OUTPUT, 'utf8'), /^findings=1$/m);
 });
@@ -2108,4 +2108,18 @@ test('a pull request that changes the file in the config input warns (#470, #486
   commitFile(repo, 'strict.json', '{ "maxScore": 100 }');
   const { output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
   assert.match(output, /::warning::.*This pull request changes the slop-check config\./);
+});
+
+test('pull-request-text skips quotes and reverted titles, and reads on after an inline comment mark (#390)', async (t) => {
+  const summaryFor = async (title, body) => {
+    const { repo, env, baseSha } = setup(t, { inputs: { INPUT_COMMENT: 'false', 'INPUT_PULL-REQUEST-TEXT': 'true' } });
+    writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({ pull_request: { number: 7, base: { sha: baseSha }, title, body } }));
+    await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+    return readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
+  };
+  assert.doesNotMatch(await summaryFor('Revert "feat: a game-changer"', '<blockquote>\n\nA game-changer.\n\n</blockquote>'), /buzzword/);
+  for (const mark of ['`<!--`', 'the <!-- opener']) {
+    assert.match(await summaryFor('fix: read marks', `Skip ${mark} here.\n\nThis is a game-changer.`), /^- pull request description: buzzword:/m);
+  }
+  assert.doesNotMatch(await summaryFor('fix: read marks', 'Done.\n<!-- a note\n\nThis is a game-changer.'), /buzzword/);
 });

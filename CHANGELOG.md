@@ -9,7 +9,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 - The Action can check the pull request title and description with the commit message rules using
   the `pull-request-text` input
-  ([#390](https://github.com/tisankanj/slop-check/issues/390)).
+  ([#586](https://github.com/tisankanj/slop-check/pull/586), [@shiwng](https://github.com/shiwng)).
 - The Action links each file finding in the comment and job summary to its line at the checked
   commit
   ([#582](https://github.com/tisankanj/slop-check/pull/582), [@shiwng](https://github.com/shiwng)).
