@@ -426,8 +426,15 @@ function codeFence(text) {
   return '`'.repeat(Math.max(3, longest + 1));
 }
 
+function defaultFindingRow(finding) {
+  const place = finding.cell ? ` cell ${finding.cell}, line ${finding.line}` : `:${finding.line}`;
+  const location = finding.file ? `${finding.file}${place}` : `commit ${finding.commit}`;
+  const prefix = finding.level === 'warn' ? '[warn] ' : '';
+  return `${location}  ${finding.rule}  ${prefix}${finding.message}`;
+}
+
 function shortenReport(result, fullReport, {
-  limit = MAX_REPORT_LENGTH, size = (text) => text.length, countOmitted = false,
+  limit = MAX_REPORT_LENGTH, size = (text) => text.length, countOmitted = false, rowFor = null,
 } = {}) {
   const { findings } = result;
   function footer(shown) {
@@ -440,10 +447,7 @@ function shortenReport(result, fullReport, {
   let remaining = limit - size(lines.join('\n')) - 1 - footerSize;
   let shown = 0;
   for (const finding of [...findings].sort((a, b) => (a.level === 'warn') - (b.level === 'warn') || b.weight - a.weight)) {
-    const place = finding.cell ? ` cell ${finding.cell}, line ${finding.line}` : `:${finding.line}`;
-    const location = finding.file ? `${finding.file}${place}` : `commit ${finding.commit}`;
-    const prefix = finding.level === 'warn' ? '[warn] ' : '';
-    const row = `${location}  ${finding.rule}  ${prefix}${finding.message}`;
+    const row = rowFor ? rowFor(finding) : defaultFindingRow(finding);
     const rowSize = size(row) + 1;
     if (rowSize > remaining) {
       break;
@@ -452,7 +456,107 @@ function shortenReport(result, fullReport, {
     remaining -= rowSize;
     shown += 1;
   }
+  if (rowFor) {
+    lines.push('');
+  }
   lines.push(footer(shown));
+  return lines.join('\n');
+}
+
+function escapeLinkText(value) {
+  return String(value)
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/`/g, '&#96;')
+    .replace(/\[/g, '&#91;')
+    .replace(/\]/g, '&#93;');
+}
+
+function findingLink(linkBase, finding) {
+  const base = linkBase.endsWith('/') ? linkBase : `${linkBase}/`;
+  const path = finding.file
+    .split('/')
+    .map((part) => encodeURIComponent(part).replace(/[()]/g, (ch) => (ch === '(' ? '%28' : '%29')))
+    .join('/');
+  const line = finding.line ?? 1;
+  const plain = /\.(?:md|markdown|mdx)$/i.test(finding.file) ? '?plain=1' : '';
+  return `${base}${path}${plain}#L${line}`;
+}
+
+function linkedFindingRow(finding, linkBase) {
+  const warn = finding.level === 'warn' ? '[warn] ' : '';
+  if (!finding.file) {
+    return `- commit ${finding.commit}: ${finding.rule}: ${warn}${finding.message}`;
+  }
+  const place = finding.cell ? ` cell ${finding.cell}, line ${finding.line}` : `:${finding.line}`;
+  return `- [${escapeLinkText(`${finding.file}${place}`)}](${findingLink(linkBase, finding)}) ${finding.rule}: ${warn}${finding.message}`;
+}
+
+function linkedFindingLines(findings, linkBase) {
+  const fileFindings = findings.filter((finding) => finding.file);
+  fileFindings.sort(byFileThenLine);
+  const lines = fileFindings.map((finding) => linkedFindingRow(finding, linkBase));
+  for (const finding of findings.filter((item) => item.commit)) {
+    lines.push(linkedFindingRow(finding, linkBase));
+  }
+  return lines;
+}
+
+function formatLinkedText(result, linkBase) {
+  const fileWord = result.files === 1 ? 'file' : 'files';
+  let lineWord = result.addedLines === 1 ? 'line' : 'lines';
+  if (result.mode !== 'all' && result.mode !== 'commit-msg') {
+    lineWord = `added ${lineWord}`;
+  }
+  const counts = result.mode === 'commit-msg'
+    ? `${result.addedLines} ${lineWord}`
+    : `${result.files} ${fileWord}, ${result.addedLines} ${lineWord}`;
+  const out = [`slop-check  ${describeScope(result)}  ${counts}`, ''];
+  if (result.addedLines === 0 && result.findings.length === 0) {
+    out.push('Nothing to check.');
+    out.push(...baselineNote(result));
+    if (result.ignoredFiles > 0) {
+      out.push(`${result.ignoredFiles} ${result.ignoredFiles === 1 ? 'file' : 'files'} skipped by file markers or Git attributes.`);
+    }
+    if (result.skippedLarge > 0) {
+      out.push(`${result.skippedLarge} ${result.skippedLarge === 1 ? 'file' : 'files'} skipped: over 1 MiB.`);
+    }
+    out.push(...formatUnusedIgnores(result));
+    out.push('');
+    return out.join('\n');
+  }
+  if (result.findings.length > 0) {
+    out.push(...linkedFindingLines(result.findings, linkBase), '');
+  }
+  out.push(`Slop score: ${result.score}/100  ${result.label}`);
+  out.push(result.findings.length === 0 ? 'No slop found.' : countBySeverity(result.findings));
+  out.push(...baselineNote(result));
+  if (result.skippedLarge > 0) {
+    out.push(`${result.skippedLarge} ${result.skippedLarge === 1 ? 'file' : 'files'} skipped: over 1 MiB.`);
+  }
+  out.push(...formatUnusedIgnores(result));
+  out.push('');
+  return out.join('\n');
+}
+
+function renderLinkedMarkdown(result, text, options) {
+  const version = options.version;
+  const docsUrl = options.docsUrl ?? (version ? `${REPO_URL}/blob/v${version}/docs/rules.md` : `${REPO_URL}/blob/main/docs/rules.md`);
+  const lines = [];
+  if (options.marker) {
+    lines.push(options.marker);
+  }
+  if (options.scoreMarker) {
+    lines.push(options.scoreMarker);
+  }
+  lines.push(`### Slop score: ${result.score}/100 (${result.label})`, '');
+  lines.push(text.trimEnd(), '');
+  if (result.findings.length > 0) {
+    lines.push(`Rules: ${ruleDocLinks(result.findings, docsUrl)}`, '');
+  }
+  lines.push(badgeMarkdown(result.score, result.color), '');
   return lines.join('\n');
 }
 
@@ -486,8 +590,27 @@ function renderMarkdown(result, text, options, fence = codeFence(text)) {
 // The PR comment and `--format markdown` keep their character limit. The
 // Action's job summary instead has a byte limit for the whole Markdown report.
 export function formatMarkdown(result, options = {}) {
-  const fullText = formatText(result, { color: false, allHint: false, badgeHint: false });
   const fullReport = options.fullReport ?? 'in the text output';
+  if (options.linkBase) {
+    const fullText = formatLinkedText(result, options.linkBase);
+    if (options.maxBytes !== undefined) {
+      const full = renderLinkedMarkdown(result, fullText, options);
+      if (Buffer.byteLength(full) <= options.maxBytes) return full;
+      const overhead = Buffer.byteLength(renderLinkedMarkdown(result, '', options));
+      const text = shortenReport(result, fullReport, {
+        limit: options.maxBytes - overhead,
+        size: Buffer.byteLength,
+        countOmitted: true,
+        rowFor: (finding) => linkedFindingRow(finding, options.linkBase),
+      });
+      return renderLinkedMarkdown(result, text, options);
+    }
+    const text = fullText.length > MAX_REPORT_LENGTH
+      ? shortenReport(result, fullReport, { rowFor: (finding) => linkedFindingRow(finding, options.linkBase) })
+      : fullText;
+    return renderLinkedMarkdown(result, text, options);
+  }
+  const fullText = formatText(result, { color: false, allHint: false, badgeHint: false });
   if (options.maxBytes !== undefined) {
     const full = renderMarkdown(result, fullText, options);
     if (Buffer.byteLength(full) <= options.maxBytes) return full;

@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { appendFileSync, constants, lstatSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, normalize, relative, resolve, sep } from 'node:path';
 import { loadConfig } from './config.js';
-import { commitExists, findRepoRoot, headContains, isShallowRepository, SlopCheckError } from './git.js';
+import { commitExists, findRepoRoot, git, headContains, isShallowRepository, SlopCheckError } from './git.js';
 import { countSeverities, docsUrl, escapeMessage, formatAnnotations, formatMarkdown, formatSarif, formatText } from './report.js';
 import { runCheck } from './run.js';
 
@@ -182,8 +182,29 @@ function commentMarker(folder, paths = []) {
   return `<!-- slop-check: ${folder ? `${encodeURIComponent(folder)} ` : ''}paths ${hash} -->`;
 }
 
-function buildReport(result, marker = MARKER, maxBytes) {
-  return formatMarkdown(result, { marker, docsUrl: docsUrl(), fullReport: 'in the job log', maxBytes });
+function buildReport(result, marker = MARKER, maxBytes, linkBase = null) {
+  return formatMarkdown(result, { marker, docsUrl: docsUrl(), fullReport: 'in the job log', maxBytes, linkBase });
+}
+
+function commentLinkBase(env, folder, root) {
+  if (folder) {
+    return null;
+  }
+  const server = (env.GITHUB_SERVER_URL || 'https://github.com').replace(/\/+$/, '');
+  const repo = env.GITHUB_REPOSITORY || '';
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
+    return null;
+  }
+  let sha;
+  try {
+    sha = git(['rev-parse', 'HEAD'], root).trim();
+  } catch {
+    return null;
+  }
+  if (!/^[0-9a-f]{40,64}$/i.test(sha)) {
+    return null;
+  }
+  return `${server}/${repo}/blob/${sha}/`;
 }
 
 // Only a personal access token can read /user. GITHUB_TOKEN is refused, and it posts as a bot.
@@ -361,6 +382,7 @@ export async function runAction({ env, fetchFn, cwd }) {
   let config;
   let folder;
   let sarifFile;
+  let linkBase = null;
   try {
     const validMaxScore = Number.isInteger(inputs.maxScore) && inputs.maxScore >= 0 && inputs.maxScore <= 100;
     if (inputs.maxScore !== null && !validMaxScore) {
@@ -424,6 +446,7 @@ export async function runAction({ env, fetchFn, cwd }) {
     if (inputs.sarifFile) {
       sarifFile = writeSarif(cwd, inputs.sarifFile, result);
     }
+    linkBase = commentLinkBase(env, folder, root);
   } catch (error) {
     if (!(error instanceof SlopCheckError)) {
       throw error;
@@ -443,12 +466,12 @@ export async function runAction({ env, fetchFn, cwd }) {
   }
   const marker = commentMarker(folder, inputs.paths);
   if (env.GITHUB_STEP_SUMMARY) {
-    appendFileSync(env.GITHUB_STEP_SUMMARY, buildReport(result, marker, MAX_STEP_SUMMARY_BYTES));
+    appendFileSync(env.GITHUB_STEP_SUMMARY, buildReport(result, marker, MAX_STEP_SUMMARY_BYTES, linkBase));
   }
 
   const prNumber = event.pull_request ? event.pull_request.number : null;
   if (inputs.comment && prNumber && inputs.token) {
-    const report = buildReport(result, marker);
+    const report = buildReport(result, marker, undefined, linkBase);
     let failure;
     try {
       const createIfMissing = inputs.comment === true || result.findings.length > 0;

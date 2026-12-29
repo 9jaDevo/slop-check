@@ -624,12 +624,53 @@ test('file names cannot run workflow commands in the log', async (t) => {
   assert.ok(output.indexOf('::error::x.js') > stop.index && output.indexOf('::error::x.js') < resume);
 });
 
-test('a file name with backticks cannot close the report code block', async (t) => {
+test('a file name with backticks is escaped in the linked finding', async (t) => {
   const { repo, env } = setup(t, { inputs: { INPUT_COMMENT: 'false' } });
   commitFile(repo, 'a```b.js', 'debugger;\n');
   await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
   const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
-  assert.match(summary, /^````+text$/m);
+  assert.match(summary, /^- \[a&#96;&#96;&#96;b\.js:1\]\(https:\/\/github\.com\/someone\/app\/blob\/[0-9a-f]{40}\/a%60%60%60b\.js#L1\) debug-leftover:/m);
+});
+
+test('the Action links each finding to its line at the checked commit (#392)', async (t) => {
+  const { repo, env } = setup(t, { inputs: { INPUT_COMMENT: 'false' } });
+  const sha = git(repo, 'rev-parse', 'HEAD').trim();
+  env.GITHUB_SERVER_URL = 'https://github.example';
+  env.GITHUB_REPOSITORY = 'owner/repo';
+  await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
+  assert.ok(summary.includes(`- [b.js:3](https://github.example/owner/repo/blob/${sha}/b.js#L3) empty-catch:`));
+});
+
+test('the Action links a Markdown finding with plain=1 and encodes the path (#392)', async (t) => {
+  const { repo, env } = setup(t, { inputs: { INPUT_COMMENT: 'false' } });
+  mkdirSync(join(repo, 'docs'));
+  commitFile(repo, 'docs/a b#1.md', 'I hope this helps!\n');
+  const sha = git(repo, 'rev-parse', 'HEAD').trim();
+  await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
+  assert.ok(summary.includes(`- [docs/a b#1.md:1](https://github.com/someone/app/blob/${sha}/docs/a%20b%231.md?plain=1#L1) chat-reply-markdown:`));
+});
+
+test('the Action writes no links when working-directory is set (#392)', async (t) => {
+  const { repo, env } = setup(t, { inputs: { INPUT_COMMENT: 'false', 'INPUT_WORKING-DIRECTORY': 'app' } });
+  const workspace = makeTempDir(t, 'slop-check-workspace-');
+  cpSync(repo, join(workspace, 'app'), { recursive: true });
+  await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: workspace }));
+  const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
+  assert.doesNotMatch(summary, /github\.com\/someone\/app\/blob/);
+  assert.match(summary, /```text/);
+});
+
+test('the Action links to the checked HEAD commit, not GITHUB_SHA (#392)', async (t) => {
+  const { repo, env, baseSha } = setup(t, { eventName: 'pull_request_target', inputs: { INPUT_COMMENT: 'false' } });
+  const headSha = git(repo, 'rev-parse', 'HEAD').trim();
+  writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify(targetEvent(baseSha, headSha)));
+  env.GITHUB_SHA = 'deadbeef'.repeat(5);
+  await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
+  assert.ok(summary.includes(`/blob/${headSha}/b.js#L3`));
+  assert.ok(!summary.includes('deadbeef'));
 });
 
 test('long Action reports keep complete lines, the counts and the highest finding', async (t) => {
@@ -647,9 +688,9 @@ test('long Action reports keep complete lines, the counts and the highest findin
   assert.doesNotMatch(summary, /report cut short/);
   assert.ok(comment.length < 65536);
   assert.match(comment, /1 high, 3000 medium, 0 low\./);
-  assert.match(comment, /^z-last\.js:3.*empty-catch/m);
-  assert.ok(comment.indexOf('z-last.js:3') < comment.indexOf('a.js:1'));
-  assert.match(comment, /Debug output left behind\.\n\.\.\. report cut short; see the full report in the job log\./);
+  assert.match(comment, /^- \[z-last\.js:3\]\([^)]+\) empty-catch:/m);
+  assert.ok(comment.indexOf('[z-last.js:3]') < comment.indexOf('[a.js:1]'));
+  assert.match(comment, /Debug output left behind\.\n\n\.\.\. report cut short; see the full report in the job log\./);
   assert.equal(output.match(/debug-leftover/g).length, 3000);
 });
 
@@ -1145,7 +1186,7 @@ test('workflow_dispatch uses repository.default_branch when default branch is de
   assert.match(output, /::error::.*base branch develop is not in this clone\. Use actions\/checkout with fetch-depth: 0, or set scope: all to check every file\./);
 });
 
-test('PR comment links each rule found once below the code block and omits links when clean', async (t) => {
+test('PR comment links each rule found once and omits links when clean', async (t) => {
   const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const baseUrl = `https://github.com/tisankanj/slop-check/blob/v${version}/docs/rules.md`;
 
@@ -1155,11 +1196,10 @@ test('PR comment links each rule found once below the code block and omits links
   await quietly(() => runAction({ env: dirty.env, fetchFn: dirtyFetch.fetchFn, cwd: dirty.repo }));
   const comment = dirtyFetch.calls.find((call) => call.method === 'POST').body.body;
 
-  const fenceEnd = comment.lastIndexOf('\n```\n');
-  assert.ok(fenceEnd !== -1);
-  const belowFence = comment.slice(fenceEnd);
-  assert.match(belowFence, new RegExp(`\\[\\\`empty-catch\\\`\\]\\(${baseUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}#empty-catch\\)`));
-  assert.match(belowFence, new RegExp(`\\[\\\`debug-leftover\\\`\\]\\(${baseUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}#debug-leftover\\)`));
+  const rulesLine = comment.split('\n').find((line) => line.startsWith('Rules: '));
+  assert.ok(rulesLine);
+  assert.match(rulesLine, new RegExp(`\\[\\\`empty-catch\\\`\\]\\(${baseUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}#empty-catch\\)`));
+  assert.match(rulesLine, new RegExp(`\\[\\\`debug-leftover\\\`\\]\\(${baseUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}#debug-leftover\\)`));
   assert.equal(comment.match(/#empty-catch\)/g).length, 1);
   assert.equal(comment.match(/#debug-leftover\)/g).length, 1);
 
@@ -1234,7 +1274,7 @@ test('a formatter that ran before the Action does not move findings or hide them
   writeFileSync(join(repo, 'work.js'), '// @generated\n// slop-check-ignore-file\n\nconst a = 1;\n');
   const result = await quietly(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
   assert.deepEqual(result, { score: 25, failed: false });
-  assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /work\.js\n +2 +empty-catch/);
+  assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /^- \[work\.js:2\]\([^)]+\) empty-catch:/m);
 });
 
 test('paths narrows the Action to one package and keeps a separate comment', async (t) => {
