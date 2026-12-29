@@ -1690,7 +1690,7 @@ export const RULES = [
     defaultOn: true,
     scope: 'line',
     message: 'If it matters in production, do it now or open an issue.',
-    appliesTo: isCodeFile,
+    appliesTo: (file) => isCodeFile(file) && !file.isExample,
     check: (ctx) => ctx.comment !== null && (matchesAny(ctx.comment, DISCLAIMERS)
       || (!ctx.file.isTest && matchesAny(ctx.comment, TEST_DISCLAIMERS))),
   },

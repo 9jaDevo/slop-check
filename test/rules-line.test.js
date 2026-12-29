@@ -2017,3 +2017,11 @@ test('debug-leftover catches debugger calls outside comments and strings', () =>
   assertClean('debug-leftover', 'a.ps1', 'Wait-DebuggerHelper');
   assert.deepEqual(ruleIds('a.dart', ['final text = """', 'debugger();', '""";']), []);
 });
+
+test('disclaimer-comment leaves teaching examples alone', () => {
+  const line = '// In a real application you would check permissions.';
+  for (const folder of ['examples', 'example', 'samples', 'sample', 'demo']) {
+    assertClean('disclaimer-comment', folder + '/a.go', line);
+  }
+  assertFlags('disclaimer-comment', 'src/a.go', line);
+});
