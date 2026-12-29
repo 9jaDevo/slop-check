@@ -4,11 +4,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { appendFileSync, constants, lstatSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, normalize, relative, resolve, sep } from 'node:path';
-import { enabledRules, loadConfig } from './config.js';
+import { enabledRules, loadConfig, warnRules } from './config.js';
 import { checkPullRequestText } from './check.js';
 import { commitExists, findRepoRoot, headContains, isShallowRepository, SlopCheckError } from './git.js';
 import { countSeverities, docsUrl, escapeMessage, formatAnnotations, formatMarkdown, formatSarif, formatText } from './report.js';
-import { runCheck } from './run.js';
+import { runCheck, tagWarnings } from './run.js';
 import { scoreFindings } from './score.js';
 
 const MARKER = '<!-- slop-check -->';
@@ -435,7 +435,7 @@ export async function runAction({ env, fetchFn, cwd }) {
         ...checkPullRequestText(event.pull_request.body, enabled, 'pull request description'),
       ];
       if (textFindings.length > 0) {
-        result.findings.push(...textFindings);
+        result.findings.push(...tagWarnings(textFindings, warnRules(config)));
         const score = scoreFindings(result.findings, result.addedLines);
         result.score = score.score;
         result.label = score.label;

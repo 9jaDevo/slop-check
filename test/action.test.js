@@ -597,6 +597,23 @@ test('pull-request-text skips buzzwords inside code fences and HTML comments (#3
   assert.doesNotMatch(summary, /pull request description/);
 });
 
+test('pull-request-text respects warn-only rules and keeps the finding in the summary', async (t) => {
+  const { repo, env, baseSha } = setup(t, { inputs: {
+    INPUT_COMMENT: 'false', 'INPUT_PULL-REQUEST-TEXT': 'true', 'INPUT_MAX-SCORE': '0', 'INPUT_FAIL-ON': 'low',
+  } });
+  git(repo, 'reset', '-q', '--hard', 'main');
+  commitFile(repo, '.slopcheckrc.json', '{"rules":{"buzzword":"warn"}}');
+  writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({
+    pull_request: { number: 7, base: { sha: baseSha }, title: 'feat: a game-changer', body: null },
+  }));
+  const { result } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.deepEqual(result, { score: 0, failed: false });
+  const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
+  assert.match(summary, /^pull request title$/m);
+  assert.match(summary, /\[warn\] Marketing words/);
+  assert.match(readFileSync(env.GITHUB_OUTPUT, 'utf8'), /^findings=1$/m);
+});
+
 test('pull-request-text rejects values other than true or false (#390)', async (t) => {
   const { repo, env } = setup(t, { inputs: { INPUT_COMMENT: 'false', 'INPUT_PULL-REQUEST-TEXT': 'maybe' } });
   const { result, output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));

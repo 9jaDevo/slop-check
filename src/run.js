@@ -16,7 +16,7 @@ import { scoreFindings } from './score.js';
 // Enough for a licence block and a `//go:build` line ahead of the marker.
 const HEADER_LINES = 40;
 
-function tagWarnings(findings, warned) {
+export function tagWarnings(findings, warned) {
   if (warned.size === 0) {
     return findings;
   }

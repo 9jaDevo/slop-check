@@ -1103,25 +1103,12 @@ export function checkCommit(commit, enabled) {
 // Pull request titles and descriptions are checked like commit messages, without the
 // lines inside code fences or HTML comments that templates use (#390).
 function readPullRequestLines(text) {
-  const withoutComments = String(text || '').replace(/<!--[\s\S]*?-->/g, '');
-  const lines = [];
-  let fence = null;
-  for (const line of withoutComments.split(/\r?\n/)) {
-    const match = /^\s*(`{3,}|~{3,})/.exec(line);
-    if (match) {
-      if (fence === null) {
-        fence = match[1][0];
-      } else if (match[1][0] === fence) {
-        fence = null;
-      }
-      continue;
-    }
-    if (fence !== null || line.trimStart().startsWith('>')) {
-      continue;
-    }
-    lines.push(line);
-  }
-  return lines;
+  const lines = String(text || '').split(/\r?\n/).map((text, index) => ({ number: index + 1, text }));
+  const fenced = markdownFenceLines(lines);
+  return lines.filter((line) => !fenced.has(line.number))
+    .map((line) => line.text).join('\n')
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
+    .split('\n').filter((line) => !line.trimStart().startsWith('>'));
 }
 
 export function checkPullRequestText(text, enabled, heading) {

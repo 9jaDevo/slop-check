@@ -125,3 +125,15 @@ test('pull request text findings carry their heading and skip fences and comment
     { rule: 'buzzword', weight: 1, message: 'Marketing words where plain words would do.', heading: 'pull request description' },
   ]);
 });
+
+
+test('pull request fences close only on a valid matching delimiter', () => {
+  for (const text of [
+    ['````markdown', '```', 'a game-changer', '````', 'a game-changer'],
+    ['```', '``` not a closer', 'a game-changer', '```', 'a game-changer'],
+    ['~~~', '<!-- sample', '~~~', 'a game-changer', '<!-- hidden a game-changer -->'],
+  ]) {
+    const findings = checkPullRequestText(text.join('\n'), DEFAULT_RULES, 'pull request description');
+    assert.deepEqual(findings.map(f => f.rule), ['buzzword']);
+  }
+});
