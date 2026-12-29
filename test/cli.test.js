@@ -1704,6 +1704,19 @@ test('a --config file that is missing or broken exits 2 and is named (#383)', (t
   assert.match(empty.stderr, /--config needs a config file/);
 });
 
+test('an empty --path refuses instead of checking the whole folder', (t) => {
+  const dir = makeRepo(t);
+  writeFileSync(join(dir, 'a.js'), 'try { a(); } catch (e) {}\n');
+  const empty = run(dir, ['--all', '--path', '']);
+  assert.equal(empty.code, 2);
+  assert.equal(empty.stdout, '');
+  assert.match(empty.stderr, /slop-check: --path needs a file or folder/);
+  // "." still means the current folder.
+  const here = run(dir, ['--all', '--path', '.']);
+  assert.equal(here.code, 0);
+  assert.match(here.stdout, /1 file, 1 line/);
+});
+
 test('--init with --config exits 2 and writes nothing', (t) => {
   const dir = makeRepo(t);
   const { code, stderr } = run(dir, ['--init', '--config', 'ci/strict.json']);
