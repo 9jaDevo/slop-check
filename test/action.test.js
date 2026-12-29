@@ -584,6 +584,26 @@ test('a pull request that changes a file the config extends warns (#486)', async
   assert.match(comment, /^This pull request changes the slop-check config\.$/m);
 });
 
+test('scope all warns when a pull request changes the config', async (t) => {
+  const { repo, env } = setup(t, { inputs: { INPUT_SCOPE: 'all', INPUT_COMMENT: 'false' } });
+  commitFile(repo, '.slopcheckrc.json', '{ "maxScore": 100 }');
+  const { output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.match(output, /::warning::.*This pull request changes the slop-check config\./);
+  assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /^This pull request changes the slop-check config\.$/m);
+});
+
+test('a config change only on the updated base branch is not a PR change', async (t) => {
+  const { repo, env } = setup(t, { inputs: { INPUT_COMMENT: 'false' } });
+  git(repo, 'checkout', '-q', 'main');
+  commitFile(repo, '.slopcheckrc.json', '{ "maxScore": 100 }');
+  const baseSha = git(repo, 'rev-parse', 'main').trim();
+  git(repo, 'checkout', '-q', 'feature');
+  writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({ pull_request: { number: 7, base: { sha: baseSha } } }));
+  const { output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.doesNotMatch(output, /changes the slop-check config/);
+  assert.doesNotMatch(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /changes the slop-check config/);
+});
+
 test('no config warning when the pull request does not change the config (#486)', async (t) => {
   const { repo, env } = setup(t);
   const { calls, fetchFn } = fakeFetch([{ status: 200, json: [] }, { status: 201, json: {} }]);

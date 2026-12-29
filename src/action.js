@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { appendFileSync, constants, lstatSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, normalize, relative, resolve, sep } from 'node:path';
 import { CONFIG_FILE, loadConfig } from './config.js';
-import { changedPaths, commitExists, findRepoRoot, headContains, isShallowRepository, SlopCheckError } from './git.js';
+import { changedPaths, commitExists, findBaseFromSha, findRepoRoot, headContains, isShallowRepository, SlopCheckError } from './git.js';
 import { countSeverities, docsUrl, escapeMessage, formatAnnotations, formatMarkdown, formatSarif, formatText } from './report.js';
 import { runCheck } from './run.js';
 
@@ -418,10 +418,16 @@ export async function runAction({ env, fetchFn, cwd }) {
         cwd: workdir, mode: 'branch', ...base, config, paths: inputs.paths, committedOnly: true,
       });
     }
-    const baseRef = base?.baseSha || base?.ref;
-    if (event.pull_request && baseRef) {
-      const changed = new Set(changedPaths(root, baseRef));
-      configChanged = [CONFIG_FILE, ...(config.files || [])].some((path) => changed.has(path));
+    if (event.pull_request) {
+      const baseSha = event.pull_request.base.sha;
+      try {
+        const { sha } = findBaseFromSha(root, baseSha);
+        const changed = new Set(changedPaths(root, sha));
+        configChanged = [CONFIG_FILE, ...(config.files || [])].some((path) => changed.has(path));
+      } catch (error) {
+        if (inputs.scope !== 'all' || !(error instanceof SlopCheckError)) throw error;
+        process.stdout.write('::warning::slop-check: Cannot determine PR config changes without its base history.\n');
+      }
     }
     // A shallow single-branch checkout has no default base ref, so events without a base
     // SHA (new-branch pushes, workflow_dispatch) would otherwise check nothing and pass (#121).
