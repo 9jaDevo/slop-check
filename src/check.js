@@ -8,6 +8,14 @@ import { readStringBlocks } from './string-blocks.js';
 // Very long lines are almost always minified or generated code.
 export const MAX_LINE_LENGTH = 1000;
 const IGNORE_MARKER = 'slop-check-ignore';
+
+// Non-enumerable so --json and the Node API keep the same shape while GitLab fingerprints can hash the line.
+export function attachLineText(finding, text) {
+  if (typeof text === 'string') {
+    Object.defineProperty(finding, 'lineText', { value: text, enumerable: false });
+  }
+  return finding;
+}
 const KNOWN_RULE_IDS = new Set(RULES.map((rule) => rule.id));
 // Stops before `-->` so an HTML comment closing without a space keeps the last rule id.
 const RULE_WORD = String.raw`([a-z0-9]+(?:-[a-z0-9]+)*)(?=-->|$|[^a-z0-9-])`;
@@ -1180,7 +1188,7 @@ export function checkFile(file, allEnabled, baseline, path = file.path, stats = 
         continue;
       }
       if (baseline?.hides(rule.id, path, line.text)) continue;
-      findings.push({ rule: rule.id, weight: rule.weight, message: rule.messageFor?.(activeInfo) ?? rule.message, file: file.path, line: line.number });
+      findings.push(attachLineText({ rule: rule.id, weight: rule.weight, message: rule.messageFor?.(activeInfo) ?? rule.message, file: file.path, line: line.number }, line.text.trim()));
     }
   }
 

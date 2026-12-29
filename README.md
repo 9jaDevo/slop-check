@@ -849,9 +849,10 @@ Needs v1.10.0 or later.
 
 `--format gitlab` prints a [Code Quality](https://docs.gitlab.com/ee/ci/testing/code_quality.html) report: one
 entry per file finding, with `description`, `check_name` (the rule id), `fingerprint` (a SHA-256 of rule,
-file, line and message), `severity` (`major` for weight 5 and above, `minor` for 2 and above, else `info`)
-and `location.path` with `location.lines.begin`. The fingerprint includes the line number, so a finding
-that moves to another line gets a new fingerprint.
+file and trimmed line text, with a counter when the same line appears more than once in a file), `severity`
+(`major` for weight 5 and above, `minor` for 2 and above, else `info`) and `location.path` with
+`location.lines.begin`. Moving a finding to another line keeps the same fingerprint; older reports used the
+line number, so fingerprints change once after upgrading.
 
 ```yaml
 slop-check:

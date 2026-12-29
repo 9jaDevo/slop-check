@@ -347,17 +347,22 @@ function gitlabSeverity(weight) {
 }
 
 export function formatGitlab(result) {
+  const seen = new Map();
   const entries = result.findings
     .filter((finding) => finding.file)
-    .map((finding) => ({
-      description: finding.message,
-      check_name: finding.rule,
-      fingerprint: createHash('sha256')
-        .update(`${finding.rule}:${finding.file}:${finding.line ?? 1}:${finding.message}`)
-        .digest('hex'),
-      severity: finding.level === 'warn' ? 'info' : gitlabSeverity(finding.weight),
-      location: { path: finding.file, lines: { begin: finding.line ?? 1 } },
-    }));
+    .map((finding) => {
+      const key = JSON.stringify([finding.rule, finding.file, finding.lineText ?? finding.message]);
+      const count = (seen.get(key) ?? 0) + 1;
+      seen.set(key, count);
+      const input = count === 1 ? key : `${key}:${count}`;
+      return {
+        description: finding.message,
+        check_name: finding.rule,
+        fingerprint: createHash('sha256').update(input).digest('hex'),
+        severity: finding.level === 'warn' ? 'info' : gitlabSeverity(finding.weight),
+        location: { path: finding.file, lines: { begin: finding.line ?? 1 } },
+      };
+    });
   return `${JSON.stringify(entries, null, 2)}\n`;
 }
 

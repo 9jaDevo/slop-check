@@ -53,6 +53,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `--format gitlab` keeps the fingerprint of a finding that only moves to another line. All fingerprints change once
+  after this upgrade
+  ([#789](https://github.com/tisankanj/slop-check/pull/789), [@omerdeb](https://github.com/omerdeb)).
 - `placeholder-value` flags the plain YAML values `changeme` and `<your-token>`, also with a comment after them, so a
   score can go up
   ([#805](https://github.com/tisankanj/slop-check/pull/805), [@Hiue259](https://github.com/Hiue259)).
