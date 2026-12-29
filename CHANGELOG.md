@@ -5,6 +5,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-29
+
 ### Added
 
 - The README shows how to run slop-check with husky, lefthook and lint-staged
@@ -1030,7 +1032,8 @@ for all three changes.
   configuration, and `slop-check-ignore` comments.
 - Published the dependency-free CLI as `@tisankan/slop-check` for Node.js 20 or later.
 
-[Unreleased]: https://github.com/tisankanj/slop-check/compare/v1.10.0...main
+[Unreleased]: https://github.com/tisankanj/slop-check/compare/v1.11.0...main
+[1.11.0]: https://github.com/tisankanj/slop-check/releases/tag/v1.11.0
 [1.10.0]: https://github.com/tisankanj/slop-check/releases/tag/v1.10.0
 [1.9.0]: https://github.com/tisankanj/slop-check/releases/tag/v1.9.0
 [1.8.0]: https://github.com/tisankanj/slop-check/releases/tag/v1.8.0
