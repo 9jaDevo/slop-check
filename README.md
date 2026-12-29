@@ -984,8 +984,9 @@ Thank you to everyone who has made slop-check better:
 [Murtuza Chawala](https://github.com/Murtuza-Chawala),
 [deb](https://github.com/Debykyl88),
 [Mohit Agarwal](https://github.com/25mohit),
-[Hiue259](https://github.com/Hiue259) and
-[Flávio Martil](https://github.com/flaviomartil).
+[Hiue259](https://github.com/Hiue259),
+[Flávio Martil](https://github.com/flaviomartil) and
+[Iman Haikal](https://github.com/imanhaikal).
 
 Want your name here? Pick up a [good first issue](https://github.com/tisankanj/slop-check/labels/good%20first%20issue).
 If you have already contributed, starring the repo also helps other developers find it.
