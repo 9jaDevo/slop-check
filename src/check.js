@@ -1145,16 +1145,18 @@ function readAuthoredLines(message) {
   return [ownSubject, ...body].filter((line) => !line.trimStart().startsWith('>'));
 }
 
-export function checkCommit(commit, enabled) {
-  const rules = RULES.filter((rule) => {
+function commitRules(enabled) {
+  return RULES.filter((rule) => {
     if (!enabled.has(rule.id)) {
       return false;
     }
     return rule.scope === 'commit' || rule.appliesTo(COMMIT_TEXT);
   });
-  const findings = [];
+}
 
-  for (const text of readAuthoredLines(commit.message)) {
+function checkMessageLines(lines, rules, makeFinding) {
+  const findings = [];
+  for (const text of lines) {
     const ignored = ignoredRulesFor(text);
     if (ignored === 'all') {
       continue;
@@ -1165,10 +1167,35 @@ export function checkCommit(commit, enabled) {
         continue;
       }
       if (rule.check(ctx)) {
-        findings.push({ rule: rule.id, weight: rule.weight, message: rule.message, commit: commit.sha.slice(0, 7) });
+        findings.push(makeFinding(rule));
       }
     }
   }
-
   return findings;
+}
+
+export function checkCommit(commit, enabled) {
+  return checkMessageLines(readAuthoredLines(commit.message), commitRules(enabled), (rule) => ({
+    rule: rule.id, weight: rule.weight, message: rule.message, commit: commit.sha.slice(0, 7),
+  }));
+}
+
+// Pull request titles and descriptions are checked like commit messages, so a quote and the title
+// in `Revert "..."` do not count. Lines inside code fences or HTML comments that templates use
+// are left out too (#390).
+function readPullRequestLines(text) {
+  const lines = String(text || '').split(/\r?\n/).map((text, index) => ({ number: index + 1, text }));
+  const fenced = markdownFenceLines(lines);
+  // A `<!--` right after a backtick is a word in inline code, not a comment. One that never ends
+  // hides the rest only at the start of a line, as on GitHub.
+  const written = lines.filter((line) => !fenced.has(line.number))
+    .map((line) => line.text).join('\n')
+    .replace(/(?<!`)<!--[\s\S]*?-->|^ {0,3}<!--[\s\S]*/gm, '');
+  return readAuthoredLines(written);
+}
+
+export function checkPullRequestText(text, enabled, heading) {
+  return checkMessageLines(readPullRequestLines(text), commitRules(enabled), (rule) => ({
+    rule: rule.id, weight: rule.weight, message: rule.message, heading,
+  }));
 }

@@ -224,13 +224,14 @@ function appendFindings(out, findings, useColor) {
   }
 
   let currentCommit = null;
-  for (const finding of findings.filter((item) => item.commit)) {
-    if (finding.commit !== currentCommit) {
+  for (const finding of findings.filter((item) => item.commit || item.heading)) {
+    const heading = finding.heading || `commit ${finding.commit}`;
+    if (heading !== currentCommit) {
       if (currentFile !== null || currentCommit !== null) {
         out.push('');
       }
-      out.push(paint(`commit ${finding.commit}`, 'bold', useColor));
-      currentCommit = finding.commit;
+      out.push(paint(heading, 'bold', useColor));
+      currentCommit = heading;
     }
     out.push(findingRow('    ', finding, useColor));
   }
@@ -479,7 +480,7 @@ export function codeFence(text) {
 
 function defaultFindingRow(finding) {
   const place = finding.cell ? ` cell ${finding.cell}, line ${finding.line}` : `:${finding.line}`;
-  const location = finding.file ? `${finding.file}${place}` : `commit ${finding.commit}`;
+  const location = finding.file ? `${finding.file}${place}` : (finding.heading || `commit ${finding.commit}`);
   const prefix = finding.level === 'warn' ? '[warn] ' : '';
   return `${location}  ${finding.rule}  ${prefix}${finding.message}`;
 }
@@ -540,7 +541,7 @@ function findingLink(linkBase, finding) {
 function linkedFindingRow(finding, linkBase) {
   const warn = finding.level === 'warn' ? '[warn] ' : '';
   if (!finding.file) {
-    return `- commit ${finding.commit}: ${finding.rule}: ${warn}${finding.message}`;
+    return `- ${finding.heading || `commit ${finding.commit}`}: ${finding.rule}: ${warn}${finding.message}`;
   }
   const place = finding.cell ? ` cell ${finding.cell}, line ${finding.line}` : `:${finding.line}`;
   return `- [${escapeLinkText(`${finding.file}${place}`)}](${findingLink(linkBase, finding)}) ${finding.rule}: ${warn}${finding.message}`;
@@ -550,7 +551,7 @@ function linkedFindingLines(findings, rowFor) {
   const fileFindings = findings.filter((finding) => finding.file);
   fileFindings.sort(byFileThenLine);
   const lines = fileFindings.map(rowFor);
-  for (const finding of findings.filter((item) => item.commit)) {
+  for (const finding of findings.filter((item) => item.commit || item.heading)) {
     lines.push(rowFor(finding));
   }
   return lines;

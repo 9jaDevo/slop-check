@@ -1039,6 +1039,94 @@ test('a config change still warns in the summary when comments are off (#486)', 
   assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /^This pull request changes the slop-check config\.$/m);
 });
 
+test('pull-request-text checks the title and description and skips fences and comments (#390)', async (t) => {
+  const { repo, env, baseSha } = setup(t, { inputs: { INPUT_COMMENT: 'false', 'INPUT_PULL-REQUEST-TEXT': 'true' } });
+  writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({
+    pull_request: {
+      number: 7,
+      base: { sha: baseSha },
+      title: 'feat: a game-changer',
+      body: 'This is a game-changer.\n```\n// a game-changer\n```\n<!-- a game-changer -->',
+    },
+  }));
+  await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
+  assert.match(summary, /^- pull request title: buzzword:/m);
+  assert.match(summary, /^- pull request description: buzzword:/m);
+  assert.equal((summary.match(/Marketing words where plain words would do\./g) || []).length, 2);
+});
+
+test('pull-request-text is off by default (#390)', async (t) => {
+  const { repo, env, baseSha } = setup(t, { inputs: { INPUT_COMMENT: 'false' } });
+  writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({
+    pull_request: { number: 7, base: { sha: baseSha }, title: 'feat: a game-changer', body: 'This is a game-changer.' },
+  }));
+  await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
+  assert.doesNotMatch(summary, /buzzword/);
+  assert.doesNotMatch(summary, /pull request title/);
+});
+
+test('pull-request-text skips buzzwords inside code fences and HTML comments (#390)', async (t) => {
+  const { repo, env, baseSha } = setup(t, { inputs: { INPUT_COMMENT: 'false', 'INPUT_PULL-REQUEST-TEXT': 'true' } });
+  writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({
+    pull_request: {
+      number: 7,
+      base: { sha: baseSha },
+      title: 'feat: add cache',
+      body: '```\na game-changer\n```\n<!-- a game-changer -->',
+    },
+  }));
+  await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
+  assert.doesNotMatch(summary, /buzzword/);
+  assert.doesNotMatch(summary, /pull request description/);
+});
+
+test('pull-request-text respects warn-only rules and keeps the finding in the summary', async (t) => {
+  const { repo, env, baseSha } = setup(t, { inputs: {
+    INPUT_COMMENT: 'false', 'INPUT_PULL-REQUEST-TEXT': 'true', 'INPUT_MAX-SCORE': '0', 'INPUT_FAIL-ON': 'low',
+  } });
+  git(repo, 'reset', '-q', '--hard', 'main');
+  commitFile(repo, '.slopcheckrc.json', '{"rules":{"buzzword":"warn"}}');
+  writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({
+    pull_request: { number: 7, base: { sha: baseSha }, title: 'feat: a game-changer', body: null },
+  }));
+  const { result } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.deepEqual(result, { score: 0, failed: false });
+  const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
+  assert.match(summary, /^- pull request title: buzzword:/m);
+  assert.match(summary, /\[warn\] Marketing words/);
+  assert.match(readFileSync(env.GITHUB_OUTPUT, 'utf8'), /^findings=1$/m);
+});
+
+test('pull-request-text rejects values other than true or false (#390)', async (t) => {
+  const { repo, env } = setup(t, { inputs: { INPUT_COMMENT: 'false', 'INPUT_PULL-REQUEST-TEXT': 'maybe' } });
+  const { result, output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.deepEqual(result, { score: null, failed: true, exitCode: 2 });
+  assert.match(output, /pull-request-text must be true or false/);
+});
+
+test('pull-request-text does nothing without a pull request event (#390)', async (t) => {
+  const { repo, env } = setup(t, {
+    eventName: 'push',
+    event: { before: '0'.repeat(40) },
+    inputs: { INPUT_COMMENT: 'false', 'INPUT_PULL-REQUEST-TEXT': 'true' },
+  });
+  const { result } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.equal(result.score, 25);
+});
+
+test('pull-request-text does not print the pull request text (#390)', async (t) => {
+  const { repo, env, baseSha } = setup(t, { inputs: { INPUT_COMMENT: 'false', 'INPUT_PULL-REQUEST-TEXT': 'true' } });
+  writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({
+    pull_request: { number: 7, base: { sha: baseSha }, title: '::error::forged a game-changer', body: '::error::forged' },
+  }));
+  const { output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.doesNotMatch(output, /forged/);
+  assert.match(output, /buzzword/);
+});
+
 test('a broken .slopcheckrc.json fails with exit code 2 and an error annotation', async (t) => {
   const { repo, env } = setup(t, { inputs: { INPUT_COMMENT: 'false' } });
   commitFile(repo, '.slopcheckrc.json', '{ "maxScore": "0" }');
@@ -2020,4 +2108,18 @@ test('a pull request that changes the file in the config input warns (#470, #486
   commitFile(repo, 'strict.json', '{ "maxScore": 100 }');
   const { output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
   assert.match(output, /::warning::.*This pull request changes the slop-check config\./);
+});
+
+test('pull-request-text skips quotes and reverted titles, and reads on after an inline comment mark (#390)', async (t) => {
+  const summaryFor = async (title, body) => {
+    const { repo, env, baseSha } = setup(t, { inputs: { INPUT_COMMENT: 'false', 'INPUT_PULL-REQUEST-TEXT': 'true' } });
+    writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({ pull_request: { number: 7, base: { sha: baseSha }, title, body } }));
+    await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+    return readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
+  };
+  assert.doesNotMatch(await summaryFor('Revert "feat: a game-changer"', '<blockquote>\n\nA game-changer.\n\n</blockquote>'), /buzzword/);
+  for (const mark of ['`<!--`', 'the <!-- opener']) {
+    assert.match(await summaryFor('fix: read marks', `Skip ${mark} here.\n\nThis is a game-changer.`), /^- pull request description: buzzword:/m);
+  }
+  assert.doesNotMatch(await summaryFor('fix: read marks', 'Done.\n<!-- a note\n\nThis is a game-changer.'), /buzzword/);
 });
