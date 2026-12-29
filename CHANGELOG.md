@@ -7,7 +7,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
-- `empty-catch` no longer flags a catch block that has a trailing explanatory comment after its closing brace (such as `// ignore: empty_catches`), while `slop-check-ignore` markers continue to suppress only the rules they name (#673).
+- `empty-catch` no longer flags a catch block that has a trailing explanatory comment after its closing brace (such as `// ignore: empty_catches`), while `slop-check-ignore` markers continue to suppress only the rules they name ([#701](https://github.com/tisankanj/slop-check/pull/701), [@omerdeb](https://github.com/omerdeb)).
 
 ## [1.11.0] - 2026-12-29
 
