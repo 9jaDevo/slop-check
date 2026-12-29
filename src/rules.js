@@ -298,6 +298,7 @@ const LINT_ESCAPE_EXTENSIONS = [
 ];
 const ESLINT_BARE_DISABLE = /^eslint-disable(?:-(?:next-)?line)?(?:\s+--.*)?$/;
 const PYTHON_BARE_LINT_DISABLE = /^(?:noqa(?:\s*:)?\s*$|pylint:\s*disable\s*=\s*all(?:\s|$|,))/i;
+const PYTHON_FILE_NOQA = /^\s*#\s*(?:flake8|ruff):\s*noqa\s*$/i;
 const MYPY_IGNORE_ERRORS = /^\s*#\s*mypy:\s*ignore-errors(?:\s*=\s*true)?\s*$/i;
 const RUBOCOP_DISABLE_ALL = /^rubocop\s*:\s*disable\s+all(?:\s+--.*)?$/;
 const SWIFTLINT_DISABLE_ALL = /^swiftlint:disable(?::(?:next|this|previous))?\s+all$/;
@@ -1383,7 +1384,8 @@ function isLintEscape(ctx) {
   }
   if (ext === 'py') {
     return hasPythonSuppression(ctx, PYTHON_BARE_LINT_DISABLE)
-      || (ctx.isCommentLine && !ctx.isDocstring && MYPY_IGNORE_ERRORS.test(ctx.text));
+      || (ctx.isCommentLine && !ctx.isDocstring
+        && (PYTHON_FILE_NOQA.test(ctx.text) || MYPY_IGNORE_ERRORS.test(ctx.text)));
   }
   if (ext === 'rb') {
     return ctx.comment !== null && !ctx.text.trimStart().startsWith('##')

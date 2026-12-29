@@ -811,6 +811,24 @@ test('checks each Python suppression on a line once per rule (#257)', () => {
 });
 
 describe('lint-escape', () => {
+  for (const tool of ['flake8', 'ruff']) {
+    test(`flags a bare file-wide ${tool} suppression (#765)`, () => {
+      assertFlags('lint-escape', 'a.py', `# ${tool}: noqa`);
+      assertFlags('lint-escape', 'a.py', `  # ${tool}: NOQA  `);
+    });
+
+    test(`leaves named ${tool} codes, examples and test files alone`, () => {
+      const directive = `# ${tool}: noqa`;
+      assertClean('lint-escape', 'a.py', `${directive}: F401, E501`);
+      assertClean('lint-escape', 'a.py', `import os  ${directive}`);
+      assertClean('lint-escape', 'a.py', `# Avoid ${directive}`);
+      assertClean('lint-escape', 'a.py', `example = "${directive}"`);
+      assert.deepEqual(ruleIds('a.py', ['"""', directive, '"""']), []);
+      assertClean('lint-escape', 'test/a.py', directive);
+      assertClean('lint-escape', 'a.rb', directive);
+    });
+  }
+
   test('flags blanket RuboCop, SwiftLint, mypy and Rust suppressions (#402)', () => {
     for (const [path, text] of [
       ['a.rb', '# rubocop:disable all'],
