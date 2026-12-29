@@ -781,7 +781,12 @@ test('apostrophes in plain YAML and Makefile values do not hide comments (#668)'
       'run: "echo a # Updated to use the new cache API"',
       'run: |',
       '  echo "Issue # Updated to use the new cache API"',
+      "  cut -d' # Updated to use the new cache API' file",
     ]),
     []
   );
+
+  // The quote after a shell option opens a string, so the comment behind it is read.
+  assert.equal(check('ci.yml', ["  cut -d'#' -f1 file # Updated to use the new cache API"]).length, 1);
+  assert.equal(check('Makefile', ["A = $(shell cut -d'#' -f1 file) # Updated to use the new cache API"]).length, 1);
 });

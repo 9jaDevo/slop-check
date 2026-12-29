@@ -765,7 +765,9 @@ function findInlineMarker(text, marker, extension, state, code) {
       if (char === "'" && FSHARP_EXTENSIONS.includes(extension) && isQuoteInName(text, i)) {
         continue;
       }
-      if (char === "'" && APOSTROPHE_EXTENSIONS.has(extension) && /[\p{L}\p{N}]/u.test(text[i - 1] || '')) {
+      // A shell option such as `cut -d'#'` in a `run: |` block or `$(shell ...)` still opens a string.
+      if (char === "'" && APOSTROPHE_EXTENSIONS.has(extension) && /[\p{L}\p{N}]/u.test(text[i - 1] || '')
+        && !/(?:^|\s)-[A-Za-z]$/.test(text.slice(Math.max(0, i - 3), i))) {
         continue;
       }
       if (char === '`' && state?.jsxBacktick) {
