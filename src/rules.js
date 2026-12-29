@@ -1223,7 +1223,8 @@ export const RULES = [
     scope: 'line',
     message: 'Citation marker pasted from a chat.',
     appliesTo: (file) => !file.isTest && !file.isFixture,
-    check: (ctx) => !ctx.isMarkup && matchesAny(ctx.text, CHAT_CITATIONS),
+    // The page text of an HTML file is content, so only its comments are read.
+    check: (ctx) => matchesAny(ctx.isMarkup ? ctx.comment ?? '' : ctx.text, CHAT_CITATIONS),
   },
   {
     id: 'placeholder-test',

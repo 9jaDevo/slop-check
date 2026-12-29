@@ -1526,6 +1526,11 @@ test('a C# raw string ends at as many quotes as it starts with (#399)', () => {
   assert.deepEqual(ruleIds('A.cs', ['var s = """"', '    a """ b // TODO: implement', '    """";', '// TODO: implement']), ['placeholder-code']);
 });
 
+test('chat-citation reads HTML comments but not the page text (#396)', () => {
+  assert.deepEqual(ruleIds('a.html', ['<!-- ' + 'turn0' + 'search3 -->']), ['chat-citation']);
+  assert.deepEqual(ruleIds('a.html', ['<p>' + 'turn0' + 'search3</p>']), []);
+});
+
 describe('secret-fallback', () => {
   test('flags a secret read from the environment with a literal fallback', () => {
     assertFlags('secret-fallback', 'a.js', "const secret = process.env.JWT_SECRET || 'your-secret-key';");

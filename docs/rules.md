@@ -197,7 +197,7 @@ Good: const a = 2;
 
 ## chat-citation
 
-High. On by default. Skips test files and fixtures. Reads code, Markdown, text files and commit messages; in HTML, Vue and Svelte files it reads only script blocks, not the page text.
+High. On by default. Skips test files and fixtures. Reads code, Markdown, text files and commit messages; in HTML, Vue and Svelte files it reads script and style blocks and comments, not the page text.
 
 Catches citation markers copied from a chat window:
 
