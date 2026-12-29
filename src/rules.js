@@ -297,8 +297,9 @@ const TYPESCRIPT_ESCAPES = [
 ];
 
 const LINT_ESCAPE_EXTENSIONS = [
-  ...JAVASCRIPT_EXTENSIONS, 'py', 'go', 'java', 'kt', 'kts', 'cs', 'rb', 'swift', 'rs',
+  ...JAVASCRIPT_EXTENSIONS, 'py', 'go', 'java', 'kt', 'kts', 'cs', 'rb', 'swift', 'rs', 'php',
 ];
+const PHP_BLANKET_IGNORE = /^(?:phpcs:(?:disable|ignore)(?:\s+--.*)?$|phpcs:ignoreFile\b|@phpstan-ignore-(?:next-)?line\b)/;
 const ESLINT_BARE_DISABLE = /^eslint-disable(?:-(?:next-)?line)?(?:\s+--.*)?$/;
 const PYTHON_BARE_LINT_DISABLE = /^(?:noqa(?:\s*:)?\s*$|pylint:\s*disable\s*=\s*all(?:\s|$|,))/i;
 const PYTHON_FILE_NOQA = /^\s*#\s*(?:flake8|ruff):\s*noqa\s*$/i;
@@ -1387,6 +1388,9 @@ function hasPythonSuppression(ctx, pattern) {
 
 function isLintEscape(ctx) {
   const ext = ctx.file.extension;
+  if (ext === 'php') {
+    return ctx.comment !== null && PHP_BLANKET_IGNORE.test(ctx.comment);
+  }
   if (JAVASCRIPT_EXTENSIONS.includes(ext)) {
     return ctx.comment !== null && ESLINT_BARE_DISABLE.test(ctx.comment);
   }
