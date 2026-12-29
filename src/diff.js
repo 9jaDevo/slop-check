@@ -44,7 +44,8 @@ function unquoteGitPath(quoted) {
 // A path as the diff writes it, still in quotes when git quoted it. A tab ends the name, because
 // git quotes a name that has one. `diff -u` writes a date after it.
 function readToken(headerLine) {
-  return headerLine.slice(4).replace(/\t.*$/, '');
+  const tab = headerLine.indexOf('\t');
+  return headerLine.slice(4, tab === -1 ? undefined : tab);
 }
 
 function unquote(token) {
