@@ -7,6 +7,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- `chat-citation` also flags glued prefixes `cite`, `filecite` and `navlist` before `turn0search1`-style citations, <!-- slop-check-ignore chat-citation -->
+  such as `citeturn0search1`, so a score can go up. Words such as `return0news1` stay clean <!-- slop-check-ignore chat-citation -->
+  ([#791](https://github.com/tisankanj/slop-check/pull/791), [@omerdeb](https://github.com/omerdeb)).
+
 - New option `--no-commits` skips commit messages in branch and range mode. File findings stay the same
   ([#784](https://github.com/tisankanj/slop-check/pull/784), [@omerdeb](https://github.com/omerdeb)).
 - Bazel and Starlark files are checked: `BUILD`, `WORKSPACE`, `.bazel`, `.bzl` and `.star`, so a score can go up

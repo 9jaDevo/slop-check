@@ -118,7 +118,7 @@ const EDIT_MARKER = /^(?:(?:<{7}|>{7}) \w|\*\*\* (?:Begin Patch|End Patch)(?:\s|
 const CHAT_CITATIONS = [
   /\boaicite\b/i,
   /【\d+†/,
-  /\bturn\d+(?:search|view|news|file)\d+\b/i,
+  /\b(?:filecite|navlist|cite)?turn\d+(?:search|view|news|file)\d+\b/i,
 ];
 
 // Links and paths into a chat code sandbox (ChatGPT /mnt/data, Claude /mnt/user-data/outputs).
