@@ -13,9 +13,11 @@ const MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
 // Room for the line `cat-file` prints ahead of a file.
 export const MAX_READ_BYTES = MAX_OUTPUT_BYTES - 1024;
 
+// `-l0` lifts the limit, or a low diff.renameLimit turns moved files into new ones.
+const RENAME_OPTIONS = ['--find-renames', '-l0'];
 // The exact diff format slop-check parses, whatever the user's git config says.
 const DIFF_OPTIONS = [
-  '--unified=0', '--no-color', '--no-ext-diff', '--no-textconv', '--find-renames',
+  '--unified=0', '--no-color', '--no-ext-diff', '--no-textconv', ...RENAME_OPTIONS,
   '--submodule=short', '--src-prefix=a/', '--dst-prefix=b/',
 ];
 const SHALLOW_HINT = 'this is a shallow clone, so the base commit is missing. Use actions/checkout with fetch-depth: 0, or run git fetch --unshallow.';
@@ -420,7 +422,7 @@ export function readFilesAtRevision(cwd, revision, paths, { maxBytes = MAX_FILE_
 // The files a branch added or changed, each with the path it had at the base (null for a new file).
 export function getBranchPaths(cwd, base, revision) {
   const revisions = revision ? [base || revision, revision] : [base || 'HEAD'];
-  const fields = git(['diff', ...revisions, '--name-status', '--find-renames', '--diff-filter=AMR', '-z'], cwd).split('\0');
+  const fields = git(['diff', ...revisions, '--name-status', ...RENAME_OPTIONS, '--diff-filter=AMR', '-z'], cwd).split('\0');
   const files = [];
   for (let i = 0; i + 1 < fields.length; i += 2) {
     const status = fields[i][0];

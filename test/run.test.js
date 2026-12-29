@@ -579,6 +579,28 @@ test('renamed files are not treated as new even when diff.renames is off', (t) =
   assert.deepEqual(runCheck({ cwd: dir, mode: 'branch' }).findings, []);
 });
 
+test('a low diff.renameLimit does not make moved files and notebooks count as new', (t) => {
+  const dir = makeRepo(t);
+  const kept = Array.from({ length: 20 }, (_, i) => `const value${i} = ${i};`);
+  const text = {
+    js: (...lines) => ['debugger;', ...kept, ...lines, ''].join('\n'),
+    ipynb: (...lines) => JSON.stringify({ cells: ['print("here")', ...kept, ...lines].map((source) => ({ cell_type: 'code', source })) }, null, 1),
+  };
+  const moves = [['a.js', 'c.js'], ['b.js', 'd.js'], ['a.ipynb', 'c.ipynb'], ['b.ipynb', 'd.ipynb']];
+  for (const [from] of moves) {
+    commitFile(dir, from, text[from.split('.')[1]](`from = "${from}"`));
+  }
+  git(dir, 'config', 'diff.renameLimit', '1');
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  for (const [from, to] of moves) {
+    git(dir, 'mv', from, to);
+    writeFileSync(join(dir, to), text[to.split('.')[1]](`from = "${from}"`, 'last = 1'));
+  }
+  git(dir, 'commit', '-q', '-a', '-m', 'refactor: move');
+  const result = runCheck({ cwd: dir, mode: 'branch', ref: 'main', notebooks: true });
+  assert.deepEqual([result.findings, result.addedLines], [[], 4]);
+});
+
 test('branch mode explains when the branch and base have no common history', (t) => {
   const dir = makeRepo(t);
   git(dir, 'switch', '--orphan', 'fresh-start');

@@ -44,6 +44,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- A low `diff.renameLimit` in the Git config no longer makes moved and renamed files count as new
+  ([#798](https://github.com/tisankanj/slop-check/pull/798), [@handcraftedbygod](https://github.com/handcraftedbygod)).
 - An empty `--path` value stops with exit 2. It used to check the whole current folder
   ([#793](https://github.com/tisankanj/slop-check/pull/793), [@cxi09l](https://github.com/cxi09l)).
 - The contributor guide has the config schema step for new rules and lists the eight missing source files
