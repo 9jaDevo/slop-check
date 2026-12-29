@@ -333,11 +333,13 @@ const NARRATION_PAST_VERBS = 'added|updated|fixed|removed|changed|implemented|cr
 const NARRATION_FUTURE_VERBS = 'add|update|fix|remove|change|implement|create|refactor|modify|replace|move|adjust|ensure|handle|wrap|extract|simplify|clean|restore|rewrite|switch|introduce|make|rename|convert|include|optimize|correct|improve';
 // The assistant often puts a word such as "also" or "now" before the verb.
 const NARRATION_FILLER = String.raw`(?:(?:also|now|just|gone ahead and)\s+)?`;
+// Only "Note:" may come before the chat text (#708). Other labels such as "Warning:" do not.
+const NARRATION_NOTE_LABEL = String.raw`(?:note:\s*)?`;
 // Chat-answer openers are kept narrow: "here's the updated function" is narration,
 // but "here's the thing ..." and "here is the complete description" are ordinary
 // writing. "Sure," alone also starts a wrapped line such as "(make) sure, ...".
 const NARRATION = new RegExp(
-  String.raw`^(?:let me\b|now let[’']s|as requested|as you requested|(?:i[’']ve|i have)\s+${NARRATION_FILLER}(?:${NARRATION_PAST_VERBS})\b|i[’']ll\s+${NARRATION_FILLER}(?:${NARRATION_FUTURE_VERBS})\b|here(?:[’']s| is) the (?:updated|fixed|corrected|complete|full|final|refactored) (?:code|version|function|file|implementation|component|class|method|script|snippet)\b|sure(?:!|,\s+here\b)|certainly[!,]|hope this helps\b|feel free to (?:modify|adjust|change)\b)`,
+  String.raw`^${NARRATION_NOTE_LABEL}(?:let me\b|now let[’']s|as requested|as you requested|(?:i[’']ve|i have)\s+${NARRATION_FILLER}(?:${NARRATION_PAST_VERBS})\b|i[’']ll\s+${NARRATION_FILLER}(?:${NARRATION_FUTURE_VERBS})\b|here(?:[’']s| is) the (?:updated|fixed|corrected|complete|full|final|refactored) (?:code|version|function|file|implementation|component|class|method|script|snippet)\b|sure(?:!|,\s+here\b)|certainly[!,]|hope this helps\b|feel free to (?:modify|adjust|change)\b)`,
   'i',
 );
 
@@ -699,9 +701,9 @@ function hasSecretFallback(ctx) {
   return isJs && hasDestructuredSecretFallback(ctx.text, ctx.startsInString);
 }
 
-// The copyright, registered and trademark signs count as pictographic in Unicode.
-const EMOJI = /(?![©®™])\p{Extended_Pictographic}/u;
-const EMOJI_AT_START = /^(?![©®™])\p{Extended_Pictographic}/u;
+// Text symbols count only when explicitly followed by the emoji variation selector.
+const EMOJI = /(?:\p{Emoji_Presentation}|\p{Emoji}\uFE0F)/u;
+const EMOJI_AT_START = new RegExp(`^${EMOJI.source}`, 'u');
 const LOG_CALL = /\b(?:console\.(?:log|info|warn|error|debug)\s*\(|(?:logger|logging|log)\.\w+\s*\(|Console\.Write(?:Line)?\s*\(|fmt\.Print\w*\s*\(|e?println!\s*\(|println\s*\(|print\s*\(|System\.out\.printf\s*\()/i;
 // Ruby and PHP print without parentheses. `echo` counts only in PHP: a shell script talks to the
 // person who runs it, and there an emoji is not a log line.
@@ -1342,7 +1344,8 @@ function isRestatingComment(ctx) {
   // """Set spans.""" above `self._spans = spans` is expected, not a restatement.
   // A doc comment such as `/** The package name. */` or `/// The number of minutes.`
   // is API documentation too, not a comment repeating the line below.
-  if (ctx.isDocstring || ctx.isDocComment || isRubyDocComment(ctx)) {
+  if (ctx.isDocstring || ctx.isDocComment || isRubyDocComment(ctx)
+      || (ctx.file.extension === 'py' && ctx.text.trimStart().startsWith('#:'))) {
     return false;
   }
   if (STEP_COMMENT.test(ctx.comment) || CODE_IN_COMMENT.test(ctx.comment) || BANNER.test(ctx.comment) || isGoDocComment(ctx)) {
@@ -1582,6 +1585,15 @@ export const RULES = [
     message: 'Edit or conflict marker left in the file.',
     appliesTo: (file) => isCodeFile(file) && !file.isTest && !file.isFixture,
     check: (ctx) => !ctx.isMarkup && EDIT_MARKER.test(ctx.text),
+  },
+  {
+    id: 'source-code-fence',
+    weight: HIGH,
+    defaultOn: true,
+    scope: 'line',
+    message: 'Remove the Markdown code fence left in the source file.',
+    appliesTo: (file) => isCodeFile(file) && !file.isFixture,
+    check: (ctx) => ctx.isFileBoundary && /^\s*`{3,}(?:[\w.+#-]+)?\s*$/.test(ctx.text),
   },
   {
     id: 'chat-citation',

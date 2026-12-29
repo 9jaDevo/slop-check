@@ -1003,6 +1003,13 @@ describe('narration-comment', () => {
     assertFlags('narration-comment', 'a.js', '// Feel free to modify this as needed');
     assertFlags('narration-comment', 'a.js', "// I'll now add the retry");
   });
+  test('flags the AI talking after a label such as Note: (#708)', () => {
+    assertFlags('narration-comment', 'a.js', "// Note: I've added error handling");
+    assertFlags('narration-comment', 'a.js', '// NOTE: As requested, the cache is off');
+    assertFlags('narration-comment', 'a.js', "// I've added error handling");
+    assertClean('narration-comment', 'a.js', '// Note: I have no idea why this works');
+    assertClean('narration-comment', 'a.js', "// Warning: I've added error handling");
+  });
   test('leaves normal comments alone', () => {
     assertClean('narration-comment', 'a.js', '// lets the caller retry');
     assertClean('narration-comment', 'a.js', '// I have to parse this by hand because the library drops the sign');
@@ -1208,6 +1215,14 @@ describe('placeholder-value', () => {
 });
 
 describe('emoji-in-code', () => {
+  test('distinguishes text symbols from emoji presentation in comments and logs', () => {
+    assertClean('emoji-in-code', 'a.go', '// ↔ both directions');
+    assertClean('emoji-in-code', 'a.java', '// ▶ start of the request path');
+    assertClean('emoji-in-code', 'a.dart', "print('♦ copying assets');");
+    assertClean('emoji-in-code', 'a.js', '// ⚠ warning');
+    assertFlags('emoji-in-code', 'a.js', '// ⚠\uFE0F warning');
+    assertFlags('emoji-in-code', 'a.dart', "print('♦\uFE0F copying assets');");
+  });
   test('flags emoji in code', () => {
     assertFlags('emoji-in-code', 'a.js', 'console.log("✅ done")');
     assertFlags('emoji-in-code', 'a.js', "logger.info('🚀 started', { port })");
@@ -1224,6 +1239,25 @@ describe('emoji-in-code', () => {
   test('leaves markdown and copyright signs alone', () => {
     assertClean('emoji-in-code', 'README.md', '## Done ✅');
     assertClean('emoji-in-code', 'a.js', '// Copyright © 2026');
+  });
+  test('leaves plain text symbols alone in comments and logs (#680)', () => {
+    assertClean('emoji-in-code', 'a.go', '// ↔ both directions');
+    assertClean('emoji-in-code', 'a.java', '// ▶ start of the request path');
+    assertClean('emoji-in-code', 'a.dart', "print('♦ copying assets');");
+    assertClean('emoji-in-code', 'a.js', '// ⚠ plain text warning');
+    assertClean('emoji-in-code', 'a.js', '// ↙ down and left');
+    assertClean('emoji-in-code', 'a.js', '// ® registered mark');
+    assertClean('emoji-in-code', 'a.js', '// ™ trademark');
+  });
+  test('flags emoji presentation and explicit emoji variation selectors (#680)', () => {
+    assertFlags('emoji-in-code', 'a.js', '// ✅ done');
+    assertFlags('emoji-in-code', 'a.go', '// 🚀 launch');
+    assertFlags('emoji-in-code', 'a.js', '// ↔️ both directions');
+    assertFlags('emoji-in-code', 'a.java', '// ▶️ start of the request path');
+    assertFlags('emoji-in-code', 'a.dart', "print('♦️ copying assets');");
+    assertFlags('emoji-in-code', 'a.js', '// ⚠️ warning');
+    assertFlags('emoji-in-code', 'a.js', '// ©️ copyright emoji');
+    assertFlags('emoji-in-code', 'a.js', '// 1️⃣ keycap');
   });
   test('flags emoji in Python, Rust, Go, C#, Java, Ruby and PHP log calls (#266, #492)', () => {
     assertFlags('emoji-in-code', 'app.py', 'logging.info("🚀 starting")');
@@ -2112,4 +2146,40 @@ test('restating-comment skips Ruby declaration docs but checks statements', () =
     assert.ok(!flags('# User name', attr + ' :user_name'));
   }
   assert.ok(flags('# Save the user', 'user.save'));
+});
+
+test('restating-comment leaves Python Sphinx attribute documentation alone (#651)', () => {
+  const flags = (file, ...lines) => ruleIds(file, lines).includes('restating-comment');
+  assert.ok(!flags('a.py', '#: The default timeout.', 'DEFAULT_TIMEOUT = 10'));
+  assert.ok(!flags('a.py', '    #: line number color', '    line_number_color = None'));
+  assert.ok(flags('a.py', '# default timeout', 'DEFAULT_TIMEOUT = 10'));
+  assert.ok(flags('a.py', '# : default timeout', 'DEFAULT_TIMEOUT = 10'));
+  assert.ok(flags('a.rb', '#: default timeout', 'DEFAULT_TIMEOUT = 10'));
+});
+
+describe('source-code-fence', () => {
+  const rule = new Set(['source-code-fence']);
+  function findings(path, text, changed, fenceKnown = true) {
+    const markerLines = text.map((text, index) => ({ number: index + 1, text }));
+    const lines = changed ? markerLines.filter((line) => changed.includes(line.number)) : markerLines;
+    return checkFile({ path, lines, markerLines: fenceKnown ? markerLines : null, fenceKnown }, rule)
+      .map((finding) => finding.line);
+  }
+  test('flags only first and last non-blank fence lines', () => {
+    const fence = '\x60\x60\x60';
+    const source = ['', fence + 'ts', 'export const a = 1;', fence, ''];
+    assert.deepEqual(findings('a.ts', source), [2, 4]);
+    assert.deepEqual(findings('a.ts', source, [3, 4]), [4]);
+    assert.deepEqual(findings('a.py', [fence + 'python', 'total = 1']), [1]);
+    assert.deepEqual(findings('a.py', ['total = 1', fence]), [2]);
+  });
+  test('keeps Markdown examples, strings, interior fences and unknown file context quiet', () => {
+    const fence = '\x60\x60\x60';
+    assert.deepEqual(findings('README.md', [fence + 'ts', 'export const a = 1;', fence]), []);
+    assert.deepEqual(findings('a.js', ['const md = \x60', fence + 'js', 'run();', fence, '\x60;']), []);
+    assert.deepEqual(findings('a.py', ['def f():', '    """', '    ' + fence, '    f()', '    ' + fence, '    """']), []);
+    assert.deepEqual(findings('a.ts', ['const a = 1;', fence, 'const b = 2;']), []);
+    assert.deepEqual(findings('a.ts', [fence + 'ts'], undefined, false), []);
+    assert.deepEqual(findings('test/fixtures/answer.ts', [fence + 'ts', 'run();', fence]), []);
+  });
 });

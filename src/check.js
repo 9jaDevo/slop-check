@@ -1130,6 +1130,13 @@ export function checkFile(file, allEnabled, baseline, path = file.path, stats = 
   // an unchanged line counts. `sourceLines` is separate: it only feeds the comment reader.
   const markerLines = file.markerLines || file.sourceLines || file.lines;
   const context = file.markerContext || markerContext(file.path, markerLines, file.fenceKnown);
+  const boundaryLines = new Set();
+  if (allEnabled.has('source-code-fence') && file.fenceKnown === true) {
+    const first = markerLines.find((line) => line.text.trim());
+    const last = markerLines.findLast((line) => line.text.trim());
+    if (first) boundaryLines.add(first.number);
+    if (last) boundaryLines.add(last.number);
+  }
   const { fenced } = context;
   const ignoreLines = file.skipMarkers ? [] : context.lines;
   const fileIgnored = file.skipMarkers ? null : mergeIgnored(ignoredRulesForFile(ignoreLines, knownRuleIds), file.fileIgnored || null);
@@ -1218,7 +1225,7 @@ export function checkFile(file, allEnabled, baseline, path = file.path, stats = 
       ? readCommentBlock(file.lines, comments, i, isNewLine)
       : readCommentBlock(contextLines, contextComments, contextIndex, isNewLine));
     const text = comments[i].markupText ?? line.text;
-    const baseCtx = { text, ...comments[i], previousIsComment, previous: above, next, lookahead, codeBelow, commentBlock, file: activeInfo, debugWrappers: debugWrappers ? debugWrappers[i] : null, inFence: Boolean(fenced && fenced.has(line.number)), fenceKnown: file.fenceKnown };
+    const baseCtx = { text, ...comments[i], previousIsComment, previous: above, next, lookahead, codeBelow, commentBlock, file: activeInfo, debugWrappers: debugWrappers ? debugWrappers[i] : null, inFence: Boolean(fenced && fenced.has(line.number)), fenceKnown: file.fenceKnown, isFileBoundary: boundaryLines.has(line.number) };
     const lineComments = comments[i].comments;
     const contexts = lineComments && lineComments.length > 1
       ? lineComments.map((comment) => ({ ...baseCtx, comment }))

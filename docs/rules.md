@@ -209,6 +209,28 @@ Bad:  <<<<<<< SEARCH
 Good: const a = 2;
 ```
 
+## source-code-fence
+
+High. On by default. Skips fixtures. Checks only added lines that are the first or last
+non-blank line in a code file, when the whole file is known. With `--stdin` the rule stays
+quiet, and in HTML, Vue, Svelte and Astro files it does not read the markup.
+
+Why: a pasted Markdown backtick fence makes source code invalid. Remove the fence
+rather than the code inside it. Fences inside strings and docstrings elsewhere
+in the file, and fences in Markdown files, are not flagged.
+
+~~~~text
+Bad (a.ts):
+```ts
+export const a = 1;
+```
+~~~~
+
+```ts
+// Good (a.ts)
+export const a = 1;
+```
+
 ## chat-citation
 
 High. On by default. Skips test files and fixtures. Reads code, Markdown, text files and commit messages; in HTML, Vue and Svelte files it reads script and style blocks and comments, not the page text.
@@ -491,6 +513,7 @@ Medium. On by default.
 Catches comments where the assistant talks to the person who prompted it:
 `// Let me ...`, `// I've added ...`, `// I'll add ...`, `// As requested, ...`,
 `// Now let's ...`, `// Here's the updated ...`, `// Hope this helps`.
+A label such as `// Note: I've added ...` or `// NOTE: As requested, ...` does not hide the sentence after it.
 
 Why: the comment was written for the chat, not for the next reader.
 
@@ -702,7 +725,8 @@ to replace the value. In Markdown the message reads "Template blank left in the 
 
 ## restating-comment
 
-Low. On by default. In Ruby, comments directly above a method, class, module or
+Low. On by default. In Python, Sphinx attribute documentation comments starting
+with `#:` are skipped. In Ruby, comments directly above a method, class, module or
 attribute declaration are treated as documentation. Comments above ordinary
 statements such as `# Save the user` above `user.save` are still checked.
 
@@ -778,7 +802,10 @@ logger.info('user.saved', { userId: user.id });
 // Skip validation when the token signature was already verified.
 ```
 
-Emoji used as data (`const icon = '🦄'`) is not flagged.
+Emoji used as data (`const icon = '🦄'`) is not flagged. Text symbols such as `↔`, `▶`, `♦` and the
+plain warning sign `⚠` are not flagged either. They count only with the emoji variation
+selector (U+FE0F) after them, as in `⚠️`. Characters that show as an emoji by default
+(Unicode `Emoji_Presentation`), such as `✅` and `🚀`, always count.
 
 ## buzzword
 

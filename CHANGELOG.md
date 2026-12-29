@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- New rule `source-code-fence` flags a Markdown code fence left on the first or last non-blank line of a code file, so a
+  score can go up
+  ([#823](https://github.com/tisankanj/slop-check/pull/823), [@senarais](https://github.com/senarais)).
 - New config key `customRules` adds your own regular expression rules, with ignore markers, `overrides`, `--fail-on` and
   every report format. A pattern that is too slow stops the run with exit 2
   ([#796](https://github.com/tisankanj/slop-check/pull/796), [@monchorox](https://github.com/monchorox)).
@@ -62,6 +65,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `narration-comment` also flags chat text after a `Note:` label, so a score can go up. A human note after the label
+  stays clean
+  ([#822](https://github.com/tisankanj/slop-check/pull/822), [@jay23606](https://github.com/jay23606)).
+- `restating-comment` skips Sphinx `#:` documentation comments in Python files
+  ([#821](https://github.com/tisankanj/slop-check/pull/821), [@Murtuza-Chawala](https://github.com/Murtuza-Chawala)).
+- Dart, C, C++, Deno, Elixir and Pester test files are read as tests by their name, such as `cart_test.dart`,
+  `cart_unittest.cc` and `Cart.Tests.ps1`
+  ([#820](https://github.com/tisankanj/slop-check/pull/820), [@Murtuza-Chawala](https://github.com/Murtuza-Chawala)).
+- `emoji-in-code` leaves text symbols such as an arrow or a plain warning sign alone. An emoji, or a symbol with the
+  emoji variation selector (U+FE0F) after it, still counts
+  ([#818](https://github.com/tisankanj/slop-check/pull/818), [@ame-ml-ai](https://github.com/ame-ml-ai),
+  [#819](https://github.com/tisankanj/slop-check/pull/819), [@Murtuza-Chawala](https://github.com/Murtuza-Chawala)).
 - A Haskell comment after a name such as `foldl'` or a promoted constructor such as `'Just` is read, so a score can
   go up
   ([#815](https://github.com/tisankanj/slop-check/pull/815), [@MarkCNathan](https://github.com/MarkCNathan)).
