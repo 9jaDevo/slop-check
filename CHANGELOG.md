@@ -9,7 +9,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 - The Action has a `config` input to read another config file inside the repository, like
   `--config` on the command line
-  ([#470](https://github.com/tisankanj/slop-check/issues/470)).
+  ([#576](https://github.com/tisankanj/slop-check/pull/576), [@shiwng](https://github.com/shiwng)).
 - `--format junit` prints a JUnit XML report with one test case per file or commit that has findings
   ([#572](https://github.com/tisankanj/slop-check/pull/572), [@shiwng](https://github.com/shiwng)).
 - `--stdin-filename <path>` checks one unsaved file from standard input, for editor plugins and

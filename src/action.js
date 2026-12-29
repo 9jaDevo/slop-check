@@ -681,7 +681,7 @@ export async function runAction({ env, fetchFn, cwd, sleep = defaultSleep }) {
 
   if (scoreLimitHit) {
     const source = usesConfigLimit ? (inputs.config || '.slopcheckrc.json') : 'action input';
-    process.stdout.write(`::error::Slop score ${result.score} is above max-score ${maxScore} (from ${source}).\n`);
+    process.stdout.write(`::error::Slop score ${result.score} is above max-score ${maxScore} (from ${escapeMessage(source)}).\n`);
   }
 
   if (failOnHit) {

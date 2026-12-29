@@ -1753,3 +1753,12 @@ test('all waits for one comment stay under a minute (#474)', async (t) => {
   assert.equal(waited, 50000);
   assert.match(output, /::warning::slop-check could not post the PR comment \(HTTP 503\)/);
 });
+
+test('an error updates the comment of its own config input (#467, #470)', async (t) => {
+  const { repo, env } = setup(t, { inputs: { INPUT_CONFIG: 'strict.json' } });
+  commitFile(repo, 'strict.json', '{ "maxScore": "0" }');
+  const { calls, fetchFn } = fakeFetch([{ status: 200, json: [{ id: 42, body: `${MARKER} other step`, user: BOT }] }]);
+  await captureStdout(() => runAction({ env, fetchFn, cwd: repo }));
+  assert.deepEqual(calls.map(({ method }) => method), ['GET']);
+  assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /^<!-- slop-check: config [0-9a-f]{12} -->/);
+});
