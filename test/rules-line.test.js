@@ -1089,6 +1089,25 @@ describe('placeholder-value', () => {
     assertFlags('placeholder-value', 'a.js', "  return 'changeme';");
     assertFlags('placeholder-value', 'a.py', 'PASSWORD = os.environ.get("DB_PASSWORD") or "changeme"');
   });
+  test('flags plain YAML mapping placeholders without catching longer values (#735)', () => {
+    for (const path of ['deploy.yml', 'deploy.yaml']) {
+      assertFlags('placeholder-value', path, 'password: changeme');
+      assertFlags('placeholder-value', path, '  token: <your-token> # replace at deployment');
+      assertFlags('placeholder-value', path, '    - password: changeme');
+      assertFlags('placeholder-value', path, '  "api-key": <your-api-key>');
+      assertFlags('placeholder-value', path, '  password : CHANGEme  # deployment');
+      assertClean('placeholder-value', path, 'description: changeme is the old default');
+      assertClean('placeholder-value', path, 'description: <your-token> is the old default');
+      assertClean('placeholder-value', path, 'password: changeme#suffix');
+      assertClean('placeholder-value', path, 'password: <your-token>#suffix');
+      assertClean('placeholder-value', path, 'password: actual # changeme');
+      assertClean('placeholder-value', path, '# password: changeme');
+      assertClean('placeholder-value', path, 'description: "password: changeme"');
+    }
+    assertClean('placeholder-value', 'examples/deploy.yaml', 'password: changeme');
+    assertClean('placeholder-value', 'deploy.sample.yml', 'token: <your-token>');
+    assertClean('placeholder-value', 'a.js', 'const options = { password: changeme };');
+  });
   test('leaves names that only contain YOUR_ in the middle alone (#459)', () => {
     assertClean('placeholder-value', 'a.js', 'const title = t("CHANGE_YOUR_PASSWORD");');
     assertClean('placeholder-value', 'a.js', 'const url = routes.RESET_YOUR_PASSWORD;');

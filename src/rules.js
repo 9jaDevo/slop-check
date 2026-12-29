@@ -375,6 +375,10 @@ const PLACEHOLDER_VALUES = [
   /(['"`])changeme\1/i,
 ];
 
+// YAML plain mapping values need neither quotes nor an equals sign. The whole scalar must match;
+// a hash inside the scalar is not a comment unless a space separates it.
+const YAML_PLACEHOLDER_VALUE = /^[ \t]*(?:-[ \t]+)?(?:[\w.-]+(?:[ \t]+[\w.-]+)*|'[^']+'|"[^"]+")[ \t]*:[ \t]+(?:changeme|<your[-_ ][^>\r\n#]+>)(?:[ \t]+#.*)?[ \t]*$/i;
+
 // A placeholder is a value someone was meant to replace: "your-api-key-here",
 // `Bearer YOUR_API_KEY`, 'changeme'. Only the words written with spaces, such as
 // placeholder="Paste in your API key here", can be a sentence the user reads.
@@ -1707,7 +1711,8 @@ export const RULES = [
       if (isMarkdownFile(ctx.file)) {
         return isMarkdownPlaceholderValue(ctx.text);
       }
-      return !ctx.isCommentLine && isPlaceholderValue(ctx.text);
+      return !ctx.isCommentLine && (isPlaceholderValue(ctx.text)
+        || (['yml', 'yaml'].includes(ctx.file.extension) && YAML_PLACEHOLDER_VALUE.test(ctx.text)));
     },
   },
   {
