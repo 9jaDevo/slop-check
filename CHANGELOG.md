@@ -45,7 +45,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 ### Fixed
 
 - A low `diff.renameLimit` in the Git config no longer makes moved and renamed files or notebooks score as all new code
-  ([@handcraftedbygod](https://github.com/handcraftedbygod)).
+  ([#798](https://github.com/tisankanj/slop-check/pull/798), [@handcraftedbygod](https://github.com/handcraftedbygod)).
 - A submodule whose path looks like a source file, such as `lib/highlight.js`, no longer counts as a checked file.
   A source file that replaces a submodule is still checked
   ([#771](https://github.com/tisankanj/slop-check/pull/771), [@saruk-vedant](https://github.com/saruk-vedant)).
