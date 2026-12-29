@@ -32,7 +32,10 @@ on a discarded promise chain in JavaScript or TypeScript, a broad Python `except
 
 PowerShell and Swift use a bare `catch` for every error, so an empty one is
 flagged. Swift's `catch let error {}` also discards every error. A typed
-catch or a comment inside the block is left alone. In JavaScript, omitting
+catch or a comment inside the block is left alone. A trailing comment right
+after the closing brace (such as `// ignore: empty_catches`) is treated the
+same way, while a `slop-check-ignore` marker still applies only to the rules it
+names. In JavaScript, omitting
 the binding in `catch {}` is treated as a deliberate choice. For example,
 `catch [System.IO.IOException] {}` in PowerShell and
 `catch CocoaError.fileNoSuchFile {}` in Swift are both left alone.

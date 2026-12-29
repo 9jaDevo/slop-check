@@ -1148,6 +1148,20 @@ describe('every line', () => {
     assert.deepEqual(ruleIds('a.js', ['debugger; // slop-check-ignore']), []);
     assert.deepEqual(ruleIds('a.js', ['debugger; // slop-check-ignore: test fixture']), []);
   });
+  test('treats a trailing comment after an empty catch brace as an explanation (#673)', () => {
+    assert.deepEqual(ruleIds('a.java', ['try { close(); } catch (Exception e) {} // already closed, nothing to do']), []);
+    assert.deepEqual(ruleIds('a.dart', ['try { close(); } catch (e) {} // ignore: empty_catches']), []);
+    assert.deepEqual(ruleIds('a.dart', ['} catch (e) {', '} // ignore: empty_catches']), []);
+    assert.deepEqual(ruleIds('a.java', ['catch (Exception e)', '{', '} // intentional']), []);
+    assert.deepEqual(ruleIds('a.java', ['try { close(); } catch (Exception e) {}']), ['empty-catch']);
+    assert.deepEqual(ruleIds('a.dart', ['try { close(); } catch (e) {}']), ['empty-catch']);
+    assert.deepEqual(ruleIds('a.dart', ['} catch (e) {', '}']), ['empty-catch']);
+    assert.deepEqual(ruleIds('a.java', ['catch (Exception e)', '{', '}']), ['empty-catch']);
+    assert.deepEqual(ruleIds('a.js', ['try { console.debug(1); } catch (e) {} // slop-check-ignore debug-leftover']), ['empty-catch']);
+    // These comments are about other code, not about the ignored error.
+    assert.deepEqual(ruleIds('a.java', ['} catch (Exception e) {', '} finally { // close the file']), ['empty-catch']);
+    assert.deepEqual(ruleIds('a.java', ['try { close(); /* flush */ } catch (Exception e) {}']), ['empty-catch']);
+  });
   test('skips comma- or space-separated rule ids after slop-check-ignore', () => {
     assert.deepEqual(
       ruleIds('a.js', ['try { console.debug(1); } catch (e) {} // slop-check-ignore debug-leftover empty-catch']),

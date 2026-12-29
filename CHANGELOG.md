@@ -16,6 +16,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `empty-catch` accepts a comment right after the closing brace, such as `// ignore: empty_catches`, like a comment
+  inside the block
+  ([#701](https://github.com/tisankanj/slop-check/pull/701), [@omerdeb](https://github.com/omerdeb)).
 - A leading `/` or `./` ties a plain file or folder name such as `/index.js` to the root of the repository, in
   `ignore`, `--ignore` and `overrides`. It used to match at any depth, so more files can be checked now
   ([#697](https://github.com/tisankanj/slop-check/pull/697), [@omerdeb](https://github.com/omerdeb)).

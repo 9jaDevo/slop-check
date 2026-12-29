@@ -908,13 +908,22 @@ function emptyBroadCatch(ctx, code, pattern) {
   return /^\s*\{\s*\}/.test(body.join('\n'));
 }
 
+// The comment must come right after a closing brace: in `} finally { // close it` it is about the finally block.
+function hasCommentAfterBrace(text, comment) {
+  return /\}\s*(?:\/\/|\/\*|#)/.test(text) && typeof comment === 'string' && comment.trim() !== ''
+    && !/\bslop-check-ignore(?![\w-])/.test(comment);
+}
+
 function isEmptyCatch(ctx) {
   if (ctx.isCommentLine || ctx.isStringLine) {
     return false;
   }
   const code = withoutStrings(ctx.text);
   // Blank lines are not a body, so the block is read without them.
-  const [nextLine = '', lineAfterNext = ''] = ctx.lookahead.map((line) => line.text.trim()).filter((text) => text !== '');
+  const nonBlank = ctx.lookahead.filter((line) => line.text.trim() !== '');
+  const [nextObj, afterNextObj] = nonBlank;
+  const nextLine = nextObj?.text.trim() ?? '';
+  const lineAfterNext = afterNextObj?.text.trim() ?? '';
   if (ctx.file.extension === 'ps1' || ctx.file.extension === 'psm1') {
     return emptyBroadCatch(ctx, code, POWERSHELL_BROAD_CATCH);
   }
@@ -925,7 +934,8 @@ function isEmptyCatch(ctx) {
     return PYTHON_EXCEPT_PASS.test(code) || (PYTHON_BROAD_EXCEPT_OPENS.test(code) && nextLine === 'pass');
   }
   if (ctx.file.extension === 'go') {
-    return GO_EMPTY_ERR_SAME_LINE.test(code) || (GO_ERR_OPENS_BLOCK.test(code) && nextLine === '}');
+    return (GO_EMPTY_ERR_SAME_LINE.test(code) && !hasCommentAfterBrace(code, ctx.comment))
+      || (GO_ERR_OPENS_BLOCK.test(code) && nextLine === '}');
   }
   if (ctx.file.extension === 'rb') {
     return isEmptyRubyRescue(ctx, code);
@@ -938,17 +948,17 @@ function isEmptyCatch(ctx) {
     }
   }
   const sameLine = EMPTY_CATCH_SAME_LINE.exec(code);
-  if (sameLine && !isDeliberateCatchName(sameLine[1], ctx.file.extension)) {
+  if (sameLine && !isDeliberateCatchName(sameLine[1], ctx.file.extension) && !hasCommentAfterBrace(code, ctx.comment)) {
     return true;
   }
   const opensBlock = CATCH_OPENS_BLOCK.exec(code);
-  if (opensBlock !== null && !isDeliberateCatchName(opensBlock[1], ctx.file.extension) && nextLine.startsWith('}')) {
+  if (opensBlock !== null && !isDeliberateCatchName(opensBlock[1], ctx.file.extension) && nextLine.startsWith('}') && !hasCommentAfterBrace(nextLine, nextObj?.comment)) {
     return true;
   }
   // Allman style: `catch (...)` with `{` on the next line.
   const noBrace = CATCH_NO_BRACE.exec(code);
   if (noBrace !== null && !isDeliberateCatchName(noBrace[1], ctx.file.extension)) {
-    return nextLine === '{' && lineAfterNext.startsWith('}');
+    return nextLine === '{' && lineAfterNext.startsWith('}') && !hasCommentAfterBrace(lineAfterNext, afterNextObj?.comment);
   }
   return false;
 }
