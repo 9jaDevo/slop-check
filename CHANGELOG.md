@@ -8,6 +8,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 ### Added
 
 - `--format junit` prints a JUnit XML report with one test case per file or commit that has findings
+  ([#572](https://github.com/tisankanj/slop-check/pull/572), [@shiwng](https://github.com/shiwng)).
 - `--stdin-filename <path>` checks one unsaved file from standard input, for editor plugins and
   agent hooks
   ([#570](https://github.com/tisankanj/slop-check/pull/570), [@shiwng](https://github.com/shiwng)).

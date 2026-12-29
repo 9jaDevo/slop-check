@@ -801,11 +801,21 @@ comes out empty. Commit-level findings have no file and line, so they are not in
 
 ## JUnit XML report
 
-`--format junit` prints a JUnit XML report for Jenkins, CircleCI, Azure Pipelines and other CI servers that read test results. Each file with findings is one test case, with one `<failure>` per finding: the rule in `type`, the message in `message`, and `file:line` in the text. Commit findings go in one test case named after the short commit id. A run with no findings is a valid report with zero failures. The exit code still comes from `--max-score` and `--fail-on`.
+`--format junit` prints a JUnit XML report for Jenkins, CircleCI, Azure Pipelines and other CI servers that read test results. Each file with findings is one test case, with one `<failure>` per finding: the rule in `type`, the message in `message`, and `file:line` in the text. Commit findings go in one test case named after the short commit id. A `"warn"` finding does not fail its test case and is listed in `<system-out>`. A run with no findings is a valid report with zero failures. The exit code still comes from `--max-score` and `--fail-on`.
 
 ```bash
 npx @tisankan/slop-check --all --format junit --output slop-check.xml
 ```
+
+In CircleCI, two steps show the findings in the Tests tab:
+
+```yaml
+- run: mkdir -p results && npx --yes @tisankan/slop-check --format junit --output results/slop-check.xml
+- store_test_results:
+    path: results
+```
+
+Needs v1.11.0 or later.
 
 ## FAQ
 

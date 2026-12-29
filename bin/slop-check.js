@@ -547,7 +547,7 @@ function main() {
     process.stderr.write(`slop-check: score ${result.score} is above --max-score ${maxScore}\n`);
   }
   // These outputs have no place for the list.
-  if (!printsTextToStdout && (flags.badge || flags.format === 'gitlab' || flags.format === 'github' || flags.format === 'sarif')) {
+  if (!printsTextToStdout && (flags.badge || flags.format === 'gitlab' || flags.format === 'github' || flags.format === 'sarif' || flags.format === 'junit')) {
     for (const line of formatUnusedIgnores(result)) {
       process.stderr.write(`${line}\n`);
     }

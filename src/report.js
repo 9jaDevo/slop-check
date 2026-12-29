@@ -405,6 +405,7 @@ function xmlEscape(value) {
 
 // One test case per file with findings and one per commit with findings. A file
 // with several findings holds one <failure> for each, so CI servers show every rule.
+// A `"warn"` finding never fails a run, so it goes in <system-out>.
 export function formatJunit(result) {
   const files = new Map();
   const commits = new Map();
@@ -416,18 +417,25 @@ export function formatJunit(result) {
     groups.get(key).push(finding);
   }
   const cases = [];
-  for (const [file, findings] of files) {
-    const failures = findings.map((finding) => {
-      const where = finding.cell ? `${finding.file}:${finding.cell}:${finding.line ?? 1}` : `${finding.file}:${finding.line ?? 1}`;
-      return `<failure type="${xmlEscape(finding.rule)}" message="${xmlEscape(finding.message)}">${xmlEscape(`${where} ${finding.rule}: ${finding.message}`)}</failure>`;
-    }).join('');
-    cases.push(`<testcase name="${xmlEscape(file)}" classname="slop-check">${failures}</testcase>`);
+  let failed = 0;
+  for (const [name, findings] of [...files, ...[...commits].map(([commit, found]) => [`commit ${commit}`, found])]) {
+    const failures = [];
+    const warnings = [];
+    for (const finding of findings) {
+      const cell = finding.cell ? `:${finding.cell}` : '';
+      const where = finding.file ? `${finding.file}${cell}:${finding.line ?? 1} ` : `${name}: `;
+      const text = xmlEscape(`${where}${finding.rule}: ${finding.message}`);
+      if (finding.level === 'warn') {
+        warnings.push(text);
+      } else {
+        failures.push(`<failure type="${xmlEscape(finding.rule)}" message="${xmlEscape(finding.message)}">${text}</failure>`);
+      }
+    }
+    failed += failures.length > 0 ? 1 : 0;
+    const output = warnings.length > 0 ? `<system-out>${warnings.join('\n')}</system-out>` : '';
+    cases.push(`<testcase name="${xmlEscape(name)}" classname="slop-check">${failures.join('')}${output}</testcase>`);
   }
-  for (const [commit, findings] of commits) {
-    const failures = findings.map((finding) => `<failure type="${xmlEscape(finding.rule)}" message="${xmlEscape(finding.message)}">${xmlEscape(`commit ${commit}: ${finding.rule}: ${finding.message}`)}</failure>`).join('');
-    cases.push(`<testcase name="${xmlEscape(`commit ${commit}`)}" classname="slop-check">${failures}</testcase>`);
-  }
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="slop-check" tests="${cases.length}" failures="${result.findings.length}">${cases.join('')}</testsuite>\n`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="slop-check" tests="${cases.length}" failures="${failed}">${cases.join('')}</testsuite>\n`;
 }
 
 export function formatJson(result, options = {}) {

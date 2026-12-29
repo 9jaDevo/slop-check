@@ -20,7 +20,7 @@ const RESULT = {
 
 test('JUnit report has one test case per file and commit with one failure per finding (#375)', () => {
   const xml = formatJunit(RESULT);
-  assert.match(xml, /^<\?xml version="1.0" encoding="UTF-8"\?>\n<testsuite name="slop-check" tests="3" failures="4">/);
+  assert.match(xml, /^<\?xml version="1.0" encoding="UTF-8"\?>\n<testsuite name="slop-check" tests="3" failures="3">/);
   assert.match(xml, /<testcase name="src\/user\.js" classname="slop-check"><failure type="empty-catch" message="Error swallowed\. Log it, handle it, or let it throw\.">src\/user\.js:57 empty-catch: Error swallowed\. Log it, handle it, or let it throw\.<\/failure><failure type="restating-comment"/);
   assert.match(xml, /<testcase name="README\.md" classname="slop-check"><failure type="buzzword"/);
   assert.match(xml, /<testcase name="commit abc1234" classname="slop-check"><failure type="em-dash"/);
@@ -44,6 +44,13 @@ test('JUnit report replaces invalid XML characters without losing supplementary 
   assert.match(xml, /name="a\uFFFD\uFFFD\u{1F642}\.js"/u);
   assert.match(xml, /message="x\uFFFDy"/);
   assert.doesNotMatch(xml, /[\uD800-\uDFFF\uFFFE\uFFFF]/u);
+});
+
+test('JUnit report does not fail a test case for warnings (#375)', () => {
+  const warning = { ...RESULT.findings[2], level: 'warn' };
+  const xml = formatJunit({ ...RESULT, findings: [RESULT.findings[0], warning, { ...warning, file: 'src/new.js' }] });
+  assert.match(xml, /tests="2" failures="1">/);
+  assert.match(xml, /<testcase name="src\/new\.js" classname="slop-check"><system-out>src\/new\.js:42 restating-comment: [^<]+<\/system-out><\/testcase>/);
 });
 
 test('JUnit report with no findings is a valid empty suite (#375)', () => {
