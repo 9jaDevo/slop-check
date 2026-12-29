@@ -5,9 +5,24 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ## [Unreleased]
 
+### Added
+
+- `placeholder-code` also flags Go `panic("implement me")` and `panic("TODO: implement")` stubs outside test files,
+  so a score can go up
+  ([#667](https://github.com/tisankanj/slop-check/pull/667), [@ayamzbalie](https://github.com/ayamzbalie)).
+- `debug-leftover` flags debug prints such as `print("here")` in Swift, Dart, Scala and PowerShell too, so a score
+  can go up
+  ([#657](https://github.com/tisankanj/slop-check/pull/657), [@volkan-creator](https://github.com/volkan-creator)).
+
 ### Fixed
 
-- Apostrophes inside plain YAML and Makefile values (such as `Don't skip tests` or `can't stop`) no longer hide trailing `#` comments ([#690](https://github.com/tisankanj/slop-check/pull/690), [@omerdeb](https://github.com/omerdeb)).
+- An apostrophe in a plain YAML or Makefile value, such as `Don't skip tests`, no longer hides the comment after it
+  ([#690](https://github.com/tisankanj/slop-check/pull/690), [@omerdeb](https://github.com/omerdeb)).
+- Dart raw strings such as `r'C:\'` read a backslash as plain text, so the comment after one is no longer lost
+  ([#688](https://github.com/tisankanj/slop-check/pull/688), [@omerdeb](https://github.com/omerdeb)).
+- `type-escape` no longer flags `any` in a comment after code or in the text of a multi-line template string. A real
+  `any` inside `${...}` is now found, so a score can go up
+  ([#653](https://github.com/tisankanj/slop-check/pull/653), [@volkan-creator](https://github.com/volkan-creator)).
 
 ## [1.11.0] - 2026-12-29
 
