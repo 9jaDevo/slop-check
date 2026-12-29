@@ -138,6 +138,7 @@ on the [GitHub Marketplace](https://github.com/marketplace/actions/slop-check).
 | `max-score` | empty | Fail the job when the score is above this whole number from 0 to 100. An empty input uses `maxScore` from `.slopcheckrc.json` if set. With neither limit set, scores do not fail the job. |
 | `fail-on` | empty | Fail the job when any finding is at or above this severity: `high`, `medium` or `low`, whatever the score. An empty input uses `failOn` from `.slopcheckrc.json` if set. Any other value fails the job. |
 | `working-directory` | empty | Folder inside the workspace that holds the repository to check, for a repository checked out with `actions/checkout` `path:`. It does not narrow the check to part of a repository: the whole repository that holds the folder is checked. A path outside the workspace fails the job. |
+| `config` | empty | Path inside the repository to a config file to read instead of `.slopcheckrc.json`, with the same meaning as `--config`. Relative paths are read from `working-directory`. A missing file or a path outside the repository fails the job. |
 | `sarif-file` | empty | Write the results as a SARIF report to this path, for [code scanning](#github-code-scanning-sarif). The path is relative to the workspace, not to `working-directory`, and its folder must exist. A path outside the workspace fails the job. Needs v1.8.0 or later. |
 | `comment` | `true` | Post one PR comment and update it on every push. Use `on-findings` to skip creating a comment on clean PRs while updating earlier reports, or `false` to disable comments. Takes `true`, `false` or `on-findings`, in any case; any other value fails the job. |
 | `annotations` | `true` | Show up to 8 high findings as errors, 10 medium as warnings and 10 low as notices on the diff. The log reports any truncation. Only `max-score` and `fail-on` can fail the step for findings. Takes `true` or `false`, in any case; any other value fails the job. |
@@ -342,7 +343,8 @@ broken base file, a path outside the repository, a loop, or more than 100 base f
 To use other settings for one run, name another file: `slop-check --all --config ci/strict.json`. The path is
 read from the folder you run the command in. The file is read in place of the `.slopcheckrc.json` in the root, and
 the two are not merged. Its globs and its `baseline` path stay relative to the repository root. A missing file is a
-usage error. `--list-rules --config <file>` shows which rules the file turns on. Needs v1.9.0 or later.
+usage error. `--list-rules --config <file>` shows which rules the file turns on. Needs v1.9.0 or later. The Action's
+`config` input does the same, with relative paths read from `working-directory`.
 
 Files over 1 MiB are skipped in `--all` and untracked scans, and the report names how many.
 Dependencies, build output, lockfiles, minified files and generated code (`*.pb.go`, `*_pb2.py`, `*_pb2_grpc.py`, `*.g.dart`, `*.freezed.dart`, `*.pb.dart`, `*.pbenum.dart`, `*.pbgrpc.dart`, `*.pbjson.dart`) are skipped already.

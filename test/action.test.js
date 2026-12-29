@@ -553,6 +553,97 @@ test('max-score input takes precedence over the project configuration', async (t
   assert.deepEqual(result, { score: 25, failed: false });
 });
 
+test('config input reads another config file instead of .slopcheckrc.json (#470)', async (t) => {
+  const { repo, env } = setup(t, { inputs: { INPUT_CONFIG: 'ci/strict.json', INPUT_COMMENT: 'false' } });
+  commitFile(repo, '.slopcheckrc.json', '{ "maxScore": 100 }');
+  mkdirSync(join(repo, 'ci'));
+  writeFileSync(join(repo, 'ci/strict.json'), '{ "maxScore": 0 }');
+  const { result, output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.deepEqual(result, { score: 25, failed: true });
+  assert.match(output, /Slop score 25 is above max-score 0 \(from ci\/strict\.json\)/);
+});
+
+test('config input relative path is read from working-directory (#470)', async (t) => {
+  const { repo, env } = setup(t, {
+    inputs: { INPUT_CONFIG: 'ci/strict.json', 'INPUT_WORKING-DIRECTORY': 'app', INPUT_COMMENT: 'false' },
+  });
+  mkdirSync(join(repo, 'app/ci'), { recursive: true });
+  writeFileSync(join(repo, 'app/ci/strict.json'), '{ "maxScore": 0 }');
+  const { result, output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.deepEqual(result, { score: 25, failed: true });
+  assert.match(output, /Slop score 25 is above max-score 0 \(from ci\/strict\.json\)/);
+});
+
+test('config input changes the comment marker (#470)', async (t) => {
+  const { repo, env } = setup(t, { inputs: { INPUT_CONFIG: 'ci/strict.json' } });
+  mkdirSync(join(repo, 'ci'));
+  writeFileSync(join(repo, 'ci/strict.json'), '{ "maxScore": 0 }');
+  const { calls, fetchFn } = fakeFetch([{ status: 200, json: [] }, { status: 201, json: {} }]);
+  await quietly(() => runAction({ env, fetchFn, cwd: repo }));
+  assert.match(calls[1].body.body, /^<!-- slop-check: config [0-9a-f]{12} -->/);
+});
+
+test('config and paths both appear in the comment marker (#470)', async (t) => {
+  const { repo, env } = setup(t, { inputs: { INPUT_CONFIG: 'ci/strict.json', INPUT_PATHS: 'b.js' } });
+  mkdirSync(join(repo, 'ci'));
+  writeFileSync(join(repo, 'ci/strict.json'), '{ "maxScore": 0 }');
+  const { calls, fetchFn } = fakeFetch([{ status: 200, json: [] }, { status: 201, json: {} }]);
+  await quietly(() => runAction({ env, fetchFn, cwd: repo }));
+  assert.match(calls[1].body.body, /^<!-- slop-check: paths [0-9a-f]{12} config [0-9a-f]{12} -->/);
+});
+
+test('a missing config input file fails with exit 2 (#470)', async (t) => {
+  const { repo, env } = setup(t, { inputs: { INPUT_CONFIG: 'ci/missing.json', INPUT_COMMENT: 'false' } });
+  const { result, output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.deepEqual(result, { score: null, failed: true, exitCode: 2 });
+  assert.match(output, /config "ci\/missing\.json" does not exist in the repository/);
+});
+
+test('a config input path outside the repository fails with exit 2 (#470)', async (t) => {
+  const { repo, temp, env } = setup(t, { inputs: { INPUT_COMMENT: 'false' } });
+  env.INPUT_CONFIG = join(temp, 'outside.json');
+  writeFileSync(join(temp, 'outside.json'), '{ "maxScore": 0 }');
+  const { result, output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.deepEqual(result, { score: null, failed: true, exitCode: 2 });
+  assert.match(output, /is outside the repository/);
+});
+
+test('a config input symlink outside the repository fails with exit 2 (#470)', async (t) => {
+  const { repo, temp, env } = setup(t, { inputs: { INPUT_CONFIG: 'link.json', INPUT_COMMENT: 'false' } });
+  writeFileSync(join(temp, 'outside.json'), '{ "maxScore": 0 }');
+  symlinkSync(join(temp, 'outside.json'), join(repo, 'link.json'), 'file');
+  const { result, output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.deepEqual(result, { score: null, failed: true, exitCode: 2 });
+  assert.match(output, /config "link\.json" is outside the repository/);
+});
+
+test('a config input directory fails with exit 2 (#470)', async (t) => {
+  const { repo, env } = setup(t, { inputs: { INPUT_CONFIG: 'ci', INPUT_COMMENT: 'false' } });
+  mkdirSync(join(repo, 'ci'));
+  const { result, output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.deepEqual(result, { score: null, failed: true, exitCode: 2 });
+  assert.match(output, /config "ci" is not a file/);
+});
+
+test('a broken config input file fails with exit 2 and names the file (#470)', async (t) => {
+  const { repo, env } = setup(t, { inputs: { INPUT_CONFIG: 'ci/broken.json', INPUT_COMMENT: 'false' } });
+  mkdirSync(join(repo, 'ci'));
+  writeFileSync(join(repo, 'ci/broken.json'), '{ "maxScore": "0" }');
+  const { result, output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.deepEqual(result, { score: null, failed: true, exitCode: 2 });
+  assert.match(output, /::error::slop-check: "maxScore" in ci\/broken\.json must be a whole number/);
+});
+
+test('max-score input takes precedence over the config input (#470)', async (t) => {
+  const { repo, env } = setup(t, {
+    inputs: { INPUT_CONFIG: 'ci/strict.json', 'INPUT_MAX-SCORE': '30', INPUT_COMMENT: 'false' },
+  });
+  mkdirSync(join(repo, 'ci'));
+  writeFileSync(join(repo, 'ci/strict.json'), '{ "maxScore": 0 }');
+  const result = await quietly(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.deepEqual(result, { score: 25, failed: false });
+});
+
 test('a broken .slopcheckrc.json fails with exit code 2 and an error annotation', async (t) => {
   const { repo, env } = setup(t, { inputs: { INPUT_COMMENT: 'false' } });
   commitFile(repo, '.slopcheckrc.json', '{ "maxScore": "0" }');
