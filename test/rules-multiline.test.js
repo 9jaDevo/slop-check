@@ -1509,6 +1509,16 @@ describe('Lua long bracket strings (#617)', () => {
     );
   });
 
+  test('a [[ inside a --[==[ comment opens no string', () => {
+    const comment = ['--[==[ a note', 'open it with [[', '-- Let me add this for you', ']==]'];
+    const code = ['local s = [[', '-- Let me add this for you', ']]', '-- Let me add this for you'];
+    assert.deepEqual(findingsAt('note.lua', [...comment, ...code]), ['narration-comment:3', 'narration-comment:8']);
+    assert.deepEqual(
+      findingsAt('same-line.lua', ['--[==[ a', '[[ ]==] local s = [[', '-- Let me add this for you', ']]', '-- Let me add this for you']),
+      ['narration-comment:5']
+    );
+  });
+
   test('keeps --[[ as a comment opener and does not let inline [[text]] hide lines below', () => {
     assert.deepEqual(
       findingsAt('comment.lua', ['--[[ note', '-- Let me add this for you']),

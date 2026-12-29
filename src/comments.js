@@ -110,7 +110,7 @@ export function tracksMultilineStrings(extension) {
 
 const QUOTES = ['"', "'", '`'];
 // CMake closes `[==[` with `]==]`.
-const CMAKE_BRACKET = /^\[(=*)\[/;
+const LONG_BRACKET = /^\[(=*)\[/;
 const GRAPHQL_EXTENSIONS = new Set(['graphql', 'gql']);
 // A plain string in these languages can run over several lines.
 const MULTILINE_STRING_EXTENSIONS = new Set([...SHELL_EXTENSIONS, 'fish', ...FSHARP_EXTENSIONS, 'cmake']);
@@ -656,6 +656,13 @@ function findInlineMarker(text, marker, extension, state, code) {
   // can start another expression before the outer one ends.
   const interpolation = state?.interpolation;
   let continuedQuote = false;
+  // A `[[` inside a Lua `--[==[` comment opens no string.
+  let luaCommentEnd = 0;
+  if (state?.luaComment) {
+    const close = text.indexOf(state.luaComment);
+    luaCommentEnd = close === -1 ? text.length : close + state.luaComment.length;
+    if (close !== -1) state.luaComment = null;
+  }
 
   for (let i = 0; i < text.length; i += 1) {
     const char = text[i];
@@ -738,7 +745,8 @@ function findInlineMarker(text, marker, extension, state, code) {
       }
     }
 
-    const bracket = state && (extension === 'cmake' || extension === 'lua') && char === '[' ? CMAKE_BRACKET.exec(text.slice(i)) : null;
+    const hasBrackets = extension === 'cmake' || (extension === 'lua' && i >= luaCommentEnd);
+    const bracket = state && hasBrackets && char === '[' ? LONG_BRACKET.exec(text.slice(i)) : null;
     if (bracket) {
       quote = `]${bracket[1]}]`;
       i += bracket[0].length - 1;
@@ -812,9 +820,15 @@ function findInlineMarker(text, marker, extension, state, code) {
         state.quote = null;
         if (extension === 'rs') state.rustRaw = false;
         state.verbatim = false;
-        // `#[[` opens a comment that ends at `]]`, also some lines below.
-        const block = extension === 'cmake' ? CMAKE_BRACKET.exec(text.slice(i + 1)) : null;
-        if (block && !text.includes(`]${block[1]}]`, i)) state.quote = `]${block[1]}]`;
+        // `#[[` in CMake and `--[[` in Lua open a comment that ends at `]]`, also some lines below.
+        // In Lua, a `--` line inside it is still read.
+        const block = extension === 'cmake' || (extension === 'lua' && i >= luaCommentEnd)
+          ? LONG_BRACKET.exec(text.slice(i + marker.length)) : null;
+        const close = block && `]${block[1]}]`;
+        if (block && !text.includes(close, i)) {
+          if (extension === 'lua') state.luaComment = close;
+          else state.quote = close;
+        }
         if (jsx && !jsx.openAtEnd) {
           state.jsxBacktick = false;
         }
