@@ -482,6 +482,23 @@ test('--ignore skips matching paths in addition to config ignore', (t) => {
   assert.deepEqual(parsed.findings.map((f) => f.file), ['keep.js']);
 });
 
+test('a leading ! in ignore checks a folder the built-in list skips (#484)', (t) => {
+  const dir = makeRepo(t);
+  mkdirSync(join(dir, 'tools/build'), { recursive: true });
+  mkdirSync(join(dir, 'other/build'), { recursive: true });
+  commitFile(dir, 'tools/build/release.js', 'try { run(); } catch (e) {}\n');
+  commitFile(dir, 'other/build/release.js', 'try { run(); } catch (e) {}\n');
+  writeFileSync(join(dir, '.slopcheckrc.json'), JSON.stringify({ ignore: ['!tools/build/**'] }));
+
+  const { code, stdout } = run(dir, ['--all', '--json']);
+  assert.equal(code, 0);
+  const parsed = JSON.parse(stdout);
+  assert.deepEqual(parsed.findings.map((f) => f.file), ['tools/build/release.js']);
+
+  const cli = run(dir, ['--all', '--json', '--ignore', '!other/build/**']);
+  assert.deepEqual(JSON.parse(cli.stdout).findings.map((f) => f.file).sort(), ['other/build/release.js', 'tools/build/release.js']);
+});
+
 test('--all checks Makefiles, Containerfiles and Objective-C comments', (t) => {
   const dir = makeRepo(t);
   const narration = "I've added the build step";

@@ -323,10 +323,12 @@ toward the score, `--max-score` or `--fail-on`. In the Action, the same holds fo
 `docs` or `docs/` to ignore a folder and its contents at any depth, or explicit
 patterns such as `./docs/**` and `/docs/**`. `/docs/` and `./docs/` match only the
 folder at the root. A folder path with a slash, such as `src/legacy` or `src/*`,
-matches that folder and every file under it. Brace lists
-and leading negation are not supported and produce a warning in config patterns.
-`[` and `]` match themselves, so a route folder such as `app/[slug]/**` works as
-written, but `[abc]` ranges are not supported.
+matches that folder and every file under it. A leading `!` in `ignore` takes matching
+paths back out of the built-in ignore list and earlier `ignore` entries, for example
+`"ignore": ["!tools/build/**"]`. That also brings back a `node_modules` folder inside it.
+The leading `!` needs v1.11.0 or later. Brace lists are not supported and produce a warning in
+config patterns. `[` and `]` match themselves, so a route folder such as `app/[slug]/**`
+works as written, but `[abc]` ranges are not supported.
 
 `overrides` sets rules to `"on"`, `"off"` or `"warn"` for matching paths without ignoring the
 rest of the rules on those files. Each entry takes `files` (using the same glob
@@ -336,6 +338,7 @@ matching entry wins over the top-level `rules`. Commit messages have no path, so
 
 On the command line, `--ignore <glob>` adds a pattern on top of this list. Repeat
 it to add more: `npx @tisankan/slop-check --ignore docs --ignore "**/*.generated.ts"`.
+A leading `!` works here too.
 
 To share settings between config files in a repository, add `"extends": "./base.json"` or a list such as
 `"extends": ["./base.json", "./strict.json"]` (needs v1.10.0 or later). Paths are read relative to the config file and must

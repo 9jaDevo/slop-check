@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- A leading `!` in `ignore` or `--ignore` takes matching paths back out of the built-in ignore list
+  and earlier ignore entries, such as `!tools/build/**`
+  ([#571](https://github.com/tisankanj/slop-check/pull/571), [@shiwng](https://github.com/shiwng)).
 - Support Astro files: frontmatter and `<script>` blocks are read as TypeScript, `<style>` as CSS,
   and page comments as HTML
   ([#585](https://github.com/tisankanj/slop-check/pull/585), [@shiwng](https://github.com/shiwng)).
