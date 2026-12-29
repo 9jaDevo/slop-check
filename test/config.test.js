@@ -449,6 +449,18 @@ test('the GitLab recipe in the README compares with the merge request target bra
   assert.ok(recipe.includes('CI_COMMIT_REF_PROTECTED'), 'a release branch gets no report to compare with');
 });
 
+test('the code scanning recipe in the README checks out full history (#643)', () => {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  const start = readme.indexOf('## GitHub code scanning');
+  const section = readme.slice(start, readme.indexOf('## JUnit XML report'));
+  assert.ok(start > 0, 'the code scanning section is missing');
+  const yamlStart = section.indexOf('```yaml');
+  const recipe = section.slice(yamlStart, section.indexOf('```', yamlStart + 3));
+  assert.match(recipe, /uses: actions\/checkout@v\d+\n\s+with:\n\s+fetch-depth: 0/);
+  assert.match(recipe, /scope: all/);
+  assert.match(section, /base history/, 'the section does not explain why scope: all needs full history');
+});
+
 test('the README and the schema name one schema URL, for this version or the next', () => {
   const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
   const { $id } = JSON.parse(read('../schema/slopcheckrc.schema.json'));

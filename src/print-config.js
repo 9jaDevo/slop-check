@@ -125,22 +125,23 @@ export function describeFile(root, path, config) {
   // The code cells of a notebook are checked as files of the notebook's language.
   const isNotebook = getExtension(path) === 'ipynb';
   // A notebook that is not there yet is read as Python, the language of one that names none.
-  let parts = [{ path: isNotebook ? `${path}.py` : path, lines }];
+  let cellPath = isNotebook ? `${path}.py` : path;
+  let parts = [{ path: cellPath, lines }];
   if (exists && isNotebook) {
     const notebook = readNotebook(path, lines);
     if (notebook.warning) {
       return notChecked(notebook.warning.slice(`${path}: `.length));
     }
     parts = notebook.files;
+    cellPath = notebook.path;
   }
   const ignored = ignoredRulesForFile(parts.flatMap((part) => markerContext(part.path, part.lines, true).lines));
   if (ignored === 'all') {
     return notChecked('slop-check-ignore-file in the file');
   }
-  const rulePath = parts[0]?.path ?? path;
-  if (getLanguage(rulePath) === null) {
+  if (parts.length === 0) {
     return notChecked('the notebook has no code cells');
   }
-  const heading = `${path} is checked as ${getRuleExtension(rulePath) || 'dockerfile'}${exists ? '' : ' (there is no such file, so only its path was read)'}`;
-  return `${[heading, ...ruleRows(path, rulePath, config, ignored)].join('\n')}\n`;
+  const heading = `${path} is checked as ${getRuleExtension(cellPath) || 'dockerfile'}${exists ? '' : ' (there is no such file, so only its path was read)'}`;
+  return `${[heading, ...ruleRows(path, cellPath, config, ignored)].join('\n')}\n`;
 }
