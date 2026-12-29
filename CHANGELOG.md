@@ -5,6 +5,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ## [Unreleased]
 
+### Fixed
+
+- Fetch full history in the SARIF workflow example so pull requests can report config changes.
+
 ## [1.11.0] - 2026-12-29
 
 ### Added
