@@ -634,6 +634,33 @@ doc comments such as `/** ... */`, `/*! ... */`, `/// ...` and `//! ...`,
 numbered spec-step comments such as `// 4. Return headers.` and `// Step 3: ...`,
 and lines in the middle of a longer comment.
 
+## commented-out-code
+
+Low. On by default. JavaScript, TypeScript, Python, Go, Rust, Java, Kotlin, Scala,
+Swift, Dart, C, C++, Objective-C, C# and PHP files. Skips example files.
+
+Catches two or more comment lines in a row that are all code. The finding is on the
+first line of the block, so a long block counts once.
+
+Why: Git keeps the old version. A copy in a comment goes stale, and the reader has to
+work out if it still matters.
+
+```js
+// Bad
+// const user = await db.users.find(id);
+// if (!user) return null;
+const user = await cache.get(id);
+
+// Good
+const user = await cache.get(id);
+```
+
+Not flagged: one line of code in a comment, a block with a line of prose in it (often
+an example or an explanation), doc comments such as `/** ... */` and `/// ...`, Python
+docstrings, YAML, TOML and other settings files, `.kts` scripts, Python settings such as
+`# CACHE_URL = env("CACHE_URL")`, and lines that only set a value with no `;` at the end,
+such as `# debug = True`.
+
 ## emoji-in-code
 
 Low. On by default. Skips test files and YAML or TOML config.

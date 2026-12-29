@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- New rule `commented-out-code`, on by default with a low weight, for two or more comment lines in a
+  row that are all code, so a score can go up
+  ([#634](https://github.com/tisankanj/slop-check/pull/634), [@tisankanj](https://github.com/tisankanj)).
 - The Action checks Jupyter notebooks, with `scope: diff` and `scope: all`. Notebook findings are in
   the log, job summary, PR comment, score and outputs, so the score of a pull request can change. They
   get no annotation and no SARIF result, and their links have no line

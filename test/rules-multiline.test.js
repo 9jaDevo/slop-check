@@ -1530,3 +1530,96 @@ describe('Lua long bracket strings (#617)', () => {
     );
   });
 });
+
+describe('commented-out-code (#24)', () => {
+  const rows = (path, ...texts) => checkFile(
+    { path, lines: texts.map((text, index) => ({ number: index + 1, text })) },
+    new Set(['commented-out-code']),
+  ).map((finding) => finding.line);
+
+  test('flags the first line of a block of code in each language', () => {
+    const blocks = {
+      'a.js': ['// const user = await db.users.find(id);', '// if (!user) return null;'],
+      'b.js': ['// if (options.force) {', '//   remove(path)', '// } else {', '//   keep(path)', '// }'],
+      'c.js': ['/*', 'const total = sum(items);', 'report(total);', '*/'],
+      'a.ts': ['// const seen: Set<string> = new Set();', '// seen.add(name);'],
+      'a.py': ['# for name in names:', '#     setattr(self, name, getattr(func, name))'],
+      'b.py': ['# data = reader.read()', '# result = json.loads(data)'],
+      'a.go': ['// if verbose {', '// \tlog.Printf("%v", err)', '// }'],
+      'a.rs': ['// let mut map = HashMap::new();', '// map.insert(key, value);'],
+      'A.java': ['// List<String> names = new ArrayList<>();', '// names.add(name);'],
+      'a.kt': ['// val user = repo.find(id)', '// user.save()'],
+      'a.swift': ['// let view = makeView()', '// view.show()'],
+      'a.dart': ['// final user = await load(id);', '// setState(user);'],
+      'a.cpp': ['// std::vector<int>* items = &state->items;', '// items->push_back(1);'],
+      'a.cs': ['// var user = await repo.Find(id);', '// user.Save();'],
+      'a.php': ['// $user = $repo->find($id);', '// $user->save();'],
+    };
+    for (const [path, block] of Object.entries(blocks)) {
+      const found = rows(path, 'start();', ...block, 'run();');
+      assert.deepEqual(found, [2], path);
+    }
+  });
+
+  test('counts a block with blank lines once', () => {
+    assert.deepEqual(rows('a.js', '// test("a", () => {', '//   run(1);', '', '//   run(2);', '//   stop(2);', '// });'), [1]);
+    assert.deepEqual(rows('a.js', '// run(1);', '// stop(1);', 'go();', '// run(2);', '// stop(2);'), [1, 4]);
+    // The first block is one line, or prose, so it has no finding of its own.
+    assert.deepEqual(rows('a.js', '// run(1);', '', '// run(2);', '// stop(2);'), [3]);
+    assert.deepEqual(rows('a.js', '// The colors are red, green,', '', '// run(2);', '// stop(2);'), [3]);
+  });
+
+  test('leaves other comments alone', () => {
+    const clean = {
+      'one line': ['// const user = find(id);', 'const user = get(id);'],
+      'an example with a sentence': ['// The caller can stop the timer:', '//   const stop = start();', '//   stop();'],
+      'a sentence below the code': ['// const stop = start();', '// stop();', '// Both calls are safe to repeat.'],
+      'a licence': ['// Copyright (c) 2026 The Authors (see AUTHORS).', '// Use of this source code is governed by a licence;', '// see the LICENSE file (MIT).'],
+      'a doc comment': ['/**', ' * run(first);', ' * stop(first);', ' */'],
+      'an example block': ['/**', ' * @example', ' * const a = run();', ' * a.stop();', ' */'],
+      'argument names': ['  /*width=*/get(1),', '  /*height=*/get(2));'],
+      'links to issues': ['// TODO(https://example.com/1)', '// TODO(https://example.com/2)'],
+      'a signature': ['// add(name, ..., value)', '// add(option, option, ..., value)'],
+      'math': ['// Division: q = sign(y) * floor(x / abs(y))', '// result = x - q * y    where  0 <= result < abs(y)'],
+      'lint directives': ['// eslint-disable-next-line no-console', '// @ts-expect-error (old types)'],
+      'a list': ['// - run the build', '// - copy the files (all of them)'],
+      'a label': ['// for example:', '// run(first);', '// stop(first);'],
+      'a sentence that ends in a comma': ['// To reset the cache after a deploy,', '// cache.clear();', '// cache.warm();'],
+      'a question': ['// ? why does this need both', '// open();', '// close();'],
+      'a sentence that ends in a semicolon': ['// return the cached value when fresh;', '// throw away the stale one;'],
+      directives: ['//@check(first, second)', '//@check(first, third)'],
+      'arrows between calls': ['// load(a) --> save(b)', '// save(b) --> done(c)'],
+      'cost notes': ['// O(n) time (amortized)', '// O(1) space (worst case)'],
+      'a sentence far below': [...Array(30).fill('// run(first);'), '// is what you would write in the old API'],
+    };
+    for (const [name, block] of Object.entries(clean)) {
+      assert.deepEqual(rows('a.js', ...block), [], name);
+    }
+    assert.deepEqual(rows('settings.py', '# DEBUG = True', '# CACHE_SECONDS = 60', "# HOST = 'localhost'"), []);
+    assert.deepEqual(rows('settings.py', '# CACHE_URL = env("CACHE_URL")', '# STATIC_ROOT = join(BASE, "static")'), []);
+    assert.deepEqual(rows('a.py', '# f(x) = max(0, x)', '# g(x) = tanh(x)'), []);
+    assert.deepEqual(rows('a.py', '# if you need a longer timeout:', '# client.connect(timeout=5)', '# client.run()'), []);
+    assert.deepEqual(rows('a.cpp', '// except that no value is valid, we would:', '// assert(this == that);', '// stop();'), []);
+    assert.deepEqual(rows('a.py', 'def run():', '    """', '    run(first)', '    stop(first)', '    """'), []);
+    assert.deepEqual(rows('a.rs', '/// run(first);', '/// stop(first);'), []);
+    assert.deepEqual(rows('a.php', '# fe_sq(t1, t0);', '# fe_mul(t1, z, t1);', '$t1 = self::sq($t0);'), []);
+    assert.deepEqual(rows('a.yml', '# run(first);', '# stop(first);'), []);
+    assert.deepEqual(rows('examples/a.js', '// run(first);', '// stop(first);'), []);
+  });
+
+  test('reads the unchanged lines around an added comment', () => {
+    const rowsOfChange = (texts, added) => {
+      const file = texts.map((text, index) => ({ number: index + 1, text }));
+      const lines = file.filter((line) => added.includes(line.number));
+      return checkFile({ path: 'a.js', lines, markerLines: file, sourceLines: file }, new Set(['commented-out-code'])).map((finding) => finding.line);
+    };
+    assert.deepEqual(rowsOfChange(['// The caller can stop the timer:', '// const stop = start();', '// stop();'], [2, 3]), []);
+    const calls = ['// a();', '// b();', '// c();', '// d();', '// e();'];
+    assert.deepEqual(rowsOfChange(calls, [3, 4]), [3]);
+    assert.deepEqual(rowsOfChange(calls, [1, 2, 4, 5]), [1]);
+    // Old dead code above a blank line has no finding, so the new block gets one.
+    const blocks = ['// a();', '// b();', '', '// c();', '// d();'];
+    assert.deepEqual(rowsOfChange(blocks, [4, 5]), [4]);
+    assert.deepEqual(rowsOfChange(blocks, [1, 2, 4, 5]), [1]);
+  });
+});
