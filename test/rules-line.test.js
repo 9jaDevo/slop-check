@@ -115,6 +115,34 @@ describe('placeholder-code', () => {
   });
 });
 
+describe('edit-marker', () => {
+  test('flags edit blocks and conflict markers in code files', () => {
+    for (const line of [
+      '<<<<<<< SEARCH',
+      '>>>>>>> REPLACE',
+      '<<<<<<< HEAD',
+      '*** Begin Patch',
+      '*** End Patch',
+      '*** Update File: src/b.py',
+      '*** Add File: src/c.py',
+      '*** Delete File: src/d.py',
+    ]) {
+      assertFlags('edit-marker', 'src/a.py', line);
+    }
+  });
+
+  test('leaves separators, prose, indented markers, tests, fixtures and Markdown alone', () => {
+    for (const line of ['=======', 'a <<<<<<< b', '  <<<<<<< SEARCH', '<<<<<<<< SEARCH', '*** Begin Patchwork']) {
+      assertClean('edit-marker', 'src/a.py', line);
+    }
+    assertClean('edit-marker', 'test/a.py', '<<<<<<< SEARCH');
+    assertClean('edit-marker', 'test/fixtures/a.py', '<<<<<<< SEARCH');
+    assertClean('edit-marker', 'README.md', '<<<<<<< SEARCH');
+    assertClean('edit-marker', 'src/a.html', '<<<<<<< SEARCH');
+    assertClean('edit-marker', 'src/a.vue', '<<<<<<< SEARCH');
+  });
+});
+
 describe('chat-citation', () => {
   test('flags chat citation markers in code, Markdown and text files', () => {
     for (const line of [
@@ -320,6 +348,31 @@ describe('debug-leftover', () => {
     assertFlags('debug-leftover', 'a.py', 'print(f"{user=}")');
     assertFlags('debug-leftover', 'a.py', 'print("here")');
     assertFlags('debug-leftover', 'a.py', 'print("debug:", user)');
+  });
+  test('ignores breakpoint and console.debug in strings, comments and method names (#466)', () => {
+    assertClean('debug-leftover', 'a.py', 'HELP = "Call breakpoint() to stop here."');
+    assertClean('debug-leftover', 'a.py', 'run()  # you can add breakpoint() here');
+    assertClean('debug-leftover', 'a.py', 'def breakpoint():');
+    assertClean('debug-leftover', 'a.py', 'def breakpoint() -> None:');
+    assertClean('debug-leftover', 'a.py', 'obj.breakpoint()');
+    assertClean('debug-leftover', 'a.js', 'editor.breakpoint();');
+    assertClean('debug-leftover', 'a.js', 'const hint = "use console.debug( for details";');
+    assertClean('debug-leftover', 'a.js', 'run(); // console.debug(state) is too noisy');
+    assertFlags('debug-leftover', 'a.py', 'breakpoint()');
+    assertFlags('debug-leftover', 'a.py', 'if ready: breakpoint()');
+    assertFlags('debug-leftover', 'a.py', 'pdb.set_trace()');
+    assertFlags('debug-leftover', 'a.js', 'console.debug(x)');
+    assertFlags('debug-leftover', 'a.js', 'window.console.debug(x)');
+  });
+  test('ignores multiline string contents but catches following debug calls', () => {
+    for (const [path, text] of [
+      ['a.js', ['const tip = `', 'console.debug(state)', '`;', 'console.debug(state)', 'const value = `${console.debug(state)}`;']],
+      ['a.py', ['tip = """', 'breakpoint()', '"""', 'breakpoint()', 'value = 1 # breakpoint()']],
+    ]) {
+      const lines = text.map((text, i) => ({ number: i + 1, text }));
+      const expected = path.endsWith('.js') ? [4, 5] : [4];
+      assert.deepEqual(checkFile({ path, lines }, new Set(['debug-leftover'])).map(f => f.line), expected);
+    }
   });
   test('flags language-specific debugging calls only in their own files', () => {
     const cases = {
@@ -824,6 +877,18 @@ describe('placeholder-value', () => {
     assertFlags('placeholder-value', 'a.js', "  return 'changeme';");
     assertFlags('placeholder-value', 'a.py', 'PASSWORD = os.environ.get("DB_PASSWORD") or "changeme"');
   });
+  test('leaves names that only contain YOUR_ in the middle alone (#459)', () => {
+    assertClean('placeholder-value', 'a.js', 'const title = t("CHANGE_YOUR_PASSWORD");');
+    assertClean('placeholder-value', 'a.js', 'const url = routes.RESET_YOUR_PASSWORD;');
+    assertClean('placeholder-value', 'a.ts', 'export const label = t("account.CONFIRM_YOUR_ID");');
+    assertFlags('placeholder-value', 'control.js', 'const key = "YOUR_API_KEY";');
+    assertFlags('placeholder-value', 'a.js', 'const key = "sk_YOUR_SECRET_KEY";');
+    assertFlags('placeholder-value', 'a.js', 'const key = "INSERT_YOUR_KEY_HERE";');
+    assertFlags('placeholder-value', 'a.js', 'const key = "REPLACE_WITH_YOUR_KEY";');
+    for (const value of ['sk_live_YOUR_SECRET_KEY', 'pk_test_YOUR_KEY', 'ghp_YOUR_TOKEN', 'PASTE_YOUR_TOKEN_HERE', 'USE_YOUR_API_KEY']) {
+      assertFlags('placeholder-value', 'a.js', `const key = "${value}";`);
+    }
+  });
   test('leaves docs, examples and tests alone', () => {
     assertClean('placeholder-value', 'README.md', 'export TOKEN=YOUR_API_KEY');
     assertClean('placeholder-value', '.env.example', 'TOKEN=YOUR_API_KEY');
@@ -1220,6 +1285,31 @@ describe('placeholder-test', () => {
     assertClean('placeholder-test', 'test/cart.test.js', '/* expect(true).toBe(true); */');
   });
 
+  test('flags assertTrue(true) and similar in Java, Kotlin, C#, Go, Rust and Swift tests (#399)', () => {
+    assertFlags('placeholder-test', 'src/CartTest.java', 'assertTrue(true);');
+    assertFlags('placeholder-test', 'src/CartTest.kt', 'assertTrue(true)');
+    assertFlags('placeholder-test', 'src/CartTests.cs', 'Assert.True(true);');
+    assertFlags('placeholder-test', 'src/CartTests.cs', 'Assert.IsTrue(true);');
+    assertFlags('placeholder-test', 'src/cart_test.go', 'assert.True(t, true)');
+    assertFlags('placeholder-test', 'src/cart_test.go', 'require.True(t, true)');
+    assertFlags('placeholder-test', 'MyAppTests/CartTests.swift', 'XCTAssertTrue(true)');
+    assertFlags('placeholder-test', 'src/CartTests.swift', 'XCTAssertTrue(true)');
+    const rust = ['#[cfg(test)]', 'mod tests {', '    #[test]', '    fn it_works() {', '        assert!(true);', '    }', '}'];
+    assert.deepEqual(ruleIds('src/lib.rs', rust), ['placeholder-test']);
+    assertClean('placeholder-test', 'src/Cart.java', 'assertTrue(true);');
+    assertClean('placeholder-test', 'src/CartTest.java', 'assertTrue(true, isReady());');
+    assertClean('placeholder-test', 'src/CartTest.java', 'assertTrue(trueValue);');
+    assertClean('placeholder-test', 'src/CartTest.java', 'assertTrue(trueValue); // assertTrue(true)');
+    assertClean('placeholder-test', 'src/CartTest.java', 'String s = "assertTrue(true)";');
+    assertClean('placeholder-test', 'src/lib.rs', 'fn helper() { assert!(true); }');
+  });
+  test('distinguishes Rust assertions from raw strings in an inline test module', () => {
+    const rust = ['#[cfg(test)]', 'mod tests {', '    const EXAMPLE: &str = r#"', '        assert!(true);', '    "#;', '    #[test]', '    fn it_works() {', '        assert!(true);', '    }', '}'];
+    for (const enabled of [ALL_RULES, new Set(['placeholder-test'])]) {
+      const file = { path: 'src/lib.rs', lines: rust.map((text, i) => ({ number: i + 1, text })) };
+      assert.deepEqual(checkFile(file, enabled).filter(f => f.rule === 'placeholder-test').map(f => f.line), [8]);
+    }
+  });
   test('flags an empty test whose callback takes a parameter other than done (#487)', () => {
     assertFlags('placeholder-test', 'test/a.test.ts', 'it("saves the order", async ({ page }) => {});');
     assertFlags('placeholder-test', 'test/b.test.js', 'test("saves the order", t => {});');
@@ -1409,6 +1499,31 @@ test('flags only empty catch-all handlers in PowerShell and Swift', () => {
   assertClean('empty-catch', 'a.swift', 'do { try save() } catch let error as CocoaError {}');
   assertClean('empty-catch', 'a.swift', 'do { try save() } catch { /* already reported */ }');
   assertClean('empty-catch', 'a.swift', 'print("catch {}")');
+});
+
+test('debug-leftover still reads scripts in HTML and other languages, and every Python call (#466)', () => {
+  assert.deepEqual(ruleIds('a.html', ['<script>', 'console.debug("x");', '</script>']), ['debug-leftover']);
+  assertFlags('debug-leftover', 'a.rb', 'breakpoint()');
+  assertFlags('debug-leftover', 'a.py', 'if breakpoint(): pass');
+  assertFlags('debug-leftover', 'a.py', 'builtins.breakpoint()');
+  assertClean('debug-leftover', 'a.py', 'def breakpoint():');
+});
+
+test('debug-leftover finds a Python call after `//`, which divides there (#466)', () => {
+  assertFlags('debug-leftover', 'a.py', 'x = 1 // 2; breakpoint()');
+});
+
+test('comments inside C# verbatim and raw strings are text (#399)', () => {
+  assert.deepEqual(ruleIds('A.cs', ['var s = @"', '// TODO: implement', 'C:\\";', '// TODO: implement']), ['placeholder-code']);
+  assert.deepEqual(ruleIds('A.cs', ['var s = $@"', '// TODO: implement', '""x""', '";']), []);
+  assert.deepEqual(ruleIds('A.cs', ['var s = @"a ""b', '// TODO: implement', '";', '// TODO: implement']), ['placeholder-code']);
+  assert.deepEqual(ruleIds('A.cs', ['var s = @"""a""', '// TODO: implement', '";']), []);
+  assert.deepEqual(ruleIds('A.cs', ['var s = """', '// TODO: implement', '""";', '// TODO: implement']), ['placeholder-code']);
+  assertFlags('placeholder-code', 'A.cs', 'Run(@class, "x\\"y"); // TODO: implement');
+});
+
+test('a C# raw string ends at as many quotes as it starts with (#399)', () => {
+  assert.deepEqual(ruleIds('A.cs', ['var s = """"', '    a """ b // TODO: implement', '    """";', '// TODO: implement']), ['placeholder-code']);
 });
 
 describe('secret-fallback', () => {

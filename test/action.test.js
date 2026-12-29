@@ -1265,6 +1265,27 @@ test('paths that select no file say so in the log and do not fail', async (t) =>
   }
 });
 
+test('paths with a brace list or a leading ! fail instead of checking nothing', async (t) => {
+  for (const paths of ['packages/{a,b}', 'lib\n!lib/vendor', '{a, b}/src', 'src/*.{js,ts}']) {
+    const { repo, env } = setup(t, { inputs: { INPUT_COMMENT: 'false', INPUT_PATHS: paths } });
+    const { result, output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+    assert.deepEqual(result, { score: null, failed: true, exitCode: 2 }, paths);
+    assert.match(output, /::error::slop-check: paths does not support/, paths);
+  }
+});
+
+test('paths keeps folder names with brackets and paired braces', async (t) => {
+  for (const paths of ['app/[slug]', '{{project}}', 'docs/a!b']) {
+    const { repo, env, baseSha } = setup(t, { inputs: { INPUT_COMMENT: 'false', INPUT_PATHS: paths } });
+    mkdirSync(join(repo, paths), { recursive: true });
+    commitFile(repo, `${paths}/index.js`, 'try {\n  run();\n} catch (e) {}\n');
+    writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({ pull_request: { number: 7, base: { sha: baseSha } } }));
+    const { result, output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+    assert.equal(result.failed, false, paths);
+    assert.ok(result.score > 0, `${paths}: ${output}`);
+  }
+});
+
 test('one paths selection written in different ways keeps one comment', async (t) => {
   const markers = new Set();
   for (const paths of ['packages/a, lib', './packages/a/\nlib/', 'lib\r\npackages//a', 'lib, packages/a, ./lib']) {
