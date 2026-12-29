@@ -47,7 +47,7 @@ export function getRuleExtension(path) {
   if (name === 'CMakeLists.txt') {
     return 'cmake';
   }
-  if (name === 'BUILD' || name === 'BUILD.bazel' || name === 'WORKSPACE' || name === 'MODULE.bazel' || extension === 'bzl' || extension === 'star') {
+  if (name === 'BUILD' || name === 'WORKSPACE' || extension === 'bazel' || extension === 'bzl') {
     return 'star';
   }
   if (RUBY_FILES.includes(name) || ['rake', 'gemspec', 'ru'].includes(extension)) {

@@ -12,7 +12,7 @@ test('getLanguage knows hash-comment languages and Dockerfiles', () => {
   for (const path of ['a.py', '.github/ci.yml', 'Dockerfile', 'Dockerfile.dev', 'Dockerfile.prod', 'deploy/api.dockerfile', 'Foo.pm', 'tasks.rake', 'Rakefile', 'Gemfile', 'prod.tfvars', 'Cart.ps1', 'module.psm1', 'manifest.psd1', 'a.ksh', '.bashrc', '.zshrc', '.zshenv', 'cart.jl', 'src/a.nim', 'src/a.cr', 'src/a.gd', 'scripts/a.fish', 'api/schema.graphql', 'api/schema.gql', 'infra/main.hcl', 'cmake/helpers.cmake', 'BUILD', 'BUILD.bazel', 'WORKSPACE', 'WORKSPACE.bazel', 'MODULE.bazel', 'defs.bzl', 'rules.star']) {
     assert.deepEqual(getLanguage(path), { style: 'hash' }, path);
   }
-  for (const path of ['BUILD', 'BUILD.bazel', 'WORKSPACE', 'MODULE.bazel', 'defs.bzl', 'rules.star']) {
+  for (const path of ['BUILD', 'BUILD.bazel', 'WORKSPACE', 'WORKSPACE.bazel', 'MODULE.bazel', 'defs.bzl', 'rules.star']) {
     assert.equal(getRuleExtension(path), 'star', path);
   }
 });
