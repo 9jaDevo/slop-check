@@ -596,6 +596,28 @@ function readLookahead(lines, comments, index) {
   return result;
 }
 
+// How far to look below a line for code, so a long block of comments stays cheap to read.
+const MAX_LOOKAHEAD_SCAN = 100;
+
+// The next lines that hold code, skipping blank and comment lines. A catch or
+// except handler can sit below a long comment (#447).
+function readLookaheadCode(lines, comments, index) {
+  const result = [];
+  let expected = lines[index].number + 1;
+  const end = Math.min(lines.length, index + 1 + MAX_LOOKAHEAD_SCAN);
+  for (let i = index + 1; i < end && result.length < LOOKAHEAD_LINES; i += 1) {
+    if (lines[i].number !== expected) {
+      break;
+    }
+    expected += 1;
+    if (lines[i].text.trim() === '' || comments[i]?.isCommentLine) {
+      continue;
+    }
+    result.push({ number: lines[i].number, text: lines[i].text, ...comments[i] });
+  }
+  return result;
+}
+
 const RUST_TEST_ATTR = /^#\[(?:cfg\(test\)\]|(?:[A-Za-z_][A-Za-z0-9_]*::)*test\s*(?:\(|\]))/;
 
 // Blanks Rust string and char literals and cuts a line comment, so only real braces are
@@ -954,6 +976,13 @@ function countQuotes(text) {
   return /^[\s>]*/.exec(text)[0].split('>').length - 1;
 }
 
+// Reading the code around strings and comments takes time, so a rule can give the words that
+// have to be in the change first.
+function readsCode(rule, lines) {
+  const needs = rule.needsCode;
+  return needs instanceof RegExp ? lines.some(({ text }) => needs.test(text)) : Boolean(needs);
+}
+
 export function checkFile(file, allEnabled, baseline, path = file.path) {
   const language = getLanguage(file.path);
   if (!language) {
@@ -985,11 +1014,24 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
   const docInfo = { ...info, style: 'text' };
   const rules = RULES.filter((rule) => rule.scope === 'line' && enabled.has(rule.id) && rule.appliesTo(info));
   const docRules = rules.filter((rule) => rule.appliesTo(docInfo));
-  const comments = readAddedLineData(file, info, rules.some((rule) => rule.needsCode));
-  const debugWrappers = info.extension === 'php' ? readPhpDebugWrappers(file, info, comments) : null;
   const testInfo = { ...info, isTest: true };
-  const testRules = rules.filter((rule) => rule.appliesTo(testInfo));
-  const testLines = info.extension === 'rs' && !info.isTest ? findRustTestLines(file.lines, comments) : new Set();
+  const testRules = RULES.filter((rule) => rule.scope === 'line' && enabled.has(rule.id) && rule.appliesTo(testInfo));
+  const needsCode = rules.some((rule) => readsCode(rule, file.lines))
+    || (info.extension === 'rs' && testRules.some((rule) => readsCode(rule, file.lines)));
+  const comments = readAddedLineData(file, info, needsCode);
+  const contextLines = file.markerLines || file.lines;
+  let contextComments = comments;
+  let contextIndexByNumber = null;
+  if (contextLines !== file.lines) {
+    contextComments = MARKUP_STYLES.has(info.style)
+      ? readMarkupLineData(contextLines, false, info.extension)
+      : readComments(contextLines, info.style, info.extension);
+    contextIndexByNumber = new Map(contextLines.map((line, index) => [line.number, index]));
+  }
+  const debugWrappers = info.extension === 'php' ? readPhpDebugWrappers(file, info, comments) : null;
+  const testLines = info.extension === 'rs' && !info.isTest
+    ? new Set([...findRustTestLines(contextLines, contextComments)].map((index) => contextLines[index].number))
+    : new Set();
   const findings = [];
 
   for (let i = 0; i < file.lines.length; i += 1) {
@@ -1018,15 +1060,26 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
     const previousIsComment = Boolean(previous && previous.number === line.number - 1 && comments[i - 1].isCommentLine && !belowDocstring);
     let activeInfo = comments[i].isDoc ? docInfo : info;
     let activeRules = comments[i].isDoc ? docRules : rules;
-    if (testLines.has(i)) {
+    if (testLines.has(line.number)) {
       activeInfo = testInfo;
       activeRules = testRules;
     }
-    // The line right above, when this change added it too. A rule that reads a header (a
-    // Python `def test_...:`) needs it; unlike `next` it carries no comment data.
-    const above = previous && previous.number === line.number - 1 ? { number: previous.number, text: previous.text } : null;
+    // The line right above in the whole file, when the caller has it. A rule that reads a
+    // header (a Python `def test_...:`) needs it; of the comment data it only says if the line is a comment.
+    const contextIndex = contextIndexByNumber ? contextIndexByNumber.get(line.number) : i;
+    const contextLine = contextIndex === undefined ? null : contextLines[contextIndex - 1];
+    const above = contextLine && contextLine.number === line.number - 1
+      ? { number: contextLine.number, text: contextLine.text, isCommentLine: contextComments[contextIndex - 1].isCommentLine }
+      : null;
+    const lookahead = contextIndex === undefined
+      ? readLookahead(file.lines, comments, i)
+      : readLookahead(contextLines, contextComments, contextIndex);
+    // Only a catch header asks for this, so it is read on demand.
+    const codeBelow = () => (contextIndex === undefined
+      ? readLookaheadCode(file.lines, comments, i)
+      : readLookaheadCode(contextLines, contextComments, contextIndex));
     const text = comments[i].markupText ?? line.text;
-    const baseCtx = { text, ...comments[i], previousIsComment, previous: above, next, lookahead: readLookahead(file.lines, comments, i), file: activeInfo, debugWrappers: debugWrappers ? debugWrappers[i] : null, inFence: Boolean(fenced && fenced.has(line.number)), fenceKnown: file.fenceKnown };
+    const baseCtx = { text, ...comments[i], previousIsComment, previous: above, next, lookahead, codeBelow, file: activeInfo, debugWrappers: debugWrappers ? debugWrappers[i] : null, inFence: Boolean(fenced && fenced.has(line.number)), fenceKnown: file.fenceKnown };
     const lineComments = comments[i].comments;
     const contexts = lineComments && lineComments.length > 1
       ? lineComments.map((comment) => ({ ...baseCtx, comment }))
