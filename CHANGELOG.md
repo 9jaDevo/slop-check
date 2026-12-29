@@ -62,6 +62,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `narration-comment` also flags chat text after a `Note:` label, so a score can go up. A human note after the label
+  stays clean
+  ([#822](https://github.com/tisankanj/slop-check/pull/822), [@jay23606](https://github.com/jay23606)).
 - `restating-comment` skips Sphinx `#:` documentation comments in Python files
   ([#821](https://github.com/tisankanj/slop-check/pull/821), [@Murtuza-Chawala](https://github.com/Murtuza-Chawala)).
 - Dart, C, C++, Deno, Elixir and Pester test files are read as tests by their name, such as `cart_test.dart`,
