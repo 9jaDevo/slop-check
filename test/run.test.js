@@ -1233,19 +1233,23 @@ test('all scans and baseline updates count a conflicted path once (#458)', (t) =
   assert.equal(result.files, 1);
   assert.equal(result.addedLines, lines.length);
   assert.deepEqual(result.findings.map(({ rule, file, line }) => [rule, file, line]), [
+    ['edit-marker', 'clean.js', lines.findIndex(line => line.startsWith('<<<<<<< ')) + 1],
     ['debug-leftover', 'clean.js', lines.findIndex(line => line.trim() === 'debugger;') + 1],
+    ['edit-marker', 'clean.js', lines.findIndex(line => line.startsWith('>>>>>>> ')) + 1],
   ]);
 
   const baseline = 'conflict.json';
   scan({ updateBaseline: baseline });
-  assert.equal(JSON.parse(readFileSync(join(cwd, baseline), 'utf8')).findings.length, 1);
-  assert.equal(scan({ baseline }).baselined, 1);
+  assert.equal(JSON.parse(readFileSync(join(cwd, baseline), 'utf8')).findings.length, 3);
+  assert.equal(scan({ baseline }).baselined, 3);
   assert.equal(scan({ baseline }).score, 0);
 
   appendFileSync(file, 'debugger;\n');
   const newFinding = scan({ baseline });
-  assert.equal(newFinding.baselined, 1);
-  assert.equal(newFinding.findings.length, 1);
+  assert.equal(newFinding.baselined, 3);
+  assert.deepEqual(newFinding.findings.map(({ rule, file, line }) => [rule, file, line]), [
+    ['debug-leftover', 'clean.js', lines.length + 1],
+  ]);
 });
 
 test('a baseline matches trimmed lines by rule and file, once per recorded copy', (t) => {
