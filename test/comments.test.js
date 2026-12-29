@@ -329,6 +329,20 @@ test('a leading ! is dropped from a Zig doc comment only', () => {
   assert.equal(getComment('//! Let me check', 'slash', 'sol'), '! Let me check');
 });
 
+test("a shell $'...' string takes backslash escapes", () => {
+  for (const extension of ['sh', 'bash', 'zsh']) {
+    const scan = (lines) => {
+      const state = { quote: null, interpolation: [], inBlock: false, heredocs: [] };
+      return lines.map((line) => getComment(line, 'hash', extension, state));
+    };
+    assert.deepEqual(scan(["sep=$'it\\'s' # keep me", '# me too']), ['keep me', 'me too']);
+    assert.deepEqual(scan(["sep=$'it\\'s", "it\\'s # not me' # keep me"]), [null, 'keep me']);
+    assert.deepEqual(scan(["echo 'C:\\' # keep me", '# me too']), ['keep me', 'me too']);
+    assert.deepEqual(scan(["echo $$'C:\\' # keep me", '# me too']), ['keep me', 'me too']);
+    assert.deepEqual(scan(["echo $'a' 'C:\\' # keep me", '# me too']), ['keep me', 'me too']);
+  }
+});
+
 test('a backtick in JSX text does not open a template literal', () => {
   const state = { quote: null, interpolation: [], inBlock: false, heredocs: [] };
   assert.equal(getComment('export const A = () => <p>Press the ` key</p>;', 'slash', 'jsx', state), null);
