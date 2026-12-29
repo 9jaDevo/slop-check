@@ -656,11 +656,11 @@ export async function runAction({ env, fetchFn, cwd, sleep = defaultSleep }) {
     requirePullRequestHead(env.GITHUB_EVENT_NAME, event, root);
     if (inputs.baseline) config.baseline = inputs.baseline;
     if (inputs.scope === 'all') {
-      result = runCheck({ cwd: workdir, mode: 'all', config, paths: inputs.paths });
+      result = runCheck({ cwd: workdir, mode: 'all', config, paths: inputs.paths, notebooks: true });
     } else {
       base = pickBase(env.GITHUB_EVENT_NAME, event, root);
       result = runCheck({
-        cwd: workdir, mode: 'branch', ...base, config, paths: inputs.paths, committedOnly: true,
+        cwd: workdir, mode: 'branch', ...base, config, paths: inputs.paths, committedOnly: true, notebooks: true,
       });
     }
     if (event.pull_request) {
@@ -723,6 +723,10 @@ export async function runAction({ env, fetchFn, cwd, sleep = defaultSleep }) {
   }
   if (inputs.annotations) {
     writeAnnotations(result.findings);
+  }
+  // After the annotations, since GitHub shows only the first few warnings of a step.
+  for (const warning of result.notebookWarnings) {
+    process.stdout.write(`::warning::slop-check: ${escapeMessage(warning)}\n`);
   }
   const usesConfigLimit = inputs.maxScore === null;
   const maxScore = usesConfigLimit ? config.maxScore : inputs.maxScore;

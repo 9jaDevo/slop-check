@@ -311,6 +311,8 @@ export function formatAnnotations(findings, restHint = 'See the job summary for 
   const lines = [];
   const remaining = { ...ANNOTATION_LIMITS };
   for (const finding of fileFindings) {
+    // A notebook finding has a cell line, which is not a line of the .ipynb file.
+    if (finding.cell) continue;
     const level = finding.level === 'warn' ? 'low' : severityOf(finding);
     if (remaining[level] === 0) continue;
     remaining[level] -= 1;
@@ -368,7 +370,8 @@ function sarifLevel(weight) {
 }
 
 export function formatSarif(result, options = {}) {
-  const fileFindings = result.findings.filter((finding) => finding.file);
+  // A notebook finding has a cell line, which is not a line of the .ipynb file.
+  const fileFindings = result.findings.filter((finding) => finding.file && !finding.cell);
   const rulesRef = options.version ? `v${options.version}` : 'main';
   const rulesById = new Map();
   for (const finding of fileFindings) {
@@ -561,9 +564,10 @@ function findingLink(linkBase, finding) {
     .split('/')
     .map((part) => encodeURIComponent(part).replace(/[()]/g, (ch) => (ch === '(' ? '%28' : '%29')))
     .join('/');
-  const line = finding.line ?? 1;
+  // A cell line is not a line of the .ipynb file, so the link has no line.
+  const anchor = finding.cell ? '' : `#L${finding.line ?? 1}`;
   const plain = /\.(?:md|markdown|mdx)$/i.test(finding.file) ? '?plain=1' : '';
-  return `${base}${path}${plain}#L${line}`;
+  return `${base}${path}${plain}${anchor}`;
 }
 
 function linkedFindingRow(finding, linkBase) {
