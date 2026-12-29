@@ -1212,6 +1212,13 @@ describe('placeholder-test', () => {
     assertClean('placeholder-test', 'src/CartTest.java', 'String s = "assertTrue(true)";');
     assertClean('placeholder-test', 'src/lib.rs', 'fn helper() { assert!(true); }');
   });
+  test('distinguishes Rust assertions from raw strings in an inline test module', () => {
+    const rust = ['#[cfg(test)]', 'mod tests {', '    const EXAMPLE: &str = r#"', '        assert!(true);', '    "#;', '    #[test]', '    fn it_works() {', '        assert!(true);', '    }', '}'];
+    for (const enabled of [ALL_RULES, new Set(['placeholder-test'])]) {
+      const file = { path: 'src/lib.rs', lines: rust.map((text, i) => ({ number: i + 1, text })) };
+      assert.deepEqual(checkFile(file, enabled).filter(f => f.rule === 'placeholder-test').map(f => f.line), [8]);
+    }
+  });
   test('flags an empty test whose callback takes a parameter other than done (#487)', () => {
     assertFlags('placeholder-test', 'test/a.test.ts', 'it("saves the order", async ({ page }) => {});');
     assertFlags('placeholder-test', 'test/b.test.js', 'test("saves the order", t => {});');

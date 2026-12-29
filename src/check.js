@@ -964,10 +964,12 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
   const docInfo = { ...info, style: 'text' };
   const rules = RULES.filter((rule) => rule.scope === 'line' && enabled.has(rule.id) && rule.appliesTo(info));
   const docRules = rules.filter((rule) => rule.appliesTo(docInfo));
-  const comments = readAddedLineData(file, info, rules.some((rule) => rule.needsCode));
-  const debugWrappers = info.extension === 'php' ? readPhpDebugWrappers(file, info, comments) : null;
   const testInfo = { ...info, isTest: true };
   const testRules = RULES.filter((rule) => rule.scope === 'line' && enabled.has(rule.id) && rule.appliesTo(testInfo));
+  const needsCode = rules.some((rule) => rule.needsCode)
+    || (info.extension === 'rs' && testRules.some((rule) => rule.needsCode));
+  const comments = readAddedLineData(file, info, needsCode);
+  const debugWrappers = info.extension === 'php' ? readPhpDebugWrappers(file, info, comments) : null;
   const testLines = info.extension === 'rs' && !info.isTest ? findRustTestLines(file.lines, comments) : new Set();
   const findings = [];
 
