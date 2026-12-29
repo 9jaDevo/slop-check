@@ -1199,6 +1199,10 @@ function codeWords(code) {
 }
 
 // Go requires doc comments to start with the name they describe.
+function isRubyDocComment(ctx) {
+  return ctx.file.extension === 'rb' && /^\s*(?:def|class|module|attr_reader|attr_writer|attr_accessor)\b/.test(ctx.next.text);
+}
+
 function isGoDocComment(ctx) {
   if (ctx.file.extension !== 'go') {
     return false;
@@ -1334,7 +1338,7 @@ function isRestatingComment(ctx) {
   // """Set spans.""" above `self._spans = spans` is expected, not a restatement.
   // A doc comment such as `/** The package name. */` or `/// The number of minutes.`
   // is API documentation too, not a comment repeating the line below.
-  if (ctx.isDocstring || ctx.isDocComment) {
+  if (ctx.isDocstring || ctx.isDocComment || isRubyDocComment(ctx)) {
     return false;
   }
   if (STEP_COMMENT.test(ctx.comment) || CODE_IN_COMMENT.test(ctx.comment) || BANNER.test(ctx.comment) || isGoDocComment(ctx)) {

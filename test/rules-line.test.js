@@ -2102,3 +2102,14 @@ test('disclaimer-comment leaves teaching examples alone', () => {
   }
   assertFlags('disclaimer-comment', 'src/a.go', line);
 });
+
+test('restating-comment skips Ruby declaration docs but checks statements', () => {
+  const flags = (...body) => ruleIds('a.rb', body).includes('restating-comment');
+  assert.ok(!flags('# Create a text node', 'def create_text_node(string)'));
+  assert.ok(!flags('# Version conflict error', 'class VersionConflictError < StandardError'));
+  assert.ok(!flags('# Text tools', 'module TextTools'));
+  for (const attr of ['attr_reader', 'attr_writer', 'attr_accessor']) {
+    assert.ok(!flags('# User name', attr + ' :user_name'));
+  }
+  assert.ok(flags('# Save the user', 'user.save'));
+});

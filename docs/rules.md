@@ -701,7 +701,9 @@ to replace the value. In Markdown the message reads "Template blank left in the 
 
 ## restating-comment
 
-Low. On by default.
+Low. On by default. In Ruby, comments directly above a method, class, module or
+attribute declaration are treated as documentation. Comments above ordinary
+statements such as `# Save the user` above `user.save` are still checked.
 
 Catches a short comment (2 to 6 words) whose words almost all appear in the line
 right below it.
