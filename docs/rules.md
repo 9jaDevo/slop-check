@@ -351,6 +351,10 @@ output, not debugging. Neither are `console.log('Run npm test to check the insta
 `print("Test targets:")`, `fmt.Println(result)`, `System.out.println("Saved " + count)`
 and `System.out.println("Run the test suite here")`.
 
+The same check covers `print`, `debugPrint` and `NSLog` in Swift, `print` and
+`debugPrint` in Dart, `println` in Scala (also with `s"..."` strings), and
+`Write-Host` and `Write-Debug` in PowerShell scripts and modules.
+
 ## type-escape
 
 Medium. On by default. TypeScript and Python files, and `<script lang="ts">` or

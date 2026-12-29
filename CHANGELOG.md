@@ -5,6 +5,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ## [Unreleased]
 
+### Added
+
+- `debug-leftover` flags debug prints such as `print("here")` in Swift, Dart, Scala and PowerShell too, so a score
+  can go up
+  ([#657](https://github.com/tisankanj/slop-check/pull/657), [@volkan-creator](https://github.com/volkan-creator)).
+
 ### Fixed
 
 - `type-escape` no longer flags `any` in a comment after code or in the text of a multi-line template string. A real
