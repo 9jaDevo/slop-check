@@ -42,7 +42,7 @@ const VERBATIM_STRING_EXTENSIONS = new Set(['cs', ...FSHARP_EXTENSIONS]);
 const GROOVY_EXTENSIONS = new Set(['groovy', 'gradle']);
 const APOSTROPHE_EXTENSIONS = new Set(['yml', 'yaml', 'mk']);
 const NESTED_COMMENT_EXTENSIONS = new Set(['rs', 'kt', 'kts', 'scala', 'swift', 'dart']);
-export const PHP_EXTENSIONS = new Set(['php', 'phtml']);
+export const PHP_EXTENSIONS = new Set(['php', 'phtml', 'blade.php']);
 const BACKTICK_EXTENSIONS = new Set(['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'go']);
 
 function getHeredocSyntax(extension) {
@@ -1233,6 +1233,127 @@ export function trackAfterBlock(text, closeAt, extension, state) {
   findInlineMarker(rest, '//', extension, state);
 }
 
+const BLADE_PHP_OPEN = /<\?(?:php(?![\w])|=|(?=\s|$))/iy;
+
+// Reads Blade `{{-- ... --}}` comments on one line outside `<?php ... ?>` blocks.
+// `state` carries an open Blade comment or PHP block/string across lines.
+export function readBladeComments(text, state = {}) {
+  const comments = [];
+  const codeParts = [];
+  let sawBlade = false;
+  let i = 0;
+  let codeStart = 0;
+
+  if (state.inBladeComment) {
+    sawBlade = true;
+    const closeAt = text.indexOf('--}}');
+    if (closeAt === -1) {
+      const comment = text.trim();
+      return { comment, comments: [comment], codeText: '', isCommentLine: true, sawBlade: true };
+    }
+    const before = text.slice(0, closeAt).trim();
+    if (before !== '') {
+      comments.push(before);
+    }
+    state.inBladeComment = false;
+    i = closeAt + 4;
+    codeStart = i;
+  }
+
+  while (i < text.length) {
+    if (state.inPhpBlock) {
+      const closeAt = text.indexOf('*/', i);
+      if (closeAt === -1) {
+        break;
+      }
+      state.inPhpBlock = false;
+      i = closeAt + 2;
+      continue;
+    }
+    if (state.phpQuote) {
+      const char = text[i];
+      if (char === '\\') {
+        i += 2;
+      } else if (char === state.phpQuote) {
+        state.phpQuote = null;
+        i += 1;
+      } else {
+        i += 1;
+      }
+      continue;
+    }
+    if (state.inPhp) {
+      const char = text[i];
+      if (text.startsWith('?>', i)) {
+        state.inPhp = false;
+        i += 2;
+      } else if (text.startsWith('//', i) || (char === '#' && text[i + 1] !== '[')) {
+        const close = text.indexOf('?>', i);
+        if (close === -1) {
+          break;
+        }
+        state.inPhp = false;
+        i = close + 2;
+      } else if (text.startsWith('/*', i)) {
+        const close = text.indexOf('*/', i + 2);
+        if (close === -1) {
+          state.inPhpBlock = true;
+          break;
+        }
+        i = close + 2;
+      } else if (char === "'" || char === '"' || char === '`') {
+        state.phpQuote = char;
+        i += 1;
+      } else {
+        i += 1;
+      }
+      continue;
+    }
+
+    if (text.startsWith('{{--', i)) {
+      sawBlade = true;
+      codeParts.push(text.slice(codeStart, i));
+      const closeAt = text.indexOf('--}}', i + 4);
+      if (closeAt === -1) {
+        const inner = text.slice(i + 4).trim();
+        if (inner !== '') {
+          comments.push(inner);
+        }
+        state.inBladeComment = true;
+        codeStart = text.length;
+        break;
+      }
+      const inner = text.slice(i + 4, closeAt).trim();
+      if (inner !== '') {
+        comments.push(inner);
+      }
+      i = closeAt + 4;
+      codeStart = i;
+      continue;
+    }
+
+    if (text[i] === '<' && text[i + 1] === '?') {
+      BLADE_PHP_OPEN.lastIndex = i;
+      const open = BLADE_PHP_OPEN.exec(text);
+      if (open) {
+        state.inPhp = true;
+        i += open[0].length;
+        continue;
+      }
+    }
+    i += 1;
+  }
+
+  if (codeStart < text.length) {
+    codeParts.push(text.slice(codeStart));
+  }
+  const codeText = codeParts.join(' ').trim();
+  const hasCode = codeText !== '';
+  const comment = comments.length > 0 ? lastNonEmpty(comments) : (sawBlade && !hasCode ? '' : null);
+  const isCommentLine = sawBlade && !hasCode;
+  return { comment, comments, codeText, isCommentLine, sawBlade };
+}
+
 export function getComment(text, style, extension = '', state = null, info = {}) {
   // Make passes a tab-prefixed recipe line to the shell instead of parsing it as Make syntax.
   if (style === 'hash' && extension === 'mk' && text.startsWith('\t')) {
@@ -1242,6 +1363,16 @@ export function getComment(text, style, extension = '', state = null, info = {})
 
   if (style === 'html') {
     return readHtmlComments(text, state ?? {}).comments[0] ?? null;
+  }
+
+  if (extension === 'blade.php' && !state?.quote) {
+    const blade = readBladeComments(text, state ?? {});
+    if (blade.sawBlade) {
+      if (blade.isCommentLine) {
+        return blade.comment;
+      }
+      return getComment(blade.codeText, style, 'php', state, info) ?? blade.comment;
+    }
   }
 
   if ((style === 'slash' || style === 'css') && !state?.quote) {

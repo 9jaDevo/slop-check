@@ -805,3 +805,108 @@ test('apostrophes in plain YAML and Makefile values do not hide comments (#668)'
   assert.equal(check('ci.yml', ["  cut -d'#' -f1 file # Updated to use the new cache API"]).length, 1);
   assert.equal(check('Makefile', ["A = $(shell cut -d'#' -f1 file) # Updated to use the new cache API"]).length, 1);
 });
+
+test('Blade {{-- --}} comments are read in *.blade.php files only (#741)', () => {
+  assert.equal(getComment('{{-- ... existing code ... --}}', 'slash', 'blade.php'), '... existing code ...');
+  assert.equal(getComment('<p>ok</p> {{-- your code here --}}', 'slash', 'blade.php'), 'your code here');
+  assert.equal(getComment('<p>ok</p>{{-- your code here --}}', 'slash', 'blade.php'), 'your code here');
+  assert.equal(getComment("<p>It's ok</p> {{-- your code here --}}", 'slash', 'blade.php'), 'your code here');
+  assert.equal(getComment('{{ $name }}', 'slash', 'blade.php'), null);
+  assert.equal(getComment('{{ --$count }}', 'slash', 'blade.php'), null);
+  assert.equal(getComment('{!! $html !!}', 'slash', 'blade.php'), null);
+  assert.equal(getComment('{{-- ... existing code ... --}}', 'slash', 'php'), null);
+  assert.equal(getComment('{{-- ... existing code ... --}}', 'slash', 'phtml'), null);
+
+  const state = {};
+  assert.equal(getComment('{{-- first', 'slash', 'blade.php', state), 'first');
+  assert.equal(getComment('  ... existing code ...', 'slash', 'blade.php', state), '... existing code ...');
+  assert.equal(getComment('  end --}}', 'slash', 'blade.php', state), 'end');
+  assert.equal(getComment('{{ $name }}', 'slash', 'blade.php', state), null);
+});
+
+test('checkFile flags comment rules inside Blade {{-- --}} blocks without changing PHP files (#741)', () => {
+  const defaultRules = new Set(RULES.filter((rule) => rule.defaultOn).map((rule) => rule.id));
+  const check = (path, texts) =>
+    checkFile({ path, lines: texts.map((text, index) => ({ number: index + 1, text })) }, defaultRules);
+
+  assert.deepEqual(
+    check('resources/views/a.blade.php', [
+      '<div>',
+      '{{-- ... existing code ... --}}',
+      '<p>ok</p> {{-- your code here --}}',
+      '</div>',
+    ]).map((f) => [f.rule, f.line]),
+    [
+      ['placeholder-code', 2],
+      ['placeholder-code', 3],
+    ],
+  );
+
+  assert.deepEqual(
+    check('resources/views/multi.blade.php', [
+      '<div>',
+      '{{--',
+      '  ... existing code ...',
+      '  TODO: implement',
+      '--}}',
+      '<p>ok</p> {{-- note --}} {{-- your code here --}}',
+      "<p>It's ok</p> {{-- start",
+      '  your code here --}} <p>after</p>',
+      '{{ $name }}',
+      '{{ --$count }}',
+      '{{-- dd($user) --}}',
+      '<p>ok</p> {{-- var_dump($x); --}}',
+      '</div>',
+    ]).map((f) => [f.rule, f.line]),
+    [
+      ['placeholder-code', 3],
+      ['placeholder-code', 4],
+      ['placeholder-code', 6],
+      ['placeholder-code', 8],
+    ],
+  );
+
+  // PHP comments still work in Blade, and {{-- inside PHP strings or comments opens no Blade block.
+  assert.deepEqual(
+    check('resources/views/mixed.blade.php', [
+      '<?php',
+      '$open = "{{--";',
+      '// Blade uses {{-- for comments',
+      '$count = 1;',
+      '// Updated to use the new cache API',
+      '?>',
+      '{{-- your code here --}}',
+      '{{-- slop-check-ignore-next-line placeholder-code --}}',
+      '{{-- ... existing code ... --}}',
+    ]).map((f) => [f.rule, f.line]),
+    [
+      ['change-history-comment', 5],
+      ['placeholder-code', 7],
+    ],
+  );
+
+  // A diff hunk touching only an interior line of a multi-line Blade comment still flags via sourceLines.
+  const whole = ['<div>', '{{--', '  ... existing code ...', '--}}', '</div>'].map((text, index) => ({ number: index + 1, text }));
+  assert.deepEqual(
+    checkFile({ path: 'resources/views/partial.blade.php', lines: [whole[2]], sourceLines: whole }, defaultRules).map((f) => [f.rule, f.line]),
+    [['placeholder-code', 3]],
+  );
+
+  // Case-insensitive .BLADE.PHP works, while plain .php and .phtml stay unchanged.
+  assert.deepEqual(
+    check('resources/views/A.BLADE.PHP', ['{{-- ... existing code ... --}}']).map((f) => [f.rule, f.line]),
+    [['placeholder-code', 1]],
+  );
+  for (const path of ['app/view.php', 'app/view.phtml']) {
+    assert.deepEqual(
+      check(path, [
+        '<div>',
+        '{{-- ... existing code ... --}}',
+        '<p>ok</p> {{-- your code here --}}',
+        '</div>',
+      ]),
+      [],
+      path,
+    );
+  }
+});

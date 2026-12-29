@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- Blade comments `{{-- --}}` in `.blade.php` files are read as comments, so a score can go up
+  ([#792](https://github.com/tisankanj/slop-check/pull/792), [@j-w-i](https://github.com/j-w-i),
+  [#794](https://github.com/tisankanj/slop-check/pull/794), [@omerdeb](https://github.com/omerdeb)).
 - New config key `base` names the branch that branch mode compares with when no base is given. It also tries
   `origin/<base>`, and a base on the command line still wins
   ([#787](https://github.com/tisankanj/slop-check/pull/787), [@omerdeb](https://github.com/omerdeb)).

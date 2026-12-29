@@ -74,6 +74,10 @@ export function getRuleExtension(path) {
   return extension === 'phtml' ? 'php' : extension;
 }
 
+export function isBladeFile(path) {
+  return baseName(path).toLowerCase().endsWith('.blade.php');
+}
+
 export function getLanguage(path) {
   const name = baseName(path);
   if (/^(?:Dockerfile|Containerfile)(?:\.|$)/.test(name)) {
