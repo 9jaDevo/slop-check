@@ -36,6 +36,16 @@ test('JUnit report escapes XML characters and control characters (#375)', () => 
   assert.doesNotMatch(xml, /\u0001/);
 });
 
+test('JUnit report replaces invalid XML characters without losing supplementary Unicode', () => {
+  const xml = formatJunit({
+    ...RESULT,
+    findings: [{ rule: 'debug-leftover', file: 'a\uFFFE\uFFFF\u{1F642}.js', line: 1, message: 'x\uD800y' }],
+  });
+  assert.match(xml, /name="a\uFFFD\uFFFD\u{1F642}\.js"/u);
+  assert.match(xml, /message="x\uFFFDy"/);
+  assert.doesNotMatch(xml, /[\uD800-\uDFFF\uFFFE\uFFFF]/u);
+});
+
 test('JUnit report with no findings is a valid empty suite (#375)', () => {
   const xml = formatJunit({ ...RESULT, findings: [] });
   assert.match(xml, /<testsuite name="slop-check" tests="0" failures="0"><\/testsuite>/);
