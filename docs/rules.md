@@ -13,7 +13,8 @@ This file is full of bad examples on purpose, so the repo's own config ignores i
 
 In commit messages, the checker skips a subject copied by Git, such as
 `Revert "feat: supercharge the cache"`, `Reapply "..."`, or the title after
-`fixup!`, `squash!` or `amend!`. It also skips lines starting with `>` and
+`fixup!`, `squash!` or `amend!`. It also skips lines starting with `>`,
+text inside closed code fences (```` ``` ```` or `~~~`), and
 text inside HTML `<blockquote>` tags that are closed. It still checks the author's own words
 and trailers. For example, `revert the supercharge flag` still triggers
 `buzzword`.
@@ -110,8 +111,9 @@ explaining why the error is ignored. These are usually deliberate choices.
 High. On by default.
 
 Catches `describe.only()`, `it.only()`, `test.only()`, `context.only()`,
-`suite.only()`, `test.describe.only()`, `fit()` and `fdescribe()` in JavaScript
-and TypeScript test files.
+`suite.only()`, `test.describe.only()`, `fit()`, `fdescribe()`, and the
+`{ only: true }` test option on `it`, `test`, `describe`, `suite` and
+`Deno.test` in JavaScript and TypeScript test files.
 
 In Ruby test files, the rule catches RSpec blocks starting with `fit`, `fdescribe`,
 `fcontext`, `fspecify` or `fexample`. It also catches `:focus` and `focus: true`
@@ -227,7 +229,10 @@ Go, Rust and Swift. Sample files in a `fixtures`, `__fixtures__` or `testdata` f
 Catches a test whose body cannot fail:
 
 - an assertion on the literal `true`: `expect(true).toBe(true)`,
-  `expect(true).toEqual(true)`, `expect(true).toBeTruthy()`;
+  `expect(true).toEqual(true)`, `expect(true).toStrictEqual(true)`,
+  `expect(true).toBeTruthy()`, `expect(true).to.be.true`,
+  `expect(true).to.equal(true)`, `assert(true)`, `assert.ok(true)` and
+  `assert.isTrue(true)`;
 - an empty test body: `it('removes an item', () => {})`,
   `test('adds', async () => {})`, or an empty callback that takes a parameter,
   such as `it('saves', async ({ page }) => {})` or `test('saves', t => {})`. A
@@ -598,7 +603,9 @@ Catches a variable whose name ends in `SECRET`, `PASSWORD`, `TOKEN`, `API_KEY`,
 `PRIVATE_KEY` or `SECRET_KEY` when a non-empty string literal is the fallback. The
 report does not print the fallback. `TOKEN_TTL` and `PASSWORD_MIN_LENGTH` do not count.
 Empty strings, `null` and `undefined` are not flagged, because the app can check for them.
-Destructuring defaults from `process.env` (`const { JWT_SECRET = 'dev' } = process.env`),
+Destructuring defaults from `process.env` (`const { JWT_SECRET = 'dev' } = process.env`)
+and `Bun.env`, `Deno.env.get('JWT_SECRET')`, `import.meta.env.JWT_SECRET` (not the public
+`VITE_` and `PUBLIC_` names),
 TypeScript casts (`(process.env.JWT_SECRET as string) || 'dev'`),
 Python `or 'x'` and bytes defaults (`os.getenv('SECRET_KEY', b'x')`), and Ruby's
 `ENV.fetch('NAME') { 'x' }` count too. Vue and Svelte templates, comments, or messages
@@ -782,7 +789,8 @@ Good: // Retry once, then wait 5s
 Medium. On by default. Reads commit messages only.
 
 Catches the same line openings as [chat-reply-markdown](#chat-reply-markdown),
-plus introductions such as `Here is the commit message` and `Here's a commit message`.
+plus introductions such as `Here is the commit message` and
+`Sure, here's a commit message`.
 
 Why: A pasted reply can bury the subject in a chat transcript. Keep the subject
 and explanation when pasting a suggested message.
