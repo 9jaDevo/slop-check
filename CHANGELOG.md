@@ -28,6 +28,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `catch-rethrow` flags a catch that only rethrows in Kotlin (`catch (e: IOException) { throw e }`),
+  typed TypeScript (`catch (error: unknown)`) and PHP (`catch (Exception $e) { throw $e; }`), on one line
+  or over several, and still leaves a catch that throws another error or is followed by another catch alone
+  ([#562](https://github.com/tisankanj/slop-check/pull/562), [@jay23606](https://github.com/jay23606)).
 - The Action fails with a message when `paths` has a brace list such as `packages/{a,b}` or a leading `!`.
   It used to match no file and pass without checking anything
   ([#561](https://github.com/tisankanj/slop-check/pull/561), [@imanhaikal](https://github.com/imanhaikal)).

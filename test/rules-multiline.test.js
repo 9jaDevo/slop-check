@@ -348,6 +348,18 @@ describe('catch-rethrow', () => {
     assert.ok(ruleIds('a.cs', lines('} catch (Exception e) {', '  throw;')).includes('catch-rethrow'));
     assert.ok(ruleIds('a.java', lines('} catch (IOException e) {', '  throw e;', '} finally {')).includes('catch-rethrow'));
   });
+
+  test('flags Kotlin, typed TypeScript and PHP catches that only rethrow', () => {
+    assert.ok(ruleIds('a.ts', lines('try {', '  run();', '} catch (error: unknown) {', '  throw error;', '}')).includes('catch-rethrow'));
+    assert.ok(ruleIds('A.kt', lines('try {', '    run()', '} catch (e: IOException) {', '    throw e', '}')).includes('catch-rethrow'));
+    assert.ok(ruleIds('A.kt', lines('} catch (e: Exception) { throw e }')).includes('catch-rethrow'));
+    assert.ok(ruleIds('a.php', lines('try {', '    run();', '} catch (Exception $e) {', '    throw $e;', '}')).includes('catch-rethrow'));
+    assert.ok(ruleIds('b.php', lines('try { run(); } catch (Exception $e) { throw $e; }')).includes('catch-rethrow'));
+    assert.ok(!ruleIds('A.kt', lines('} catch (e: IOException) {', '    throw Wrapped(e)', '}')).includes('catch-rethrow'));
+    assert.ok(!ruleIds('a.php', lines("} catch (Exception $e) { throw new DomainException('x', 0, $e); }")).includes('catch-rethrow'));
+    assert.ok(!ruleIds('a.ts', lines('} catch (error: unknown) {', '  throw error;', '} catch (other) {')).includes('catch-rethrow'));
+    assert.ok(!ruleIds('A.java', lines('} catch (IOException e) { throw e; }')).includes('catch-rethrow'));
+  });
   test('preserves a rethrow before a sibling Python handler', () => {
     for (const statement of ['raise', 'raise e']) {
       const block = ['  except PermissionError as e:', '    ' + statement];
@@ -1377,6 +1389,12 @@ describe('comments inside TOML strings and Terraform and Perl heredocs (#483)', 
     assert.deepEqual(findings('a.pl', 'my $n = $#list; # Let me check'), ['narration-comment:1']);
     assert.deepEqual(findings('a.pl', 'my $x = 1;# print <<EOT;', '# Let me check'), ['narration-comment:2']);
   });
+});
+
+test('catch-rethrow compares the whole name, with the `$` (#477)', () => {
+  assert.deepEqual(ruleIds('a.js', lines('try { run(); } catch (err) { throw $err; }')), []);
+  assert.deepEqual(ruleIds('a.js', lines('try { run(); } catch ($err) { throw $err; }')), ['catch-rethrow']);
+  assert.deepEqual(ruleIds('a.php', lines('<?php', 'try { run(); } catch (Exception $e) { throw $e; }')), ['catch-rethrow']);
 });
 
 describe('Groovy triple-quoted strings (#557)', () => {
