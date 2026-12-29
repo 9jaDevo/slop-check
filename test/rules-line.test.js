@@ -202,6 +202,8 @@ describe('chat-citation', () => {
       '// Retries are capped at 5 【4†source】',
       '# see turn0search3',
       'see turn1view0 and turn2file1',
+      'Node 20 is supported citeturn0search1.',
+      'see fileciteturn1view0 and navlistturn2file1',
       'oaicite',
     ]) {
       assertFlags('chat-citation', 'src/a.js', line);
@@ -211,7 +213,7 @@ describe('chat-citation', () => {
   });
 
   test('leaves ordinary words, tests, fixtures and HTML page text alone', () => {
-    for (const line of ['turn2', 'return0', 'turn0search']) {
+    for (const line of ['turn2', 'return0', 'return0news1', 'reciteturn0search1', 'turn0search']) {
       assertClean('chat-citation', 'src/a.js', line);
     }
     assertClean('chat-citation', 'test/a.js', ':contentReference[oaicite:2]');
