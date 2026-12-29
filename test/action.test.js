@@ -63,7 +63,7 @@ test('pull_request uses the PR base sha and writes summary and output', async (t
   assert.match(summary, /Slop score: 25\/100/);
   assert.match(summary, /empty-catch/);
   assert.ok(summary.includes(baseSha.slice(0, 7)));
-  assert.equal(readFileSync(env.GITHUB_OUTPUT, 'utf8'), 'score=25\nfindings=1\nlabel=Needs a once-over\nhigh=1\nmedium=0\nlow=0\npassed=true\n');
+  assert.equal(readFileSync(env.GITHUB_OUTPUT, 'utf8'), 'score=25\nfindings=1\nlabel=Needs a once-over\nhigh=1\nmedium=0\nlow=0\npassed=true\nsuppressed=0\nsuppressed-files=0\nbaselined=\n');
   assert.equal(existsSync(join(repo, 'slop.sarif')), false);
 });
 
@@ -130,6 +130,7 @@ test('baseline input overrides config and the summary counts hidden findings', a
   const check = () => runAction({ env, cwd: repo, fetchFn: fakeFetch([]).fetchFn });
   assert.deepEqual(await quietly(check), { score: 0, failed: false });
   assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /Baseline hid 1 finding\./);
+  assert.match(readFileSync(env.GITHUB_OUTPUT, 'utf8'), /^baselined=1$/m);
   writeFileSync(config, '{"baseline":"missing.json"}');
   env.INPUT_BASELINE = 'known.json';
   assert.deepEqual(await quietly(check), { score: 0, failed: false });
@@ -1374,7 +1375,7 @@ test('the action entry runs even when its path goes through a symlink', (t) => {
     env: { ...process.env, ...env, GITHUB_WORKSPACE: repo },
     encoding: 'utf8',
   });
-  assert.equal(readFileSync(env.GITHUB_OUTPUT, 'utf8'), 'score=25\nfindings=1\nlabel=Needs a once-over\nhigh=1\nmedium=0\nlow=0\npassed=true\n');
+  assert.equal(readFileSync(env.GITHUB_OUTPUT, 'utf8'), 'score=25\nfindings=1\nlabel=Needs a once-over\nhigh=1\nmedium=0\nlow=0\npassed=true\nsuppressed=0\nsuppressed-files=0\nbaselined=\n');
 });
 
 for (const scenario of ['found', 'missing', 'rate limited', 'foreign host', 'cycle', 'repository id path']) {
@@ -1642,7 +1643,7 @@ test('merge_group uses merge_group.base_sha even without a main or master branch
   assert.match(summary, /Slop score: 25\/100/);
   assert.match(summary, /empty-catch/);
   assert.ok(summary.includes(baseSha.slice(0, 7)));
-  assert.equal(readFileSync(env.GITHUB_OUTPUT, 'utf8'), 'score=25\nfindings=1\nlabel=Needs a once-over\nhigh=1\nmedium=0\nlow=0\npassed=true\n');
+  assert.equal(readFileSync(env.GITHUB_OUTPUT, 'utf8'), 'score=25\nfindings=1\nlabel=Needs a once-over\nhigh=1\nmedium=0\nlow=0\npassed=true\nsuppressed=0\nsuppressed-files=0\nbaselined=\n');
 });
 
 test('merge_group with a missing base_sha fails with the fetch-depth hint (#50)', async (t) => {
@@ -1932,7 +1933,7 @@ test('an untracked file a workflow step wrote is not scored as part of the pull 
   assert.deepEqual(result, { score: 25, failed: false });
   const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
   assert.doesNotMatch(summary, /build-output\.js/);
-  assert.equal(readFileSync(env.GITHUB_OUTPUT, 'utf8'), 'score=25\nfindings=1\nlabel=Needs a once-over\nhigh=1\nmedium=0\nlow=0\npassed=true\n');
+  assert.equal(readFileSync(env.GITHUB_OUTPUT, 'utf8'), 'score=25\nfindings=1\nlabel=Needs a once-over\nhigh=1\nmedium=0\nlow=0\npassed=true\nsuppressed=0\nsuppressed-files=0\nbaselined=\n');
 });
 
 test('an uncommitted edit to a tracked file from an earlier step is not scored (#247)', async (t) => {
@@ -1943,6 +1944,20 @@ test('an uncommitted edit to a tracked file from an earlier step is not scored (
   const result = await quietly(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
   assert.deepEqual(result, { score: 0, failed: false });
   assert.doesNotMatch(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /empty-catch/);
+});
+
+test('the outputs say how many findings the markers hid (#722)', async (t) => {
+  const { repo, env } = setup(t);
+  git(repo, 'reset', '-q', '--hard', 'main');
+  commitFile(repo, 'clean.js', 'export const answer = 42;\n');
+  commitFile(repo, 'clean.js', 'try {\n  run();\n} catch (e) {} // slop-check-ignore empty-catch\n');
+  const result = await quietly(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.deepEqual(result, { score: 0, failed: false });
+  const output = readFileSync(env.GITHUB_OUTPUT, 'utf8');
+  assert.match(output, /^suppressed=1$/m);
+  assert.match(output, /^suppressed-files=0$/m);
+  assert.match(output, /^baselined=$/m);
+  assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /Markers hid 1 finding\./);
 });
 
 test('a formatter that ran before the Action does not move findings or hide them (#247)', async (t) => {
@@ -2028,7 +2043,7 @@ test('a rule set to "warn" emits ::notice and does not fail max-score or fail-on
   assert.doesNotMatch(output, /^::error file=old\.js/m);
   assert.equal(
     readFileSync(env.GITHUB_OUTPUT, 'utf8'),
-    'score=0\nfindings=1\nlabel=Hand-written\nhigh=0\nmedium=0\nlow=0\npassed=true\n',
+    'score=0\nfindings=1\nlabel=Hand-written\nhigh=0\nmedium=0\nlow=0\npassed=true\nsuppressed=0\nsuppressed-files=0\nbaselined=\n',
   );
   assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /\[warn\] Error swallowed/);
 });

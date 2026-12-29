@@ -151,7 +151,9 @@ To check an edited title or description, add `edited` to the workflow's `pull_re
 Outputs: `score`, `findings` (the number of findings), `label` (for example
 `Mostly human`) and, when `sarif-file` is set, `sarif-file` (the absolute path of the report).
 Since v1.9.0: `high`, `medium` and `low` (the number of findings of each level, without `"warn"` rules) and `passed`
-(`true` or `false`, after `max-score` and `fail-on`). Give the step an `id`, such as `id: slop`, to
+(`true` or `false`, after `max-score` and `fail-on`). Since v1.12.0: `suppressed` (findings that `slop-check-ignore`
+markers hid), `suppressed-files` (files that a `slop-check-ignore-file` marker skipped) and `baselined` (findings that
+the baseline hid, empty without a baseline). Give the step an `id`, such as `id: slop`, to
 read them in later steps as `${{ steps.slop.outputs.score }}`. A later step runs after a failed check only
 with a condition such as `if: always() && steps.slop.outputs.high > 0`. After a usage or Git error the outputs
 are empty. Pull requests from forks get a read-only token, so they get the job summary but no comment.
@@ -356,8 +358,10 @@ toward the score, `--max-score` or `--fail-on`. In the Action, the same holds fo
 
 `ignore` supports `**`, `*` and `?` glob patterns. You can use folder names such as
 `docs` or `docs/` to ignore a folder and its contents at any depth, or explicit
-patterns such as `./docs/**` and `/docs/**`. `/docs/` and `./docs/` match only the
-folder at the root. A folder path with a slash, such as `src/legacy` or `src/*`,
+patterns such as `./docs/**` and `/docs/**`. A leading `/` or `./` anchors a name or
+folder to the repo root, so `/docs/`, `./docs/`, `/index.js` and `./index.js`
+match only at the root while `index.js` matches at any depth. A folder path with
+a slash, such as `src/legacy` or `src/*`,
 matches that folder and every file under it. A leading `!` in `ignore` takes matching
 paths back out of the built-in ignore list and earlier `ignore` entries, for example
 `"ignore": ["!tools/build/**"]`. That also brings back a `node_modules` folder inside it.
@@ -883,7 +887,12 @@ line. The level is `error` for weight 5 and above, `warning` for 3 and above, el
 `high`, `medium` and `low`. Each rule links to its section in [docs/rules.md](docs/rules.md).
 
 Code scanning compares a pull request's alerts with the base branch's, so use the Action with `scope: all`, on
-pull requests and on pushes to the default branch:
+pull requests and on pushes to the default branch.
+
+Even with `scope: all`, the Action compares the pull request's config with its base.
+Use `fetch-depth: 0` so the base commit is available. To check the setup, change
+`.slopcheckrc.json` in a pull request. The job should report the config change
+without warning that it cannot find the base history.
 
 ```yaml
 name: slop-check
@@ -901,6 +910,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: tisankanj/slop-check@v1
         id: slop
         with:

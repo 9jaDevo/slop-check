@@ -7,10 +7,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
-- New `sandbox-path` rule, on by default with a medium weight, flags chat sandbox links and paths such as
-  `sandbox:/mnt/data/report.csv`, `'/mnt/data/'` and `'/mnt/user-data/outputs/'` outside test files and <!-- slop-check-ignore sandbox-path -->
-  fixtures, so a score can go up
-  ([#747](https://github.com/tisankanj/slop-check/pull/747), [@delinquentq](https://github.com/delinquentq)).
+- The Action writes `suppressed`, `suppressed-files` and `baselined` outputs, so a workflow can tell when a pull
+  request silenced findings
+  ([#757](https://github.com/tisankanj/slop-check/pull/757), [@cxi09l](https://github.com/cxi09l)).
+- `debug-leftover` flags debugger calls in C#, Go, Dart and PowerShell, such as `Debugger.Break();` and
+  `Wait-Debugger`, so a score can go up
+  ([#706](https://github.com/tisankanj/slop-check/pull/706), [@binaryguru101](https://github.com/binaryguru101)).
 - `placeholder-code` also flags Go `panic("implement me")` and `panic("TODO: implement")` stubs outside test files,
   so a score can go up
   ([#667](https://github.com/tisankanj/slop-check/pull/667), [@ayamzbalie](https://github.com/ayamzbalie)).
@@ -20,6 +22,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- The README workflow for GitHub code scanning uses `fetch-depth: 0`, so a pull request gets the notice about a
+  changed config and no warning about missing history
+  ([#707](https://github.com/tisankanj/slop-check/pull/707), [@binaryguru101](https://github.com/binaryguru101)).
+- `placeholder-code` no longer flags a sentence that starts with `...`, such as
+  `// ... other props are passed through`
+  ([#704](https://github.com/tisankanj/slop-check/pull/704), [@omerdeb](https://github.com/omerdeb)).
+- `empty-catch` accepts a comment right after the closing brace, such as `// ignore: empty_catches`, like a comment
+  inside the block
+  ([#701](https://github.com/tisankanj/slop-check/pull/701), [@omerdeb](https://github.com/omerdeb)).
+- A leading `/` or `./` ties a plain file or folder name such as `/index.js` to the root of the repository, in
+  `ignore`, `--ignore` and `overrides`. It used to match at any depth, so more files can be checked now
+  ([#697](https://github.com/tisankanj/slop-check/pull/697), [@omerdeb](https://github.com/omerdeb)).
 - An apostrophe in a plain YAML or Makefile value, such as `Don't skip tests`, no longer hides the comment after it
   ([#690](https://github.com/tisankanj/slop-check/pull/690), [@omerdeb](https://github.com/omerdeb)).
 - Dart raw strings such as `r'C:\'` read a backslash as plain text, so the comment after one is no longer lost
