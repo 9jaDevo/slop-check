@@ -524,6 +524,41 @@ Run `npm install`, then `npm test`.
 `Let me ...` and `I've added ...` are not flagged in Markdown: they are normal in a blog post.
 `Of course, this is optional.` is not flagged either.
 
+## sandbox-path
+
+Medium. On by default. Skips test files and fixtures. Reads code, Markdown, text files and commit
+messages; in HTML, Vue, Svelte and Astro files it reads script and style blocks and comments, not
+the page text.
+
+Catches links and paths into a chat code sandbox:
+
+- a `sandbox:/mnt/` link (also `sandbox:///mnt/`), such as `[report](sandbox:/mnt/data/report.csv)`;
+- a quoted path that starts with `/mnt/data/` or `/mnt/user-data/outputs/`.
+
+Other `/mnt` paths such as `/mnt/nfs/report.csv`, unquoted `/mnt/data/` mentions, and the word
+`sandbox` on its own are not flagged, and neither is a container volume such as
+`"/mnt/data/pg:/var/lib/data"`. A team that really mounts `/mnt/data` can turn the rule off with
+`overrides` in `.slopcheckrc.json`.
+
+Why: a chat with a code sandbox hands out `sandbox:/mnt/...` links and writes to `/mnt/data/` or
+`/mnt/user-data/outputs/`. Pasted into a project, the link is dead and the path does not exist.
+
+```markdown
+<!-- Bad -->
+Download the [report](sandbox:/mnt/data/report.csv).
+
+<!-- Good -->
+Download the [report](docs/report.csv).
+```
+
+```python
+# Bad
+df.to_csv('/mnt/data/report.csv')
+
+# Good
+df.to_csv(output_path)
+```
+
 ## disclaimer-comment
 
 Medium. On by default.

@@ -144,6 +144,11 @@ test('chat-citation runs on commit messages', () => {
   assert.deepEqual(ruleIds('fix: keep retries capped', DEFAULT_RULES), []);
 });
 
+test('sandbox-path runs on commit messages', () => {
+  assert.deepEqual(ruleIds('docs: link [report](sandbox:/mnt/data/report.csv)', DEFAULT_RULES), ['sandbox-path']);
+  assert.deepEqual(ruleIds('docs: describe container sandbox', DEFAULT_RULES), []);
+});
+
 test('code rules do not run on commit messages', () => {
   assert.deepEqual(ruleIds('fix: remove debugger; and console.log("debug", x)', DEFAULT_RULES), []);
 });

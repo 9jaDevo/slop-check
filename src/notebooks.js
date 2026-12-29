@@ -11,6 +11,25 @@ const aliases = {
   typescript: 'ts',
 };
 
+// Cell magics that name another language, and those that run the cell in the kernel language.
+const magicExtensions = {
+  bash: 'sh', javascript: 'js', js: 'js', perl: 'pl', python: 'py', python3: 'py', ruby: 'rb', sh: 'sh', sql: 'sql',
+};
+const kernelMagics = ['capture', 'prun', 'time', 'timeit'];
+
+// The path that names the language of a cell, or null when its magic is not known. It starts with the
+// path of the notebook, so a cell of a test notebook stays test code.
+function cellLanguagePath(path, kernelPath, firstLine) {
+  if (!firstLine.startsWith('%%')) return kernelPath;
+  const words = firstLine.slice(2).trim().split(/\s+/);
+  const magic = words[0].toLowerCase();
+  if (kernelMagics.includes(magic)) return kernelPath;
+  if (magic === 'writefile' && words.length > 1) {
+    return `${path}/${words.at(-1).replace(/["']/g, '')}`;
+  }
+  return Object.hasOwn(magicExtensions, magic) ? `${path}.${magicExtensions[magic]}` : null;
+}
+
 // The code cells of `cells` that are not in `baseCells`. Only the source is compared: outputs and
 // execution counts change on every run. A copy of a cell counts as new.
 export function changedCells(cells, baseCells) {
@@ -51,8 +70,10 @@ export function readNotebook(path, lines) {
       source = source.join('');
     }
     if (typeof source !== 'string') continue;
+    const languagePath = cellLanguagePath(path, cellPath, source.split(/\r?\n/, 1)[0]);
+    if (!languagePath || !getLanguage(languagePath)) continue;
     const lines = source.split(/\r?\n/).map((text, index) => ({ text, number: index + 1 }));
-    files.push({ path: cellPath, lines, cell: index + 1 });
+    files.push({ path: languagePath, lines, cell: index + 1 });
   }
-  return { files };
+  return { files, path: cellPath };
 }

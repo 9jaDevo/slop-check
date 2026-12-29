@@ -118,6 +118,67 @@ const CHAT_CITATIONS = [
   /\bturn\d+(?:search|view|news|file)\d+\b/i,
 ];
 
+// Links and paths into a chat code sandbox (ChatGPT /mnt/data, Claude /mnt/user-data/outputs).
+// Pasted into a project, the link is dead and the path does not exist.
+const SANDBOX_LINK = /\bsandbox:\/(?:\/\/)?mnt\//i;
+// A container volume such as `/mnt/data/pg:/var/lib/data` names a real folder.
+const SANDBOX_PATH_PREFIX = /^\/mnt\/(?:data|user-data\/outputs)\/(?!.*:\/)/;
+const QUOTE_PREFIX = /(?:^|[^\w$])(?:[rRbBuUfFeEnN]|[rR][bBfFuU]|[bBfFuU][rR])$/;
+
+function hasQuotedSandboxPath(text) {
+  if (!text.includes('/mnt/')) {
+    return false;
+  }
+  for (let i = 0; i < text.length; i += 1) {
+    const quote = text[i];
+    if (quote !== '\'' && quote !== '"' && quote !== '`') {
+      continue;
+    }
+    // An apostrophe in prose (`don't`, `users'`) does not open a quoted path.
+    if (quote === '\'' && i > 0 && /[A-Za-z]/.test(text[i - 1]) && !QUOTE_PREFIX.test(text.slice(0, i))) {
+      continue;
+    }
+    let openLen = 1;
+    if ((quote === '"' || quote === '\'') && text.startsWith(quote.repeat(3), i)) {
+      openLen = 3;
+    } else if (quote === '`') {
+      while (text[i + openLen] === '`') {
+        openLen += 1;
+      }
+    }
+    const delimiter = quote.repeat(openLen);
+    let j = i + openLen;
+    let closed = false;
+    while (j < text.length) {
+      if (quote !== '`' && openLen === 1 && text[j] === '\\') {
+        j += 2;
+        continue;
+      }
+      if (text.startsWith(delimiter, j)) {
+        closed = true;
+        break;
+      }
+      j += 1;
+    }
+    if (!closed) {
+      continue;
+    }
+    const inner = text.slice(i + openLen, j);
+    if (SANDBOX_PATH_PREFIX.test(inner) || hasQuotedSandboxPath(inner)) {
+      return true;
+    }
+    i = j + openLen - 1;
+  }
+  return false;
+}
+
+function hasSandboxPath(text) {
+  if (!text.includes('/mnt/')) {
+    return false;
+  }
+  return SANDBOX_LINK.test(text) || hasQuotedSandboxPath(text);
+}
+
 const PLACEHOLDER_CODE = [
   /^(?:\.{3}|…)\s*[([]?\s*(?:rest of|keep (?:the )?rest)\b/i,
   /^(?:\.{3}|…)\s*[([]?\s*(?:existing|remaining|other|previous|unchanged)\s+(?:code|methods?|functions?|fields?|properties|props|imports?|exports?|styles?|routes?|handlers?|tests?|cases?|steps?|items?|options?|config|configuration|setup|logic|implementation|helpers?|components?|modules?|classes?|types?|interfaces?|endpoints?|rules?|lines?|statements?|checks?|validators?|middleware|hooks?|reducers?|actions?|selectors?|columns?|rows?|tables?|queries|schemas?|models?|views?|templates?|blocks?|sections?|branches?|args?|arguments?|params?|parameters?|vars?|variables?|constants?|definitions?|declarations?|members?|attributes?|entries|values?|keys?|elements?|nodes?|tokens?|patterns?|callbacks?|listeners?|events?|commands?|tasks?|jobs?|stages?|targets?|deps|dependencies|plugins?|presets?|scripts?|files?|paths?|headers?|body|content|markup|html|css|jsx|tsx|stuff)(?:,?\s*[([]?(?:(?:remains?|stays?|is|are|goes)\s+)?(?:the same|unchanged|as[- ]is|here|above|below))?\s*[)\]]?\s*(?:\.{1,3}|…)?$/i,
@@ -1599,6 +1660,16 @@ export const RULES = [
     // check.js marks lines inside a code fence; a sample there is not the assistant talking.
     // With --stdin the fences above a diff are unknown, so the rule stays silent there.
     check: (ctx) => ctx.fenceKnown !== false && !ctx.inFence && CHAT_REPLY.test(ctx.text.trimStart()),
+  },
+  {
+    id: 'sandbox-path',
+    weight: MEDIUM,
+    defaultOn: true,
+    scope: 'line',
+    message: 'Link or path into a chat sandbox.',
+    appliesTo: (file) => !file.isTest && !file.isFixture,
+    // The page text of an HTML file is content, so only its comments are read.
+    check: (ctx) => hasSandboxPath(ctx.isMarkup ? ctx.comment ?? '' : ctx.text),
   },
   {
     id: 'disclaimer-comment',

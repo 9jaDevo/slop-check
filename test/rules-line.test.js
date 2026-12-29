@@ -221,6 +221,66 @@ describe('chat-citation', () => {
   });
 });
 
+describe('sandbox-path', () => {
+  test('flags sandbox links and quoted sandbox paths in code, Markdown and text files', () => {
+    for (const line of [
+      'Download the [report](sandbox:/mnt/data/report.csv).',
+      'sandbox:/mnt/user-data/outputs/chart.png',
+      'sandbox:///mnt/data/report.csv',
+      "df.to_csv('/mnt/data/report.csv')",
+      'df.to_csv("/mnt/data/report.csv")',
+      'const path = `/mnt/data/${name}.csv`;',
+      "f'/mnt/data/{name}.csv'",
+      'r"/mnt/data/report.csv"',
+      "os.path.join('/mnt/data/', filename)",
+      "out = '/mnt/user-data/outputs/summary.pdf'",
+      'out = "/mnt/user-data/outputs/"',
+      '"""/mnt/data/report.csv"""',
+      'See `/mnt/data/report.csv` for details.',
+      "# Don't read '/mnt/data/report.csv' in production",
+      `exec("cat '/mnt/data/report.csv'")`,
+    ]) {
+      assertFlags('sandbox-path', 'src/a.py', line);
+      assertFlags('sandbox-path', 'README.md', line);
+      assertFlags('sandbox-path', 'notes.txt', line);
+    }
+    assert.deepEqual(ruleIds('README.md', ['Download the [report](sandbox:/mnt/data/report.csv).'], DEFAULT_RULES), ['sandbox-path']);
+    assert.deepEqual(ruleIds('a.py', ["df.to_csv('/mnt/data/report.csv')"], DEFAULT_RULES), ['sandbox-path']);
+    assert.deepEqual(ruleIds('a.html', ['<!-- sandbox:/mnt/data/report.csv -->'], DEFAULT_RULES), ['sandbox-path']);
+    assert.deepEqual(ruleIds('a.vue', ['<script>', "const p = '/mnt/data/report.csv';", '</script>'], DEFAULT_RULES), ['sandbox-path']);
+  });
+
+  test('does not flag other /mnt paths, the word sandbox, unquoted paths, tests, fixtures or HTML page text', () => {
+    for (const line of [
+      "df.to_csv('/mnt/nfs/report.csv')",
+      "df.to_csv('/mnt/data_backup/report.csv')",
+      "df.to_csv('/mnt/data')",
+      "df.to_csv('/mnt/user-data/uploads/report.csv')",
+      "df.to_csv('/mnt/user-data/outputs')",
+      "const p = '/var/mnt/data/report.csv';",
+      "const url = 'https://example.com/mnt/data/report.csv';",
+      'A container sandbox: see the docs.',
+      'mysandbox:/mnt/data/report.csv',
+      'sandbox:/tmp/report.csv',
+      'sandbox: /mnt/data/report.csv',
+      'Mount the drive at /mnt/data/ on the host.',
+      'cp "$ROOT"/mnt/data/report.csv "$DEST"',
+      "cp '$ROOT'/mnt/data/report.csv '$DEST'",
+      'msg = "See /mnt/data/report.csv for details"',
+      '- "/mnt/data/pg:/var/lib/postgresql/data"',
+    ]) {
+      assertClean('sandbox-path', 'src/a.py', line);
+      assertClean('sandbox-path', 'README.md', line);
+    }
+    assertClean('sandbox-path', 'test/a.py', "df.to_csv('/mnt/data/report.csv')");
+    assertClean('sandbox-path', 'src/a.test.js', 'Download the [report](sandbox:/mnt/data/report.csv).');
+    assertClean('sandbox-path', 'test/fixtures/a.py', "df.to_csv('/mnt/data/report.csv')");
+    assertClean('sandbox-path', 'fixtures/report.md', 'Download the [report](sandbox:/mnt/data/report.csv).');
+    assertClean('sandbox-path', 'src/a.html', '<a href="sandbox:/mnt/data/report.csv">report</a>');
+    assertClean('sandbox-path', 'src/a.vue', '<a href="sandbox:/mnt/data/report.csv">report</a>');
+  });
+});
+
 describe('focused-test', () => {
   test('flags focused RSpec blocks and metadata', () => {
     for (const line of [
