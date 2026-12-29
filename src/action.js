@@ -96,6 +96,7 @@ function requirePullRequestHead(eventName, event, root) {
     'under pull_request_target, HEAD is not the pull request head commit or a merge that contains it, '
     + 'so the pull request would not be checked. '
     + 'Give actions/checkout ref: ${{ github.event.pull_request.head.sha }} and fetch-depth: 0. '
+    + 'For a fork, actions/checkout v7 also needs allow-unsafe-pr-checkout: true, and then no other step may run its code. '
     + 'slop-check only reads files and never runs the pull request code.',
   );
 }

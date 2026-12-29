@@ -91,6 +91,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- The `pull_request_target` recipe in the README sets `allow-unsafe-pr-checkout: true`, which
+  `actions/checkout@v7` needs for a fork, and explains the risk. The error message names it too
+  ([#636](https://github.com/tisankanj/slop-check/pull/636), [@tisankanj](https://github.com/tisankanj)).
 - `--staged`, `A..B` ranges and the Action read all changed files with a few Git calls and not one
   per file, so a change with hundreds of files is checked much faster
   ([#628](https://github.com/tisankanj/slop-check/pull/628), [@tisankanj](https://github.com/tisankanj)).

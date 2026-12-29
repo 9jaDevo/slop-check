@@ -747,7 +747,7 @@ test('pull_request_target with the base branch checked out fails instead of repo
     process.stdout.write = write;
   }
   assert.deepEqual(result, { score: null, failed: true, exitCode: 2 });
-  assert.match(lines.join(''), /::error::slop-check: .*pull_request_target.*github\.event\.pull_request\.head\.sha/);
+  assert.match(lines.join(''), /::error::slop-check: .*pull_request_target.*github\.event\.pull_request\.head\.sha.*allow-unsafe-pr-checkout: true/);
   assert.deepEqual(calls.map(({ method }) => method), ['GET']);
   assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /slop-check could not check this change/);
   assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /pull_request_target/);
