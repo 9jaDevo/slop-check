@@ -244,6 +244,18 @@ test('baseline count survives a shortened Markdown report', () => {
   assert.match(md, /2000 high, 0 medium, 0 low\./);
 });
 
+test('failed limits survive both ways of shortening Markdown', () => {
+  const result = { ...RESULT, findings: Array(2000).fill(RESULT.findings[0]) };
+  const limits = { maxScore: 0, scoreLimitHit: true, failOn: 'medium', failOnHit: true };
+  const summary = formatMarkdown(result, { ...limits, maxBytes: 1000 });
+  assert.ok(Buffer.byteLength(summary) <= 1000);
+  for (const report of [formatMarkdown(result, limits), summary]) {
+    assert.match(report, /report cut short/);
+    assert.match(report, /max-score 0.*fail-on medium/);
+  }
+  assert.equal(formatMarkdown(RESULT, { maxScore: 7, failOn: null }), formatMarkdown(RESULT));
+});
+
 test('markdown summary preserves the complete report beyond the comment limit', () => {
   const findings = Array.from({ length: 2000 }, (_, index) => ({ ...RESULT.findings[0], line: index + 1 }));
   const md = formatMarkdown({ ...RESULT, findings }, { maxBytes: 1024 * 1024 - 1 });

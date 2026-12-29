@@ -404,6 +404,18 @@ test("comment: 'False' and 'FALSE' make no requests", async (t) => {
   }
 });
 
+test('the summary and PR comment name both failed limits from config and inputs', async (t) => {
+  const { repo, env } = setup(t, { inputs: { 'INPUT_FAIL-ON': 'medium' } });
+  commitFile(repo, '.slopcheckrc.json', JSON.stringify({ maxScore: 0 }));
+  const { calls, fetchFn } = fakeFetch([]);
+  const result = await quietly(() => runAction({ env, fetchFn, cwd: repo }));
+  assert.equal(result.failed, true);
+  const comment = calls.find((call) => call.method === 'POST').body.body;
+  for (const report of [comment, readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8')]) {
+    assert.match(report, /max-score 0.*fail-on medium/);
+  }
+});
+
 test('a score above max-score fails', async (t) => {
   const { repo, env } = setup(t, { inputs: { 'INPUT_MAX-SCORE': '10', INPUT_COMMENT: 'false' } });
   const result = await quietly(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
@@ -1221,6 +1233,9 @@ test('fail-on fails the job on a high finding even when the score is under max-s
   assert.deepEqual(result, { score: 25, failed: true });
   assert.match(output, /::error::A high finding is at or above fail-on high\./);
   assert.doesNotMatch(output, /is above max-score/);
+  const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
+  assert.match(summary, /fail-on high/);
+  assert.doesNotMatch(summary, /max-score/);
   const actionOutput = readFileSync(env.GITHUB_OUTPUT, 'utf8');
   assert.match(actionOutput, /^high=1$/m);
   assert.match(actionOutput, /^medium=0$/m);

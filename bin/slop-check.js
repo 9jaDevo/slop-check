@@ -312,7 +312,7 @@ function selectedReport(result, flags, options) {
     return lines.map((line) => `${line}\n`).join('');
   }
   if (flags.format === 'sarif') return formatSarif(result, { version: readVersion() });
-  if (flags.format === 'markdown') return formatMarkdown(result, { version: readVersion() });
+  if (flags.format === 'markdown') return formatMarkdown(result, { ...options, version: readVersion() });
   if (flags.format === 'junit') return formatJunit(result);
   if (flags.json) return formatJson(result, options);
   if (flags.badge) return `${badgeMarkdown(result.score, result.color)}\n`;
@@ -553,7 +553,7 @@ function main() {
     }
   }
 
-  const options = { maxScore, failOn, passed, scoreLimitHit, stats: flags.stats };
+  const options = { maxScore, failOn, passed, scoreLimitHit, failOnHit, stats: flags.stats };
   if (flags.output !== undefined) {
     writeReport(flags.output, selectedReport(result, flags, options));
   }

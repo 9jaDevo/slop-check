@@ -53,6 +53,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- Markdown reports, job summaries and pull request comments name each failed limit
+  (`max-score`, `fail-on` or both), even when the report is cut short
+  ([#558](https://github.com/tisankanj/slop-check/pull/558), [@Pybsama](https://github.com/Pybsama)).
 - On a pull request, the Action compares a merge commit with its first parent, so commits others
   merged into the base branch are no longer scored as part of the pull request
   ([#580](https://github.com/tisankanj/slop-check/pull/580), [@shiwng](https://github.com/shiwng)).

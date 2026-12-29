@@ -143,6 +143,17 @@ test('--max-score fails when the score is above it', (t) => {
   assert.doesNotMatch(pass.stdout, /above the limit/);
 });
 
+test('Markdown names only the limits that failed', (t) => {
+  const dir = makeDirtyBranch(t);
+  const markdown = (...args) => run(dir, ['--format', 'markdown', ...args]).stdout;
+  assert.match(markdown('--max-score', '0'), /max-score 0/);
+  const severity = markdown('--max-score', '25', '--fail-on', 'high');
+  assert.match(severity, /fail-on high/);
+  assert.doesNotMatch(severity, /max-score/);
+  assert.match(markdown('--max-score', '0', '--fail-on', 'medium'), /max-score 0.*fail-on medium/);
+  assert.equal(markdown('--max-score', '25'), markdown());
+});
+
 test('--max-score explains the failure on stderr for machine-readable output', (t) => {
   const dir = makeDirtyBranch(t);
   for (const args of [['--format', 'gitlab'], ['--format', 'github'], ['--format', 'sarif'], ['--format', 'markdown'], ['--badge'], ['--json']]) {
