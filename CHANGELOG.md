@@ -70,6 +70,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- Block comments in Swift and Dart now nest like Rust, Kotlin and Scala, so inner `*/` markers no
+  longer end the outer comment early or let text inside it open a string or trigger findings
+  ([#618](https://github.com/tisankanj/slop-check/issues/618), [@omerdeb](https://github.com/omerdeb)).
 - `--path`, `--stdin-filename` and the Action's `config` input find their files when the folder is
   written in another way, such as a short name on Windows or another letter case on macOS
   ([#616](https://github.com/tisankanj/slop-check/pull/616), [@tisankanj](https://github.com/tisankanj)).

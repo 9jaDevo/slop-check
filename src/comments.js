@@ -40,7 +40,7 @@ const RAW_TRIPLE_QUOTE_EXTENSIONS = new Set(['kt', 'kts', 'scala', 'cs', ...FSHA
 // `@"..."` runs over many lines, and a backslash in it is plain text.
 const VERBATIM_STRING_EXTENSIONS = new Set(['cs', ...FSHARP_EXTENSIONS]);
 const GROOVY_EXTENSIONS = new Set(['groovy', 'gradle']);
-const NESTED_COMMENT_EXTENSIONS = new Set(['rs', 'kt', 'kts', 'scala']);
+const NESTED_COMMENT_EXTENSIONS = new Set(['rs', 'kt', 'kts', 'scala', 'swift', 'dart']);
 export const PHP_EXTENSIONS = new Set(['php', 'phtml']);
 const BACKTICK_EXTENSIONS = new Set(['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'go']);
 

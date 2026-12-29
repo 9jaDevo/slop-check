@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getComment, readHtmlComments, readTestCode } from '../src/comments.js';
+import { getComment, readHtmlComments, readTestCode, scanSlashBlock } from '../src/comments.js';
 
 test('finds a slash comment at the start of a line', () => {
   assert.equal(getComment('// hi', 'slash'), 'hi');
@@ -677,5 +677,15 @@ test('an apostrophe in a tag or an unquoted value does not hide the comments aft
     const state = {};
     readHtmlComments(line, state);
     assert.deepEqual(readHtmlComments('<!-- note -->', state).comments, ['note'], line);
+  }
+});
+
+test('nested block comments in Swift and Dart end only at the outer close', () => {
+  for (const ext of ['swift', 'dart']) {
+    const inner = scanSlashBlock('/* outer /* inner */ still inside', 2, ext);
+    assert.deepEqual(inner, { closeAt: -1, depth: 1 }, ext);
+    const outer = scanSlashBlock('still inside */ // after', 0, ext, inner.depth);
+    assert.equal(outer.depth, 0, ext);
+    assert.equal(outer.closeAt, 13, ext);
   }
 });
