@@ -1262,6 +1262,13 @@ describe('block comments before multiline strings (#365)', () => {
     assert.deepEqual(placeholderLines('a.scala', '/* outer /* inner */', 'use """ for raw */', '// your code here'), [3]);
   });
 
+  test('ends a nested Swift or Dart comment at its own close marker (#618)', () => {
+    assert.deepEqual(placeholderLines('a.swift', '/* Old code /* with a note */', 'let page = """', '*/', '// your code here'), [4]);
+    for (const path of ['a.swift', 'a.dart']) {
+      assert.deepEqual(placeholderLines(path, '/* Old code /* with a note */', '// TODO: implement', '*/', '// your code here'), [4], path);
+    }
+  });
+
   test('does not read a backtick in the text after a JSX comment', () => {
     assert.deepEqual(placeholderLines('a.jsx', '<p>', '{/* a', 'b */} Press the ` key', '</p>', '// your code here'), [5]);
   });
