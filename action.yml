@@ -71,7 +71,7 @@ outputs:
   passed:
     description: true or false, whether the run passed the max-score and fail-on gates.
   suppressed:
-    description: The number of findings an slop-check-ignore marker hid.
+    description: The number of findings a slop-check-ignore marker hid.
   suppressed-files:
     description: The number of files a slop-check-ignore-file marker skipped whole.
   baselined:
