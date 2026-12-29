@@ -85,7 +85,7 @@ function hasPlaceholderTestCall(code) {
 // own line is not read: skipped tests and abstract hooks are written that way by hand.
 const PYTHON_TEST_HEADER = /^(\s*)(?:async\s+)?def\s+test_\w*\s*\([^)]*\)\s*(?:->\s*[^:]+)?:\s*$/;
 const PYTHON_ONE_LINE_PASS = /^(\s*)(?:async\s+)?def\s+test_\w*\s*\([^)]*\)\s*(?:->\s*[^:]+)?:\s*pass\s*$/;
-const PYTHON_ONLY_STATEMENT = /^\s*assert True\s*$/;
+const PYTHON_ONLY_STATEMENT = /^\s*(?:assert True|self\.assertTrue\(\s*True\s*\))\s*$/;
 const MAX_ONE_LINE_TEST_INDENT = 4;
 
 function indentOf(text) {
