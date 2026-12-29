@@ -102,6 +102,16 @@ describe('placeholder-code', () => {
     assertClean('placeholder-code', 'a.js', 'const rest = code.slice(1)');
     assertClean('placeholder-code', 'a.js', '// rest of the list is sorted below');
     assertClean('placeholder-code', 'a.js', '// The rest of the code runs after login.');
+    assertClean('placeholder-code', 'a.js', '// ... other props are passed through');
+    assertClean('placeholder-code', 'a.js', '// ... existing users are migrated later');
+    assertClean('placeholder-code', 'a.js', '// ... previous value is kept');
+    assertClean('placeholder-code', 'a.js', '// ... existing code paths are kept for old clients');
+    assertFlags('placeholder-code', 'a.js', '// ... other methods');
+    for (const stub of ['unchanged ...', '(unchanged)', 'existing code here', 'existing code remains the same', 'existing code, unchanged',
+      'other methods remain unchanged', 'existing user code ...', 'other fields and methods ...']) {
+      assertFlags('placeholder-code', 'a.js', `// ... ${stub}`);
+    }
+    assertFlags('placeholder-code', 'a.js', '// ... (rest of the code)');
     assertClean('placeholder-code', 'a.js', '// keep the rest of the queue as is for retries');
     assertClean('placeholder-code', 'a.js', '// [existing users] are migrated in step 2');
     assertClean('placeholder-code', 'a.js', '// Rest of the request stays the same size, see #12');
@@ -131,6 +141,24 @@ describe('placeholder-code', () => {
     assertClean('placeholder-code', 'src/CartTests.cs', 'throw new NotImplementedException();');
     assertClean('placeholder-code', 'Cart.Tests/Fake.cs', 'throw new NotImplementedException();');
     assertClean('placeholder-code', 'src/commonTest/kotlin/Fake.kt', 'override fun load(): Cart = TODO()');
+  });
+  test('flags Go panic("implement me") stubs (#652)', () => {
+    assertFlags('placeholder-code', 'src/store.go', '\tpanic("implement me")');
+    assertFlags('placeholder-code', 'src/store.go', 'panic("TODO: implement")');
+    assertFlags('placeholder-code', 'src/store.go', 'panic("Implement Me")');
+    assertFlags('placeholder-code', 'src/store.go', 'panic(`implement me`)');
+    assertFlags('placeholder-code', 'src/store.go', 'if ready { panic("implement me") }');
+  });
+  test('leaves deliberate Go panics, comments, strings and tests alone (#652)', () => {
+    assertClean('placeholder-code', 'src/store.go', 'panic("unimplemented")');
+    assertClean('placeholder-code', 'src/store.go', 'panic("not implemented")');
+    assertClean('placeholder-code', 'src/store.go', 'panic("implement me later")');
+    assertClean('placeholder-code', 'src/store.go', '// panic("implement me")');
+    assertClean('placeholder-code', 'src/store.go', 'ready := true // panic("implement me")');
+    assertClean('placeholder-code', 'src/store.go', 'msg := "panic(\\"implement me\\")"');
+    assertClean('placeholder-code', 'src/store.go', 'msg := `panic("implement me")`');
+    assertClean('placeholder-code', 'src/store.go', 'helper.panic("implement me")');
+    assertClean('placeholder-code', 'src/store_test.go', 'panic("implement me")');
   });
   test('leaves Kotlin declarations and annotations named TODO alone (#188)', () => {
     assertClean('placeholder-code', 'src/Marker.kt', 'class TODO(val x: Int)');
@@ -466,6 +494,11 @@ describe('debug-leftover', () => {
       rb: ['puts "here"', 'puts "debug: #{user}"', "p('testing')", 'puts "here" # remove later'],
       rs: ['    println!("here");', '    eprintln!("debug {}", user);', '    print!("here\\n");'],
       php: ['echo "here";', 'error_log("debug");', "echo 'debug: ' . $user;"],
+      swift: ['print("here")', 'debugPrint("debug: \\(user)")', 'NSLog("testing")'],
+      dart: ["debugPrint('here');", 'print("debug: $user");'],
+      scala: ['println("here")', 'println("debug: " + user)', 'println(s"debug: $user")', 'println(f"debug: $count%.2f")'],
+      ps1: ['Write-Host "here"', "Write-Debug 'debug: test'", 'Write-Host "here" # remove later'],
+      psm1: ['Write-Host "here"'],
     };
     for (const [extension, lines] of Object.entries(cases)) {
       for (const line of lines) {
@@ -483,6 +516,13 @@ describe('debug-leftover', () => {
     assertClean('debug-leftover', 'a.cs', 'Console.WriteLine("Debug mode is on");');
     assertClean('debug-leftover', 'a.kt', 'println("Testing connection to $host")');
     assertClean('debug-leftover', 'a.rb', 'puts "Here are the results:"');
+    assertClean('debug-leftover', 'src/a.swift', 'print("Saved")');
+    assertClean('debug-leftover', 'src/a.swift', 'print("Run the test suite here")');
+    assertClean('debug-leftover', 'src/a.dart', "debugPrint('Saved');");
+    assertClean('debug-leftover', 'src/a.scala', 'println("Saved")');
+    assertClean('debug-leftover', 'src/a.scala', 'println(s"Saved $count files")');
+    assertClean('debug-leftover', 'src/a.ps1', 'Write-Host "Saved"');
+    assertClean('debug-leftover', 'src/a.ps1', '$x = 1 # Write-Host "here"');
     assertClean('debug-leftover', 'a.rb', 'output.puts "here"');
     assertClean('debug-leftover', 'a.rs', 'println!("{}", value);');
     // Test runners print these as real output.
@@ -634,6 +674,13 @@ describe('type-escape', () => {
     assertClean('type-escape', 'a.js', '// @ts-nocheck');
   });
 
+
+  test('ignores trailing comments while still flagging real any annotations (#639)', () => {
+    assertClean('type-escape', 'a.ts', 'setMode(1); // default: any');
+    assertClean('type-escape', 'a.ts', 'const m = 2; /* match: any | all */');
+    assertFlags('type-escape', 'a.ts', 'const x: any = y; // note');
+    assertFlags('type-escape', 'a.ts', 'setMode(1); // @ts-ignore');
+  });
 
   test('flags silenced types', () => {
     assertFlags('type-escape', 'a.ts', 'const x = y as any;');
@@ -1110,6 +1157,20 @@ describe('every line', () => {
   test('skips lines marked slop-check-ignore', () => {
     assert.deepEqual(ruleIds('a.js', ['debugger; // slop-check-ignore']), []);
     assert.deepEqual(ruleIds('a.js', ['debugger; // slop-check-ignore: test fixture']), []);
+  });
+  test('treats a trailing comment after an empty catch brace as an explanation (#673)', () => {
+    assert.deepEqual(ruleIds('a.java', ['try { close(); } catch (Exception e) {} // already closed, nothing to do']), []);
+    assert.deepEqual(ruleIds('a.dart', ['try { close(); } catch (e) {} // ignore: empty_catches']), []);
+    assert.deepEqual(ruleIds('a.dart', ['} catch (e) {', '} // ignore: empty_catches']), []);
+    assert.deepEqual(ruleIds('a.java', ['catch (Exception e)', '{', '} // intentional']), []);
+    assert.deepEqual(ruleIds('a.java', ['try { close(); } catch (Exception e) {}']), ['empty-catch']);
+    assert.deepEqual(ruleIds('a.dart', ['try { close(); } catch (e) {}']), ['empty-catch']);
+    assert.deepEqual(ruleIds('a.dart', ['} catch (e) {', '}']), ['empty-catch']);
+    assert.deepEqual(ruleIds('a.java', ['catch (Exception e)', '{', '}']), ['empty-catch']);
+    assert.deepEqual(ruleIds('a.js', ['try { console.debug(1); } catch (e) {} // slop-check-ignore debug-leftover']), ['empty-catch']);
+    // These comments are about other code, not about the ignored error.
+    assert.deepEqual(ruleIds('a.java', ['} catch (Exception e) {', '} finally { // close the file']), ['empty-catch']);
+    assert.deepEqual(ruleIds('a.java', ['try { close(); /* flush */ } catch (Exception e) {}']), ['empty-catch']);
   });
   test('skips comma- or space-separated rule ids after slop-check-ignore', () => {
     assert.deepEqual(

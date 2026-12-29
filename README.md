@@ -355,8 +355,10 @@ toward the score, `--max-score` or `--fail-on`. In the Action, the same holds fo
 
 `ignore` supports `**`, `*` and `?` glob patterns. You can use folder names such as
 `docs` or `docs/` to ignore a folder and its contents at any depth, or explicit
-patterns such as `./docs/**` and `/docs/**`. `/docs/` and `./docs/` match only the
-folder at the root. A folder path with a slash, such as `src/legacy` or `src/*`,
+patterns such as `./docs/**` and `/docs/**`. A leading `/` or `./` anchors a name or
+folder to the repo root, so `/docs/`, `./docs/`, `/index.js` and `./index.js`
+match only at the root while `index.js` matches at any depth. A folder path with
+a slash, such as `src/legacy` or `src/*`,
 matches that folder and every file under it. A leading `!` in `ignore` takes matching
 paths back out of the built-in ignore list and earlier `ignore` entries, for example
 `"ignore": ["!tools/build/**"]`. That also brings back a `node_modules` folder inside it.

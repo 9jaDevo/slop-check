@@ -119,7 +119,11 @@ const CHAT_CITATIONS = [
 ];
 
 const PLACEHOLDER_CODE = [
-  /^(?:\.{3}|…)\s*[([]?\s*(?:existing|rest of|remaining|other|previous|unchanged|keep (?:the )?rest)\b/i,
+  /^(?:\.{3}|…)\s*[([]?\s*(?:rest of|keep (?:the )?rest)\b/i,
+  /^(?:\.{3}|…)\s*[([]?\s*(?:existing|remaining|other|previous|unchanged)\s+(?:code|methods?|functions?|fields?|properties|props|imports?|exports?|styles?|routes?|handlers?|tests?|cases?|steps?|items?|options?|config|configuration|setup|logic|implementation|helpers?|components?|modules?|classes?|types?|interfaces?|endpoints?|rules?|lines?|statements?|checks?|validators?|middleware|hooks?|reducers?|actions?|selectors?|columns?|rows?|tables?|queries|schemas?|models?|views?|templates?|blocks?|sections?|branches?|args?|arguments?|params?|parameters?|vars?|variables?|constants?|definitions?|declarations?|members?|attributes?|entries|values?|keys?|elements?|nodes?|tokens?|patterns?|callbacks?|listeners?|events?|commands?|tasks?|jobs?|stages?|targets?|deps|dependencies|plugins?|presets?|scripts?|files?|paths?|headers?|body|content|markup|html|css|jsx|tsx|stuff)(?:,?\s*[([]?(?:(?:remains?|stays?|is|are|goes)\s+)?(?:the same|unchanged|as[- ]is|here|above|below))?\s*[)\]]?\s*(?:\.{1,3}|…)?$/i,
+  // Only the word, as in "... unchanged", or a note between two ellipses, as in "... existing user code ...".
+  /^(?:\.{3}|…)\s*[([]?\s*(?:existing|unchanged)\s*[)\]]?$/i,
+  /^(?:\.{3}|…)\s*[([]?\s*(?:existing|remaining|other|previous|unchanged)\b[^.…]{0,60}(?:\.{3}|…)\s*[)\]]?$/i,
   // The same leftover worded as a sentence or a bracketed tag (#36). The sentence must end
   // after "the same" or "unchanged", so "rest of the code runs after login" stays quiet.
   /^(?:the\s+)?rest of (?:the|this|your)\s+(?:code|file|component|function|implementation|class|module|method|logic|body|script|page|template)\s+(?:remains|stays|is|are)\s+(?:the same|unchanged|as[- ]is|as before)\s*[.)]?$/i,
@@ -146,6 +150,11 @@ const PLACEHOLDER_STUB_BY_EXTENSION = {
   cs: /\bthrow\s+new\s+(?:(?:global::)?System\.)?NotImplementedException\s*\(/,
 };
 
+// Go stub messages an editor or coding tool leaves behind (#652). Only these two
+// narrow forms count: `panic("unimplemented")` and `panic("not implemented")` are
+// often written on purpose for methods that must never run.
+const GO_PLACEHOLDER_PANIC_MESSAGES = new Set(['implement me', 'todo: implement']);
+
 // Plain print calls whose first string starts with a debugging word. For `debug`
 // and `here`, only a string that is just the word (`"here"`, `"HERE 2"`,
 // `"debug {}"`) or the word followed by `:` or `=` (`"debug: " + user`) counts,
@@ -160,6 +169,12 @@ const DEBUG_PRINT_CALLS = {
   rb: String.raw`(?:puts|print|pp?)`,
   rs: String.raw`e?print(?:ln)?!`,
   php: String.raw`(?:echo|print|printf|error_log)`,
+  swift: String.raw`(?:print|debugPrint|NSLog)`,
+  dart: String.raw`(?:print|debugPrint)`,
+  // The string can be interpolated, as in `println(s"debug: $user")`.
+  scala: String.raw`println(?:\s*\(\s*(?:s|f|raw)(?="))?`,
+  ps1: String.raw`Write-(?:Host|Debug)`,
+  psm1: String.raw`Write-(?:Host|Debug)`,
 };
 const DEBUG_PRINT_TEXT = String.raw`[$@]*(["'` + '`' + String.raw`])\s*(?:>>>|(?:debug|here)\b(?:\s*[:=]|(?:\\.|[^A-Za-z\\"'` + '`' + String.raw`])*\1)|(?:testing|test)\b(?:\s*\d+)?[!.]*(?:\\n)?\1)`;
 const DEBUG_PRINT_BY_EXTENSION = Object.fromEntries(
@@ -901,13 +916,22 @@ function emptyBroadCatch(ctx, code, pattern) {
   return /^\s*\{\s*\}/.test(body.join('\n'));
 }
 
+// The comment must come right after a closing brace: in `} finally { // close it` it is about the finally block.
+function hasCommentAfterBrace(text, comment) {
+  return /\}\s*(?:\/\/|\/\*|#)/.test(text) && typeof comment === 'string' && comment.trim() !== ''
+    && !/\bslop-check-ignore(?![\w-])/.test(comment);
+}
+
 function isEmptyCatch(ctx) {
   if (ctx.isCommentLine || ctx.isStringLine) {
     return false;
   }
   const code = withoutStrings(ctx.text);
   // Blank lines are not a body, so the block is read without them.
-  const [nextLine = '', lineAfterNext = ''] = ctx.lookahead.map((line) => line.text.trim()).filter((text) => text !== '');
+  const nonBlank = ctx.lookahead.filter((line) => line.text.trim() !== '');
+  const [nextObj, afterNextObj] = nonBlank;
+  const nextLine = nextObj?.text.trim() ?? '';
+  const lineAfterNext = afterNextObj?.text.trim() ?? '';
   if (ctx.file.extension === 'ps1' || ctx.file.extension === 'psm1') {
     return emptyBroadCatch(ctx, code, POWERSHELL_BROAD_CATCH);
   }
@@ -918,7 +942,8 @@ function isEmptyCatch(ctx) {
     return PYTHON_EXCEPT_PASS.test(code) || (PYTHON_BROAD_EXCEPT_OPENS.test(code) && nextLine === 'pass');
   }
   if (ctx.file.extension === 'go') {
-    return GO_EMPTY_ERR_SAME_LINE.test(code) || (GO_ERR_OPENS_BLOCK.test(code) && nextLine === '}');
+    return (GO_EMPTY_ERR_SAME_LINE.test(code) && !hasCommentAfterBrace(code, ctx.comment))
+      || (GO_ERR_OPENS_BLOCK.test(code) && nextLine === '}');
   }
   if (ctx.file.extension === 'rb') {
     return isEmptyRubyRescue(ctx, code);
@@ -931,17 +956,17 @@ function isEmptyCatch(ctx) {
     }
   }
   const sameLine = EMPTY_CATCH_SAME_LINE.exec(code);
-  if (sameLine && !isDeliberateCatchName(sameLine[1], ctx.file.extension)) {
+  if (sameLine && !isDeliberateCatchName(sameLine[1], ctx.file.extension) && !hasCommentAfterBrace(code, ctx.comment)) {
     return true;
   }
   const opensBlock = CATCH_OPENS_BLOCK.exec(code);
-  if (opensBlock !== null && !isDeliberateCatchName(opensBlock[1], ctx.file.extension) && nextLine.startsWith('}')) {
+  if (opensBlock !== null && !isDeliberateCatchName(opensBlock[1], ctx.file.extension) && nextLine.startsWith('}') && !hasCommentAfterBrace(nextLine, nextObj?.comment)) {
     return true;
   }
   // Allman style: `catch (...)` with `{` on the next line.
   const noBrace = CATCH_NO_BRACE.exec(code);
   if (noBrace !== null && !isDeliberateCatchName(noBrace[1], ctx.file.extension)) {
-    return nextLine === '{' && lineAfterNext.startsWith('}');
+    return nextLine === '{' && lineAfterNext.startsWith('}') && !hasCommentAfterBrace(lineAfterNext, afterNextObj?.comment);
   }
   return false;
 }
@@ -1202,11 +1227,66 @@ function isPlaceholderComment(ctx) {
   return !ctx.isDocComment && !ctx.isDocstring && matchesAny(ctx.comment, OMITTED_CODE);
 }
 
+// A Go `panic("implement me")` stub (#652). The message is inside a string, so
+// this reads the line instead of stripping strings first: a panic mentioned in a
+// comment or another string is not a stub, and neither is a member call such as
+// `helper.panic("implement me")`.
+function isGoPlaceholderPanic(text) {
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    const next = text[i + 1];
+    if (ch === '/' && next === '/') {
+      return false;
+    }
+    if (ch === '/' && next === '*') {
+      const end = text.indexOf('*/', i + 2);
+      if (end === -1) return false;
+      i = end + 2;
+      continue;
+    }
+    if (ch === '"' || ch === '`' || ch === "'") {
+      i += 1;
+      while (i < text.length && text[i] !== ch) {
+        i += ch !== '`' && text[i] === '\\' ? 2 : 1;
+      }
+      i += 1;
+      continue;
+    }
+    const call = /^panic\s*\(\s*(["`])/.exec(text.slice(i));
+    if (call && !/[\w$.]/.test(text[i - 1] || '')) {
+      const quote = call[1];
+      let j = i + call[0].length;
+      let message = '';
+      while (j < text.length && text[j] !== quote) {
+        if (quote !== '`' && text[j] === '\\' && j + 1 < text.length) {
+          message += text[j + 1];
+          j += 2;
+        } else {
+          message += text[j];
+          j += 1;
+        }
+      }
+      if (text[j] === quote && /^\s*\)/.test(text.slice(j + 1))
+        && GO_PLACEHOLDER_PANIC_MESSAGES.has(message.toLowerCase())) {
+        return true;
+      }
+      i = j + 1;
+      continue;
+    }
+    i += 1;
+  }
+  return false;
+}
+
 function isPlaceholderStub(ctx) {
   // Test fakes often stub uncalled interface methods with NotImplementedException or TODO().
   // A line inside a multi-line string is text, not code.
   if (ctx.isCommentLine || ctx.startsInString || ctx.file.isTest) {
     return false;
+  }
+  if (ctx.file.extension === 'go') {
+    return isGoPlaceholderPanic(ctx.text);
   }
   const pattern = PLACEHOLDER_STUB_BY_EXTENSION[ctx.file.extension];
   if (!pattern) {
@@ -1427,7 +1507,7 @@ export const RULES = [
       } else if (matchesAny(ctx.text, DEBUG_OUTPUT_RAW)) {
         return true;
       }
-      const marker = ['rb', 'ps1'].includes(ctx.file.extension) ? '#' : '//';
+      const marker = ['rb', 'ps1', 'psm1'].includes(ctx.file.extension) ? '#' : '//';
       const printCall = DEBUG_PRINT_BY_EXTENSION[ctx.file.extension];
       if (printCall && printCall.test(codeBeforeComment(ctx.text, marker))) {
         return true;
@@ -1462,6 +1542,7 @@ export const RULES = [
     weight: MEDIUM,
     defaultOn: true,
     scope: 'line',
+    needsCode: /\bany\b|\bunknown\b/,
     message: 'The type checker was silenced instead of satisfied.',
     appliesTo: (file) => !file.isTest && (TYPESCRIPT_EXTENSIONS.includes(file.extension) || file.extension === 'py' || file.extension === 'vue' || file.extension === 'svelte' || file.extension === 'astro'),
     check: (ctx) => {
@@ -1474,7 +1555,7 @@ export const RULES = [
       if (ctx.comment !== null && /^@ts-(?:ignore|nocheck)\b/.test(ctx.comment)) {
         return true;
       }
-      return !ctx.isCommentLine && matchesAny(withoutStrings(ctx.text), TYPESCRIPT_ESCAPES);
+      return !ctx.isCommentLine && matchesAny(ctx.code ?? withoutStrings(ctx.text), TYPESCRIPT_ESCAPES);
     },
   },
   {

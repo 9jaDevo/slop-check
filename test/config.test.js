@@ -66,11 +66,38 @@ test('folder paths with a slash ignore the folder and its contents (#249)', () =
     assert.equal(matchGlob(anchored, 'tests/t.js'), true);
     assert.equal(matchGlob(anchored, 'packages/a/tests/t.js'), false);
   }
+  for (const anchored of ['/index.js', './index.js']) {
+    assert.equal(matchGlob(anchored, 'index.js'), true);
+    assert.equal(matchGlob(anchored, 'pkg/index.js'), false);
+  }
+  assert.equal(matchGlob('index.js', 'index.js'), true);
+  assert.equal(matchGlob('index.js', 'pkg/index.js'), true);
+  for (const anchored of ['/docs', './docs']) {
+    assert.equal(matchGlob(anchored, 'docs/a.js'), true);
+    assert.equal(matchGlob(anchored, 'pkg/docs/a.js'), false);
+  }
 });
 test('ignore skips a nested folder path (#249)', (t) => {
   const config = loadConfig(dirWithConfig(t, '{ "ignore": ["src/legacy"] }'));
   assert.equal(isIgnored('src/legacy/old.js', config), true);
   assert.equal(isIgnored('src/other/old.js', config), false);
+});
+test('anchored file names in ignore and overrides match only at the root (#676)', (t) => {
+  for (const pattern of ['/index.js', './index.js']) {
+    const config = loadConfig(dirWithConfig(t, JSON.stringify({ ignore: [pattern] })));
+    assert.equal(isIgnored('index.js', config), true, pattern);
+    assert.equal(isIgnored('pkg/index.js', config), false, pattern);
+
+    const overrideConfig = loadConfig(dirWithConfig(t, JSON.stringify({
+      overrides: [{ files: [pattern], rules: { 'empty-catch': 'off' } }],
+    })));
+    assert.equal(enabledRules(overrideConfig, 'index.js').has('empty-catch'), false, pattern);
+    assert.equal(enabledRules(overrideConfig, 'pkg/index.js').has('empty-catch'), true, pattern);
+  }
+
+  const unanchored = loadConfig(dirWithConfig(t, '{ "ignore": ["index.js"] }'));
+  assert.equal(isIgnored('index.js', unanchored), true);
+  assert.equal(isIgnored('pkg/index.js', unanchored), true);
 });
 test('existing ignore patterns continue to work', () => {
   assert.equal(matchGlob('*.generated.ts', 'src/app.generated.ts'), true);
