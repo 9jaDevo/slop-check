@@ -335,7 +335,7 @@ also why AI credit lines in commits are off by default: many teams require them.
 
 ## Config
 
-Optional `.slopcheckrc.json` in the repo root. Command line flags win over it. A broken config (bad JSON, a non-object, an invalid `baseline`, `maxScore` or `failOn`, or a missing, invalid, out-of-repo or looping `extends` file) is a usage error: slop-check exits `2` instead of running with defaults. Unknown keys, unknown rule names, and a wrong type for `rules`, `ignore` or `overrides` only give a warning.
+Optional `.slopcheckrc.json` in the repo root. Command line flags win over it. A broken config (bad JSON, a non-object, an invalid `base`, `baseline`, `maxScore` or `failOn`, or a missing, invalid, out-of-repo or looping `extends` file) is a usage error: slop-check exits `2` instead of running with defaults. Unknown keys, unknown rule names, and a wrong type for `rules`, `ignore` or `overrides` only give a warning.
 
 Run `slop-check --init` to create a starter file in the repository root. It never replaces an existing one.
 
@@ -348,7 +348,6 @@ Run `slop-check --init` to create a starter file in the repository root. It neve
     { "files": ["docs/**"], "rules": { "em-dash": "off" } },
     { "files": ["tools/dev-server/**"], "rules": { "debug-leftover": "off" } }
   ],
-  "base": "develop",
   "maxScore": 30,
   "failOn": "high"
 }
@@ -356,6 +355,11 @@ Run `slop-check --init` to create a starter file in the repository root. It neve
 
 The `$schema` line is optional. It gives completion and typo warnings in editors that read JSON
 Schema, and it works from v1.6.0 on.
+
+`base` names the branch to compare with when no base or range is given on the command line, for a team
+that does not merge into `main`: `"base": "develop"`. When there is no local `develop`, `origin/develop`
+is used. A name that does not exist exits `2`. In the Action, a pull request keeps its own base. `base`
+needs v1.12.0 or later.
 
 Each rule in `rules` or `overrides` accepts `"on"`, `"off"` or `"warn"`. Setting a rule to
 `"warn"` keeps it running and reports its findings (marked `[warn]` in text, `"level": "warn"` in
