@@ -778,7 +778,10 @@ logger.info('user.saved', { userId: user.id });
 // Skip validation when the token signature was already verified.
 ```
 
-Emoji used as data (`const icon = '🦄'`) is not flagged.
+Emoji used as data (`const icon = '🦄'`) is not flagged. Text symbols such as `↔`, `▶`, `♦` and the
+plain warning sign `⚠` are not flagged unless followed by the emoji variation
+selector (U+FE0F), as in `⚠️`. Symbols with default Unicode emoji presentation,
+such as `✅` and `🚀`, are flagged.
 
 ## buzzword
 
