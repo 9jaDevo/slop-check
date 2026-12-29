@@ -510,14 +510,26 @@ function readComments(lines, style, extension = '') {
     }
 
     if (blockDepth) {
-      result.push({ comment: cleanBlockLine(line.text), isCommentLine: true, isDoc: false, isDocComment: inDocBlock });
       const { closeAt, depth } = scanSlashBlock(trimmed, 0, extension, blockDepth);
+      let comment = cleanBlockLine(line.text);
+      let comments;
+      if (closeAt !== -1) {
+        const beforeClose = cleanBlockLine(trimmed.slice(0, closeAt));
+        const afterClose = trimmed.slice(closeAt + 2);
+        const trailing = readSlashComments(afterClose, style, extension);
+        comment = beforeClose;
+        if (trailing.length) {
+          comments = [beforeClose, ...trailing];
+        }
+      }
+      result.push({ comment, comments, isCommentLine: true, isDoc: false, isDocComment: inDocBlock });
       blockDepth = depth;
-      if (closeAt !== -1 && stringState) {
-        trackAfterBlock(trimmed, closeAt, extension, stringState);
-        blockDepth = stringState.inBlock || 0;
-        inDocBlock = stringState.inDocBlock;
-        stringState.inBlock = false;
+      if (closeAt !== -1) {
+        const nextState = stringState ?? { quote: null, interpolation: [], inBlock: false, heredocs: [], blockDepth: 0 };
+        trackAfterBlock(trimmed, closeAt, extension, nextState);
+        blockDepth = nextState.inBlock || 0;
+        inDocBlock = nextState.inDocBlock;
+        nextState.inBlock = false;
       }
       continue;
     }
