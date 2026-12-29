@@ -47,6 +47,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `disclaimer-comment` also flags `In a production app, you should ...` and `In a production environment, you would ...`,
+  so a score can go up
+  ([#797](https://github.com/tisankanj/slop-check/pull/797), [@jay23606](https://github.com/jay23606)).
 - `chat-citation` flags citations with `cite`, `filecite` or `navlist` glued to them, such as `citeturn0search1`, so a
   score can go up
   ([#791](https://github.com/tisankanj/slop-check/pull/791), [@omerdeb](https://github.com/omerdeb)).
