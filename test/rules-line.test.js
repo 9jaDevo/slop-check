@@ -30,6 +30,13 @@ describe('placeholder-code', () => {
     // A pointer write starts with *, but it is code, not a block comment line (#34).
     assertFlags('placeholder-code', 'a.go', '*out = 0 // TODO: implement');
     assertFlags('placeholder-code', 'a.c', '\t*out = 0; // TODO: implement');
+    for (const path of ['a.proto', 'a.prisma', 'a.bicep']) {
+      assertFlags('placeholder-code', path, '// your code here');
+    }
+    for (const path of ['a.graphql', 'a.gql', 'a.hcl', 'a.cmake', 'CMakeLists.txt']) {
+      assertFlags('placeholder-code', path, '# your code here');
+    }
+    assertFlags('placeholder-code', 'a.hcl', '// your code here');
   });
   test('flags other wordings of the same leftover (#36)', () => {
     assertFlags('placeholder-code', 'a.js', '// ... (rest of the code remains the same)');

@@ -21,7 +21,7 @@ const JULIA_BLOCK = { open: '#=', close: '=#', nest: true };
 const SQL_BLOCK = { open: '/*', close: '*/', nest: false };
 const TERRAFORM_BLOCK = { open: '/*', close: '*/', nest: false };
 const PERL_EXTENSIONS = new Set(['pl', 'pm']);
-const TERRAFORM_EXTENSIONS = new Set(['tf', 'tfvars']);
+const TERRAFORM_EXTENSIONS = new Set(['tf', 'tfvars', 'hcl']);
 const HEREDOC_EXTENSIONS = new Set(['rb', ...SHELL_EXTENSIONS, ...PERL_EXTENSIONS]);
 // Ruby heredocs take no space after `<<`, since `a << b` is a shift. Shell allows one,
 // and a backslash before the word, as in `cat << EOF` and `cat <<\EOF`.

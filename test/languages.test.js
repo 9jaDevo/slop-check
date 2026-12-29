@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { getLanguage, getRuleExtension, isTestFile, isExampleFile } from '../src/languages.js';
 
 test('getLanguage knows slash-comment languages', () => {
-  for (const path of ['a.ts', 'src/a.go', 'lib/a.dart', 'A.Java', 'widget.cxx', 'widget.hh', 'widget.hxx', 'build.gradle', 'view.phtml', 'main.zig', 'Cart.sol']) {
+  for (const path of ['a.ts', 'src/a.go', 'lib/a.dart', 'A.Java', 'widget.cxx', 'widget.hh', 'widget.hxx', 'build.gradle', 'view.phtml', 'main.zig', 'Cart.sol', 'api/a.proto', 'prisma/schema.prisma', 'infra/main.bicep']) {
     assert.deepEqual(getLanguage(path), { style: 'slash' }, path);
   }
 });
 
 test('getLanguage knows hash-comment languages and Dockerfiles', () => {
-  for (const path of ['a.py', '.github/ci.yml', 'Dockerfile', 'Dockerfile.dev', 'Dockerfile.prod', 'deploy/api.dockerfile', 'Foo.pm', 'tasks.rake', 'Rakefile', 'Gemfile', 'prod.tfvars', 'Cart.ps1', 'module.psm1', 'cart.jl']) {
+  for (const path of ['a.py', '.github/ci.yml', 'Dockerfile', 'Dockerfile.dev', 'Dockerfile.prod', 'deploy/api.dockerfile', 'Foo.pm', 'tasks.rake', 'Rakefile', 'Gemfile', 'prod.tfvars', 'Cart.ps1', 'module.psm1', 'cart.jl', 'api/schema.graphql', 'api/schema.gql', 'infra/main.hcl', 'cmake/helpers.cmake']) {
     assert.deepEqual(getLanguage(path), { style: 'hash' }, path);
   }
 });
@@ -21,6 +21,8 @@ test('recognizes extensionless Ruby and Groovy build files by exact name', () =>
   }
   assert.equal(getRuleExtension('ci/Jenkinsfile'), 'groovy');
   assert.deepEqual(getLanguage('ci/Jenkinsfile'), { style: 'slash' });
+  assert.equal(getRuleExtension('CMakeLists.txt'), 'cmake');
+  assert.deepEqual(getLanguage('CMakeLists.txt'), { style: 'hash' });
   for (const path of ['Podfile.lock', 'Jenkinsfile.bak', 'MyBrewfile']) {
     assert.equal(getLanguage(path), null, path);
   }
