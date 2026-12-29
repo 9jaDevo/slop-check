@@ -62,6 +62,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `emoji-in-code` leaves text symbols such as an arrow or a plain warning sign alone. An emoji, or a symbol with the
+  emoji variation selector (U+FE0F) after it, still counts
+  ([#818](https://github.com/tisankanj/slop-check/pull/818), [@ame-ml-ai](https://github.com/ame-ml-ai)).
 - A Haskell comment after a name such as `foldl'` or a promoted constructor such as `'Just` is read, so a score can
   go up
   ([#815](https://github.com/tisankanj/slop-check/pull/815), [@MarkCNathan](https://github.com/MarkCNathan)).

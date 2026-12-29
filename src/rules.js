@@ -699,9 +699,9 @@ function hasSecretFallback(ctx) {
   return isJs && hasDestructuredSecretFallback(ctx.text, ctx.startsInString);
 }
 
-// The copyright, registered and trademark signs count as pictographic in Unicode.
-const EMOJI = /(?![©®™])\p{Extended_Pictographic}/u;
-const EMOJI_AT_START = /^(?![©®™])\p{Extended_Pictographic}/u;
+// Text-default symbols need an explicit emoji presentation selector.
+const EMOJI = /\p{Emoji_Presentation}|\p{Emoji}\uFE0F/u;
+const EMOJI_AT_START = new RegExp(`^(?:${EMOJI.source})`, 'u');
 const LOG_CALL = /\b(?:console\.(?:log|info|warn|error|debug)\s*\(|(?:logger|logging|log)\.\w+\s*\(|Console\.Write(?:Line)?\s*\(|fmt\.Print\w*\s*\(|e?println!\s*\(|println\s*\(|print\s*\(|System\.out\.printf\s*\()/i;
 // Ruby and PHP print without parentheses. `echo` counts only in PHP: a shell script talks to the
 // person who runs it, and there an emoji is not a log line.

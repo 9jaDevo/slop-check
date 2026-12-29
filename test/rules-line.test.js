@@ -1208,6 +1208,14 @@ describe('placeholder-value', () => {
 });
 
 describe('emoji-in-code', () => {
+  test('distinguishes text symbols from emoji presentation in comments and logs', () => {
+    assertClean('emoji-in-code', 'a.go', '// ↔ both directions');
+    assertClean('emoji-in-code', 'a.java', '// ▶ start of the request path');
+    assertClean('emoji-in-code', 'a.dart', "print('♦ copying assets');");
+    assertClean('emoji-in-code', 'a.js', '// ⚠ warning');
+    assertFlags('emoji-in-code', 'a.js', '// ⚠\uFE0F warning');
+    assertFlags('emoji-in-code', 'a.dart', "print('♦\uFE0F copying assets');");
+  });
   test('flags emoji in code', () => {
     assertFlags('emoji-in-code', 'a.js', 'console.log("✅ done")');
     assertFlags('emoji-in-code', 'a.js', "logger.info('🚀 started', { port })");

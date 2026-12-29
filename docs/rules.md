@@ -766,6 +766,10 @@ Catches an emoji at the start of a comment, or inside a logging call such as
 C# `Console.Write`/`Console.WriteLine`, Java `System.out.printf`, Ruby `puts` and
 `logger.*`, or PHP `echo` (with or without parentheses) and `error_log`.
 
+The rule counts characters with Unicode `Emoji_Presentation` and emoji characters
+followed by U+FE0F. A plain warning sign (⚠) is no longer flagged. The emoji
+version (⚠️) still counts, as do ✅ and 🚀.
+
 Why: emoji in logs break log search and look out of place in production output.
 
 ```js
