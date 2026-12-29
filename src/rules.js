@@ -1201,11 +1201,12 @@ function codeWords(code) {
   return words;
 }
 
-// Go requires doc comments to start with the name they describe.
+// RDoc and YARD read the comment above a declaration.
 function isRubyDocComment(ctx) {
   return ctx.file.extension === 'rb' && /^\s*(?:def|class|module|attr_reader|attr_writer|attr_accessor)\b/.test(ctx.next.text);
 }
 
+// Go requires doc comments to start with the name they describe.
 function isGoDocComment(ctx) {
   if (ctx.file.extension !== 'go') {
     return false;
