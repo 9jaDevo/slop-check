@@ -269,7 +269,7 @@ function readOverrides(rawOverrides, knownIds, warnings, name) {
 }
 
 function defaultConfig() {
-  return { rules: {}, ignore: [], overrides: [], maxScore: null, failOn: null, warnings: [], errors: [], files: [] };
+  return { rules: {}, ignore: [], overrides: [], maxScore: null, failOn: null, warnings: [], errors: [], files: [], parts: [] };
 }
 
 function isWithinRoot(rootPath, targetPath) {
@@ -313,6 +313,8 @@ function mergeConfigs(configs) {
     merged.warnings = merged.warnings.concat(part.warnings);
     merged.errors = merged.errors.concat(part.errors);
     merged.files = merged.files.concat(part.files);
+    // Which file a setting came from, for `--print-config`.
+    merged.parts.push({ name: part.files[0], rules: part.rules, ignore: part.ignore, overrides: part.overrides });
   }
   return merged;
 }
@@ -476,73 +478,60 @@ function readConfigFile(path, name) {
   return { config, extendPaths: readExtendsList(raw.extends, name, config.errors) };
 }
 
-export function enabledRules(config, path) {
-  if (config.onlyRules?.length) {
-    return new Set(config.onlyRules);
-  }
-  const enabled = new Set();
+// What each rule is set to for a path, and the part of the config that says so. `from` is null for
+// a rule that keeps its default.
+export function ruleSettings(config, path) {
+  const settings = new Map();
   for (const rule of RULES) {
-    const setting = config.rules[rule.id];
-    if (setting === 'on' || setting === 'warn' || (setting === undefined && rule.defaultOn)) {
-      enabled.add(rule.id);
+    if (config.onlyRules?.length) {
+      settings.set(rule.id, { value: config.onlyRules.includes(rule.id) ? 'on' : 'off', from: null });
+      continue;
     }
+    const value = config.rules[rule.id];
+    settings.set(rule.id, value === undefined
+      ? { value: rule.defaultOn ? 'on' : 'off', from: null }
+      : { value, from: 'rules' });
   }
-  if (!path || !config.overrides?.length) {
-    return enabled;
+  if (!path || config.onlyRules?.length) {
+    return settings;
   }
-  for (const override of config.overrides) {
+  for (const override of config.overrides || []) {
     if (!override.files.some((pattern) => matchGlob(pattern, path))) {
       continue;
     }
     for (const [id, value] of Object.entries(override.rules)) {
-      if (value === 'on' || value === 'warn') {
-        enabled.add(id);
-      } else if (value === 'off') {
-        enabled.delete(id);
-      }
+      settings.set(id, { value, from: override });
     }
   }
-  return enabled;
+  return settings;
+}
+
+export function enabledRules(config, path) {
+  const settings = [...ruleSettings(config, path)];
+  return new Set(settings.filter(([, { value }]) => value !== 'off').map(([id]) => id));
 }
 
 export function warnRules(config, path) {
-  if (config.onlyRules?.length) {
-    return new Set();
-  }
-  const warned = new Set();
-  for (const rule of RULES) {
-    if (config.rules[rule.id] === 'warn') {
-      warned.add(rule.id);
-    }
-  }
-  if (!path || !config.overrides?.length) {
-    return warned;
-  }
-  for (const override of config.overrides) {
-    if (!override.files.some((pattern) => matchGlob(pattern, path))) {
-      continue;
-    }
-    for (const [id, value] of Object.entries(override.rules)) {
-      if (value === 'warn') {
-        warned.add(id);
-      } else if (value === 'on' || value === 'off') {
-        warned.delete(id);
+  const settings = [...ruleSettings(config, path)];
+  return new Set(settings.filter(([, { value }]) => value === 'warn').map(([id]) => id));
+}
+
+// The place in the built-in list plus `ignore` of the pattern that leaves a path out, or -1. A later
+// `!pattern` takes the path back in.
+export function findIgnorePattern(path, config) {
+  let found = -1;
+  [...DEFAULT_IGNORE, ...config.ignore].forEach((pattern, index) => {
+    if (pattern.startsWith('!') && pattern.length > 1 && !pattern.startsWith('!!')) {
+      if (matchGlob(pattern.slice(1), path)) {
+        found = -1;
       }
+    } else if (matchGlob(pattern, path)) {
+      found = index;
     }
-  }
-  return warned;
+  });
+  return found;
 }
 
 export function isIgnored(path, config) {
-  let ignored = false;
-  for (const pattern of [...DEFAULT_IGNORE, ...config.ignore]) {
-    if (pattern.startsWith('!') && pattern.length > 1 && !pattern.startsWith('!!')) {
-      if (matchGlob(pattern.slice(1), path)) {
-        ignored = false;
-      }
-    } else if (matchGlob(pattern, path)) {
-      ignored = true;
-    }
-  }
-  return ignored;
+  return findIgnorePattern(path, config) !== -1;
 }

@@ -91,7 +91,7 @@ test('dots and other characters are literal', () => {
 
 test('no config file gives defaults', (t) => {
   const config = loadConfig(dirWithConfig(t));
-  assert.deepEqual(config, { rules: {}, ignore: [], overrides: [], maxScore: null, failOn: null, warnings: [], errors: [], files: [] });
+  assert.deepEqual(config, { rules: {}, ignore: [], overrides: [], maxScore: null, failOn: null, warnings: [], errors: [], files: [], parts: [] });
   assert.ok(enabledRules(config).has('empty-catch'));
   assert.ok(!enabledRules(config).has('em-dash'));
   assert.ok(!enabledRules(config).has('ai-attribution'));

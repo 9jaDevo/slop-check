@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- `--print-config <path>` says why a file is not checked, or lists every rule with the part of the
+  config that sets it
+  ([#630](https://github.com/tisankanj/slop-check/pull/630), [@tisankanj](https://github.com/tisankanj)).
 - A `--baseline` run counts the entries that no longer match a finding, in the report and as
   `staleBaseline` in `--json`
   ([#629](https://github.com/tisankanj/slop-check/pull/629), [@tisankanj](https://github.com/tisankanj)).

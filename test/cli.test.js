@@ -32,7 +32,7 @@ test('--version prints the package version', () => {
 test('--help lists every flag', () => {
   const { stdout, code } = run(tmpdir(), ['--help']);
   assert.equal(code, 0);
-  for (const flag of ['--staged', '--all', '--baseline', '--update-baseline', '--report-unused-ignores', '--stdin', '--stdin-filename', '--commit-msg', '--quiet', '--stats', '--json', '--badge', '--format', '--output', '--max-score', '--fail-on', '--exit-zero', '--config', '--ignore', '--list-rules', '--init', '--explain', '--no-color', '--help', '--version', '--rule']) {
+  for (const flag of ['--staged', '--all', '--baseline', '--update-baseline', '--report-unused-ignores', '--stdin', '--stdin-filename', '--commit-msg', '--quiet', '--stats', '--json', '--badge', '--format', '--output', '--max-score', '--fail-on', '--exit-zero', '--config', '--ignore', '--list-rules', '--init', '--print-config', '--explain', '--no-color', '--help', '--version', '--rule']) {
     assert.ok(stdout.includes(flag), flag);
   }
 });
@@ -1911,4 +1911,130 @@ test('--stdin-filename reads absolute, dotted and subfolder names from the repos
   const outside = run(dir, ['--stdin-filename', '../a.js'], {}, 'debugger;\n');
   assert.equal(outside.code, 2);
   assert.match(outside.stderr, /--stdin-filename "\.\.\/a\.js" must be a file inside the repository/);
+});
+
+test('--print-config names the first reason a file is not checked (#385)', (t) => {
+  const dir = makeRepo(t);
+  writeFileSync(join(dir, 'base.json'), '{"ignore":["old/**"]}');
+  writeFileSync(join(dir, '.slopcheckrc.json'), '{"extends":"base.json","ignore":["gen/**","!gen/keep.js"]}');
+  writeFileSync(join(dir, '.gitattributes'), 'vendored.js linguist-vendored\n');
+  writeFileSync(join(dir, '.gitignore'), '*.log.js\n');
+  const files = {
+    'vendored.js': 'run();\n',
+    'made.js': '// @generated\n',
+    'off.js': 'run();\n// slop-check-ignore-file\n',
+    'large.js': 'x'.repeat(1024 * 1024 + 1),
+    'binary.js': 'a\0b',
+    'a.log.js': 'run();\n',
+    'kept.log.js': 'run();\n',
+    'code.ipynb': JSON.stringify({ cells: [{ cell_type: 'markdown', source: 'text' }] }),
+    'picture.png': 'x',
+  };
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+  git(dir, 'add', '-f', 'kept.log.js');
+  const reasonFor = (path, ...flags) => {
+    const { stdout, stderr, code } = run(dir, ['--print-config', path, ...flags]);
+    assert.equal(code, 0, stderr);
+    return stdout.split('\n')[0];
+  };
+  const expected = {
+    'node_modules/a.js': '"**/node_modules/**" in the built-in ignore list',
+    'gen/a.js': '"gen/**" in ignore of .slopcheckrc.json',
+    'old/a.js': '"old/**" in ignore of base.json',
+    'picture.png': 'slop-check does not read this type of file',
+    'large.js': 'it is over 1 MiB',
+    'binary.js': 'it is a binary file',
+    'a.log.js': 'Git ignores it and does not track it',
+    'vendored.js': 'linguist-vendored in the Git attributes',
+    'made.js': 'it has a generated-code header',
+    'off.js': 'slop-check-ignore-file in the file',
+    'code.ipynb': 'the notebook has no code cells',
+  };
+  for (const [path, reason] of Object.entries(expected)) {
+    assert.equal(reasonFor(path), `${path} is not checked: ${reason}`);
+  }
+  assert.equal(reasonFor('kept.log.js'), 'kept.log.js is checked as js');
+  assert.match(reasonFor('gen/keep.js'), /^gen\/keep\.js is checked as js \(there is no such file/);
+  assert.equal(reasonFor('kept.log.js', '--ignore', 'kept*'), 'kept.log.js is not checked: "kept*" given with --ignore');
+});
+
+test('--print-config lists each rule with the setting that decides it (#385)', (t) => {
+  const dir = makeRepo(t);
+  mkdirSync(join(dir, 'sub'));
+  writeFileSync(join(dir, 'base.json'), '{"rules":{"buzzword":"on"}}');
+  writeFileSync(join(dir, '.slopcheckrc.json'), JSON.stringify({
+    extends: 'base.json',
+    rules: { 'em-dash': 'on' },
+    overrides: [{ files: ['sub/**'], rules: { 'em-dash': 'warn', 'empty-catch': 'off' } }],
+  }));
+  writeFileSync(join(dir, 'sub', 'a.js'), '// slop-check-ignore-file debug-leftover\n');
+  const { stdout } = run(join(dir, 'sub'), ['--print-config', 'a.js']);
+  const [heading, ...rows] = stdout.trimEnd().split('\n');
+  assert.equal(heading, 'sub/a.js is checked as js');
+  assert.deepEqual(rows.map((row) => row.split(/\s+/)[1]), RULES.map((rule) => rule.id));
+  const row = (id) => rows.find((line) => line.split(/\s+/)[1] === id).replace(/ +/g, ' ');
+  assert.equal(row('em-dash'), 'warn em-dash overrides for "sub/**" of .slopcheckrc.json');
+  assert.equal(row('empty-catch'), 'off empty-catch overrides for "sub/**" of .slopcheckrc.json');
+  assert.equal(row('buzzword'), 'on buzzword rules of base.json');
+  assert.equal(row('debug-leftover'), 'on debug-leftover slop-check-ignore-file in the file hides it');
+  assert.equal(row('focused-test'), 'on focused-test does not run on this kind of file');
+  assert.equal(row('chat-reply-commit'), 'on chat-reply-commit reads commit messages only');
+  assert.equal(row('placeholder-code'), 'on placeholder-code');
+
+  writeFileSync(join(dir, 'n.ipynb'), JSON.stringify({ cells: [{ cell_type: 'code', source: 'x = 1' }] }));
+  assert.match(run(dir, ['--print-config', 'n.ipynb']).stdout, /^n\.ipynb is checked as py\n/);
+});
+
+test('--print-config gives a notebook the settings a run uses (#385)', (t) => {
+  const dir = makeRepo(t);
+  writeFileSync(join(dir, '.slopcheckrc.json'), JSON.stringify({
+    overrides: [
+      { files: ['**/*.ipynb'], rules: { 'debug-leftover': 'off' } },
+      { files: ['**/*.py'], rules: { 'placeholder-code': 'off' } },
+    ],
+  }));
+  const cell = { cell_type: 'code', source: ['# ... rest of the code\n', 'breakpoint()'] };
+  writeFileSync(join(dir, 'n.ipynb'), JSON.stringify({ cells: [cell] }));
+  git(dir, 'add', '.');
+  const found = JSON.parse(run(dir, ['--all', '--json']).stdout).findings.map((finding) => finding.rule);
+  assert.deepEqual(found, ['placeholder-code']);
+  for (const name of ['n.ipynb', 'new.ipynb']) {
+    const { stdout } = run(dir, ['--print-config', name]);
+    assert.match(stdout, /^\S+ is checked as py/);
+    assert.match(stdout, /^off +debug-leftover/m);
+    assert.match(stdout, /^on +placeholder-code/m);
+  }
+});
+
+test('--print-config knows a file of another repository and a path below a file (#385)', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'a.js', 'run();\n');
+  mkdirSync(join(dir, 'inner', 'src'), { recursive: true });
+  git(join(dir, 'inner'), 'init', '-q');
+  writeFileSync(join(dir, 'inner', 'src', 'b.js'), 'run();\n');
+  assert.match(run(dir, ['--print-config', 'inner/src/b.js']).stdout, /^inner\/src\/b\.js is not checked: it belongs to a submodule/);
+  const below = run(dir, ['--print-config', 'a.js/b.js']);
+  assert.equal(below.code, 0);
+  assert.match(below.stdout, /there is no such file/);
+});
+
+test('--print-config refuses a folder, a path outside the repository, other flags and a broken config (#385)', (t) => {
+  const dir = makeRepo(t);
+  mkdirSync(join(dir, 'sub'));
+  const errors = [
+    [['--print-config', 'sub'], /is a folder/],
+    [['--print-config', '../a.js'], /must be a file inside the repository/],
+    [['--print-config', ''], /needs a file/],
+    [['--print-config', 'a.js', '--all'], /cannot be used with --all/],
+    [['--print-config', 'a.js', '--rule', 'em-dash'], /cannot be used with --rule/],
+    [['--print-config', 'a.js', 'main'], /cannot be used with a base/],
+  ];
+  for (const [args, message] of errors) {
+    const { code, stdout, stderr } = run(dir, args);
+    assert.equal(code, 2, args.join(' '));
+    assert.equal(stdout, '');
+    assert.match(stderr, message);
+  }
+  writeFileSync(join(dir, '.slopcheckrc.json'), '{');
+  assert.equal(run(dir, ['--print-config', 'a.js']).code, 2);
 });
