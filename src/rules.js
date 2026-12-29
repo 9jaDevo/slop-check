@@ -205,6 +205,10 @@ const PHP_DEBUG_CALL = /(?<!\bfunction\s+)(?<![\w$>:])\b(var_dump|dd|dump)\s*\(/
 // `any` before a plain word is prose ("any other day"), unless that word can follow a type.
 const TYPESCRIPT_ESCAPES = [
   /(?:\bas any\b|:\s*any\b(?![\w$.]|\s*\())(?!\s+(?!(?:as|extends|instanceof|satisfies)\b|in\s+[\w$.]+\s*(?:[;,)\]}[({&|?=]|$))[A-Za-z])/,
+  /\bas\s+unknown\s+as\b/,
+  // `any` as a type argument: `Promise<any>`, `Record<string, any>`, `Array<any[]>`. After `extends` it
+  // is a constraint, such as `<T extends Schema<any>>`, where often no other type fits.
+  /^(?!.*\bextends\b).*<(?:(?:[\w$.[\]'"` ]|\{[^{}]*\}|\([^()]*\)\s*=>)*[,|&])*\s*any(?:\[\])*\s*(?:[,>]|\|(?!\|)|&(?!&))/,
 ];
 
 const LINT_ESCAPE_EXTENSIONS = [
@@ -1341,7 +1345,7 @@ export const RULES = [
       if ((ctx.file.extension === 'vue' || ctx.file.extension === 'svelte' || ctx.file.extension === 'astro') && !TYPESCRIPT_EXTENSIONS.includes(ctx.blockExtension)) {
         return false;
       }
-      if (ctx.comment !== null && ctx.comment.startsWith('@ts-ignore')) {
+      if (ctx.comment !== null && /^@ts-(?:ignore|nocheck)\b/.test(ctx.comment)) {
         return true;
       }
       return !ctx.isCommentLine && matchesAny(withoutStrings(ctx.text), TYPESCRIPT_ESCAPES);
