@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync, appendFileSync, mkdirSync, symlinkSync, chmodSync } from 'node:fs';
+import { readFileSync, writeFileSync, appendFileSync, mkdirSync, symlinkSync, chmodSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { makePathFilter, runCheck } from '../src/run.js';
 import { git as runGit, SlopCheckError } from '../src/git.js';
@@ -511,7 +511,7 @@ test('all mode skips tracked directories such as submodules or symlinks', (t) =>
   assert.doesNotThrow(() => runCheck({ cwd: dir, mode: 'all' }));
 });
 
-test('a new file with a tab in its name keeps its path in branch mode', (t) => {
+test('a new file with a tab in its name keeps its path in branch mode', { skip: process.platform === 'win32' }, (t) => {
   const dir = makeRepo(t);
   git(dir, 'checkout', '-q', '-b', 'feature');
   commitFile(dir, 'a\tb.js', 'debugger;\n');
@@ -851,6 +851,18 @@ test('stdin --path resolves against the repository root from a subfolder', (t) =
   const result = runCheck({ cwd: join(repo, 'packages/api'), mode: 'stdin', diffText, paths: ['src/a.js'] });
   assert.equal(result.files, 1);
   assert.deepEqual(result.findings.map((f) => [f.rule, f.file, f.line]), [['debug-leftover', 'packages/api/src/a.js', 1]]);
+});
+
+test('--path works from a folder written in another letter case', (t) => {
+  const dir = makeRepo(t);
+  mkdirSync(join(dir, 'src'));
+  commitFile(dir, 'src/a.js', 'debugger;\n');
+  const cwd = join(dir, 'SRC');
+  if (!existsSync(cwd)) {
+    t.skip('this disk tells letter case apart');
+    return;
+  }
+  assert.equal(runCheck({ cwd, mode: 'all', paths: ['a.js'] }).files, 1);
 });
 
 test('stdin --path matches an absolute diff filename', (t) => {

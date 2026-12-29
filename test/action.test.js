@@ -1284,7 +1284,7 @@ test('a push on a shallow clone with a missing before commit fails with the fetc
   assert.match(output, /::error::.*fetch-depth: 0/);
 });
 
-test('file names cannot run workflow commands in the log', async (t) => {
+test('file names cannot run workflow commands in the log', { skip: process.platform === 'win32' }, async (t) => {
   const { repo, env } = setup(t, { inputs: { INPUT_COMMENT: 'false' } });
   commitFile(repo, '::error::x.js', 'debugger;\n');
   const { output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));

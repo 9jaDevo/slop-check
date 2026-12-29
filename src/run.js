@@ -88,10 +88,11 @@ function runCommitMessageCheck(options) {
 }
 
 // git reports the repository root with symlinks resolved, so the working folder is resolved
-// the same way before the two are compared (macOS keeps temp folders behind `/var`).
+// the same way before the two are compared (macOS keeps temp folders behind `/var`). The native
+// call also gives one spelling for `RUNNER~1` on Windows and for another letter case.
 function physicalPath(path) {
   try {
-    return realpathSync(path);
+    return realpathSync.native(path);
   } catch {
     return path;
   }
@@ -122,7 +123,8 @@ export function makePathFilter(root, cwd, paths = []) {
   if (paths.length === 0) return () => true;
   const base = resolve(physicalPath(root));
   const patterns = paths.map((value) => resolve(physicalPath(cwd), value).split(sep).join('/'));
-  if (patterns.includes('/')) return () => true;
+  // The root of a drive on Windows is `C:/`.
+  if (patterns.some((pattern) => /^(?:[A-Za-z]:)?\/$/.test(pattern))) return () => true;
   return (path) => {
     const target = (isAbsolute(path) ? resolve(path) : join(base, path)).split(sep).join('/');
     return patterns.some((pattern) => globMatches(pattern, target) || globMatches(`${pattern}/**`, target));

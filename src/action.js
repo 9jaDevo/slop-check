@@ -11,6 +11,9 @@ import { codeFence, countSeverities, docsUrl, escapeMessage, formatAnnotations, 
 import { runCheck, tagWarnings } from './run.js';
 import { scoreFindings } from './score.js';
 
+// Windows can write one folder in two ways, such as `RUNNER~1`, and only the native call gives one.
+const realPathOf = realpathSync.native;
+
 const MARKER = '<!-- slop-check -->';
 const ZERO_SHA = '0'.repeat(40);
 const API_TIMEOUT_MS = 10000;
@@ -517,11 +520,11 @@ function resolveWorkingDirectory(cwd, workingDirectory) {
   if (!workingDirectory) {
     return { dir: cwd, folder: '' };
   }
-  const workspace = realpathSync(cwd);
+  const workspace = realPathOf(cwd);
   const resolved = resolve(workspace, workingDirectory);
   let real;
   try {
-    real = realpathSync(resolved);
+    real = realPathOf(resolved);
     if (!statSync(real).isDirectory()) {
       throw new Error('not a directory');
     }
@@ -539,11 +542,11 @@ function loadActionConfig(root, workdir, configPath) {
   if (!configPath) {
     return loadConfig(root);
   }
-  const workspace = realpathSync(root);
+  const workspace = realPathOf(root);
   const target = resolve(workdir, configPath);
   let real;
   try {
-    real = realpathSync(target);
+    real = realPathOf(target);
   } catch {
     throw new SlopCheckError(`config "${configPath}" does not exist in the repository`);
   }
@@ -558,10 +561,10 @@ function loadActionConfig(root, workdir, configPath) {
 }
 
 function writeSarif(cwd, file, result) {
-  const workspace = realpathSync(cwd);
+  const workspace = realPathOf(cwd);
   const target = resolve(workspace, file);
   try {
-    const path = resolve(realpathSync(dirname(target)), basename(target));
+    const path = resolve(realPathOf(dirname(target)), basename(target));
     const inside = relative(workspace, path);
     if (!inside || inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)) {
       throw new SlopCheckError('sarif-file must be inside the workspace');
