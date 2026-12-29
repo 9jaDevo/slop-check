@@ -254,6 +254,8 @@ function errorReport(message, marker = MARKER, score = null) {
   return `${marker}\n${scoreLine}### slop-check could not check this change\n\n${fence}text\n${text}\n${fence}\n`;
 }
 
+const NO_TOKEN_WARNING = '::warning::slop-check did not post the PR comment because the github-token input is empty.\n';
+
 async function reportError(env, inputs, event, folder, message, fetchFn, sleep) {
   const marker = folder === undefined ? MARKER : commentMarker(folder, inputs.paths, inputs.config);
   if (env.GITHUB_STEP_SUMMARY) {
@@ -264,7 +266,14 @@ async function reportError(env, inputs, event, folder, message, fetchFn, sleep) 
     }
   }
   const prNumber = event.pull_request ? event.pull_request.number : null;
-  if (folder === undefined || !inputs.comment || !prNumber || !inputs.token) {
+  if (!inputs.comment || !prNumber) {
+    return;
+  }
+  if (!inputs.token) {
+    process.stdout.write(NO_TOKEN_WARNING);
+    return;
+  }
+  if (folder === undefined) {
     return;
   }
   let failure;
@@ -753,7 +762,9 @@ export async function runAction({ env, fetchFn, cwd, sleep = defaultSleep }) {
   }
 
   const prNumber = event.pull_request ? event.pull_request.number : null;
-  if (inputs.comment && prNumber && inputs.token) {
+  if (inputs.comment && prNumber && !inputs.token) {
+    process.stdout.write(NO_TOKEN_WARNING);
+  } else if (inputs.comment && prNumber) {
     const bodyFor = (existing) => formatMarkdown(result, {
       ...reportOptions,
       previousScore: previousScore(existing),

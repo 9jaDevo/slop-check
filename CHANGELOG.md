@@ -1051,3 +1051,11 @@ for all three changes.
 [1.2.0]: https://github.com/tisankanj/slop-check/releases/tag/v1.2.0
 [1.1.0]: https://github.com/tisankanj/slop-check/releases/tag/v1.1.0
 [1.0.0]: https://github.com/tisankanj/slop-check/releases/tag/v1.0.0
+
+## [Unreleased]
+
+### Fixed
+
+- The Action warns when it posts no PR comment because `github-token` is empty.
+
+## [1.11.0] - 2026-12-29
