@@ -28,6 +28,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `placeholder-test` now sees the unchanged Python test header and unchanged lines below a new
+  `assert True` in a diff
+  ([#578](https://github.com/tisankanj/slop-check/pull/578), [@shiwng](https://github.com/shiwng)).
 - `debug-leftover` no longer flags `breakpoint()` or `console.debug(` inside strings, comments or
   method names
   ([#566](https://github.com/tisankanj/slop-check/pull/566), [@shiwng](https://github.com/shiwng)).
