@@ -150,6 +150,31 @@ function cleanBlockComment(text, info) {
 // HTML ends a comment at `-->`, and also at `--!>`.
 const HTML_COMMENT_END = /--!?>/;
 
+// Reads Laravel Blade `{{-- ... --}}` comments on one line. `state.inComment` carries an open
+// comment across lines. Normal `{{ $name }}` output is left alone.
+export function readBladeComments(text, state = {}) {
+  const comments = [];
+  let i = 0;
+  while (i < text.length) {
+    let start = i;
+    if (!state.inComment) {
+      const open = text.indexOf('{{--', i);
+      if (open === -1) break;
+      start = open + 4;
+    }
+    const close = text.indexOf('--}}', start);
+    if (close === -1) {
+      comments.push(text.slice(start).trim());
+      state.inComment = true;
+      break;
+    }
+    comments.push(text.slice(start, close).trim());
+    state.inComment = false;
+    i = close + 4;
+  }
+  return comments;
+}
+
 // Returns the index just past the end of an HTML comment, searching from `from`, or -1 when
 // the comment runs on past this text.
 export function findHtmlCommentEnd(text, from = 0) {

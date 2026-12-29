@@ -1,6 +1,6 @@
 // Runs the enabled rules over one file's added lines.
 
-import { BLOCK_LINE_STAR, PHP_EXTENSIONS, consumeHeredocLine, findHtmlCommentEnd, getBlockCommentSyntax, getComment, readBlockLine, readHtmlComments, readSlashComments, readTestCode, scanSlashBlock, trackAfterBlock, tracksMultilineStrings } from './comments.js';
+import { BLOCK_LINE_STAR, PHP_EXTENSIONS, consumeHeredocLine, findHtmlCommentEnd, getBlockCommentSyntax, getComment, readBladeComments, readBlockLine, readHtmlComments, readSlashComments, readTestCode, scanSlashBlock, trackAfterBlock, tracksMultilineStrings } from './comments.js';
 import { getLanguage, getRuleExtension, isExampleFile, isFixtureFile, isTestFile } from './languages.js';
 import { RULES, isMarkdownFile, withoutJsxTextLines } from './rules.js';
 import { readStringBlocks } from './string-blocks.js';
@@ -440,7 +440,7 @@ function htmlCommentGoesOn(lines, index, wasInComment) {
 // code examples inside doc comments are not read as code. For Perl files, also
 // marks POD blocks (=word ... =cut) and lines at/after __END__ or __DATA__ as
 // documentation so code rules skip them. For Python, reads docstrings as comments.
-function readComments(fileLines, style, extension = '') {
+function readComments(fileLines, style, extension = '', isBlade = false) {
   const { lines, startsInString, stringLines } = readStringBlocks(fileLines, extension);
   const result = [];
   const isPerl = PERL_EXTENSIONS.has(extension);
@@ -452,6 +452,7 @@ function readComments(fileLines, style, extension = '') {
   let blockDepth = 0;
   let inDocBlock = false;
   let htmlState = {};
+  let bladeState = {};
   let inPod = false;
   let inEnd = false;
   let previousNumber = null;
@@ -462,6 +463,7 @@ function readComments(fileLines, style, extension = '') {
       blockDepth = 0;
       inDocBlock = false;
       htmlState = {};
+      bladeState = {};
       inPod = false;
       stringState = tracksStrings ? { quote: null, interpolation: [], inBlock: false, heredocs: [], blockDepth: 0 } : null;
     }
@@ -562,6 +564,15 @@ function readComments(fileLines, style, extension = '') {
     const starStyle = style === 'slash' || style === 'css';
     const starIsCode = starStyle && afterCode && trimmed.startsWith('*') && !trimmed.startsWith('*/');
     const info = {};
+    if (isBlade && !inString) {
+      const startsInBlade = Boolean(bladeState.inComment);
+      if (startsInBlade || line.text.includes('{{--')) {
+        const bladeComments = readBladeComments(line.text, bladeState);
+        const isCommentLine = startsInBlade || trimmed.startsWith('{{--');
+        result.push({ comment: bladeComments[0] ?? '', comments: bladeComments.length > 1 ? bladeComments : undefined, isCommentLine, isDoc: false, startsInString: false });
+        continue;
+      }
+    }
     const text = starIsCode ? line.text.replace(LEADING_STAR, '$1 ') : line.text;
     const openQuote = stringState?.quote ?? null;
     const comment = style === 'text' ? null : getComment(text, style, extension, stringState, info);
@@ -807,7 +818,7 @@ function readPhpDebugWrappers(file, info, comments) {
   if (!matches) {
     return findPhpDebugWrappers(file.lines, comments);
   }
-  const wrappers = findPhpDebugWrappers(whole, readComments(whole, info.style, info.extension));
+  const wrappers = findPhpDebugWrappers(whole, readComments(whole, info.style, info.extension, info.path.toLowerCase().endsWith('.blade.php')));
   return file.lines.map(({ number }) => wrappers[number - 1]);
 }
 
@@ -971,7 +982,7 @@ function readAddedLineData(file, info, needsCode) {
     return useSource ? file.lines.map(({ number }) => markupData[number - 1]) : markupData;
   }
   // Unchanged lines supply lexical context, but are not passed to the rules.
-  const data = readComments(lines, info.style, info.extension);
+  const data = readComments(lines, info.style, info.extension, info.path.toLowerCase().endsWith('.blade.php'));
   if (needsCode) {
     const code = readTestCode(readStringBlocks(lines, info.extension).lines, info.extension);
     const jsxCode = withoutJsxTextLines(code, info.extension);
@@ -1098,7 +1109,7 @@ export function checkFile(file, allEnabled, baseline, path = file.path, stats = 
   if (contextLines !== file.lines) {
     contextComments = MARKUP_STYLES.has(info.style)
       ? readMarkupLineData(contextLines, false, info.extension)
-      : readComments(contextLines, info.style, info.extension);
+      : readComments(contextLines, info.style, info.extension, info.path.toLowerCase().endsWith('.blade.php'));
     contextIndexByNumber = new Map(contextLines.map((line, index) => [line.number, index]));
   }
   const debugWrappers = info.extension === 'php' ? readPhpDebugWrappers(file, info, comments) : null;

@@ -805,3 +805,43 @@ test('apostrophes in plain YAML and Makefile values do not hide comments (#668)'
   assert.equal(check('ci.yml', ["  cut -d'#' -f1 file # Updated to use the new cache API"]).length, 1);
   assert.equal(check('Makefile', ["A = $(shell cut -d'#' -f1 file) # Updated to use the new cache API"]).length, 1);
 });
+
+test('reads Blade {{-- --}} comments in .blade.php files without changing plain PHP (#741)', () => {
+  const defaultRules = new Set(RULES.filter((rule) => rule.defaultOn).map((rule) => rule.id));
+  const check = (path, texts) =>
+    checkFile({ path, lines: texts.map((text, index) => ({ number: index + 1, text })) }, defaultRules);
+
+  assert.deepEqual(
+    check('resources/views/a.blade.php', [
+      '<div>',
+      '{{-- ... existing code ... --}}',
+      '<p>{{ $name }}</p> {{-- your code here --}}',
+      '{{--',
+      '  ... existing code ...',
+      '--}}',
+      '</div>',
+    ]).map((f) => [f.rule, f.line]),
+    [
+      ['placeholder-code', 2],
+      ['placeholder-code', 3],
+      ['placeholder-code', 5],
+    ]
+  );
+
+  assert.deepEqual(
+    check('resources/views/a.blade.php', [
+      '<p>{{ $name }}</p>',
+      '{{-- clean comment --}}',
+      '{{-- ok --}} <p>x</p> {{-- your code here --}}',
+    ]).map((f) => [f.rule, f.line]),
+    [['placeholder-code', 3]]
+  );
+
+  assert.deepEqual(
+    check('app/Http/Controllers/UserController.php', [
+      '<?php',
+      '$x = "{{-- ... existing code ... --}}";',
+    ]),
+    []
+  );
+});

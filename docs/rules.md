@@ -325,6 +325,10 @@ For example, replace `let size = dbg!(items.len());` with `let size = items.len(
 Lines inside a multi-line string in Dart, C++, PHP, Elixir and Zig are text, so
 they are not flagged. `empty-catch` and `catch-rethrow` skip them too.
 
+In Laravel `.blade.php` templates, `{{-- ... --}}` blocks (single-line,
+multi-line and trailing after markup) are read as comments, while `{{ $name }}`
+output and plain `.php` files are unchanged.
+
 Why: debug output in a pull request means the change was not cleaned up.
 
 ```js
