@@ -7,7 +7,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
-- Add `"base"` to `.slopcheckrc.json` as the default branch-mode base ref (falling back to `origin/<base>` when the local ref is missing; a CLI base still wins) (#758).
+- Add `"base"` to `.slopcheckrc.json` as the default branch-mode base ref (falling back to `origin/<base>` when the
+  local ref is missing; a CLI base still wins)
+  ([#787](https://github.com/tisankanj/slop-check/pull/787), [@omerdeb](https://github.com/omerdeb)).
+- New option `--no-commits` skips commit messages in branch and range mode. File findings stay the same
+  ([#784](https://github.com/tisankanj/slop-check/pull/784), [@omerdeb](https://github.com/omerdeb)).
+- Bazel and Starlark files are checked: `BUILD`, `WORKSPACE`, `.bazel`, `.bzl` and `.star`, so a score can go up
+  ([#780](https://github.com/tisankanj/slop-check/pull/780), [@omerdeb](https://github.com/omerdeb)).
+- More files of supported languages are checked, so a score can go up: `.ipp`, `.tpp`, `.inl`, `.cppm`, `.ixx`, `.c++`,
+  `.h++` and `.ino` for C++, `.csx`, `.psd1`, `.markdown`, `.ksh`, `.bashrc`, `.zshrc` and `.zshenv`
+  ([#779](https://github.com/tisankanj/slop-check/pull/779), [@omerdeb](https://github.com/omerdeb)).
 - `secret-fallback` reads `Deno.env.get()`, `Bun.env` and `import.meta.env`, so a score can go up. Names that start
   with `VITE_` or `PUBLIC_` are public in `import.meta.env` and stay quiet
   ([#775](https://github.com/tisankanj/slop-check/pull/775), [@omerdeb](https://github.com/omerdeb)).
