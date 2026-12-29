@@ -971,6 +971,21 @@ test('scope all warns when a pull request changes the config', async (t) => {
   assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /^This pull request changes the slop-check config\.$/m);
 });
 
+test('a full-history checkout with scope all gives no missing-history warning on a pull request (#643)', async (t) => {
+  const { repo, env } = setup(t, { inputs: { INPUT_SCOPE: 'all', INPUT_COMMENT: 'false' } });
+  commitFile(repo, '.slopcheckrc.json', '{ "maxScore": 100 }');
+  const { output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.doesNotMatch(output, /Cannot determine PR config changes/);
+  assert.match(output, /::warning::.*This pull request changes the slop-check config\./);
+});
+
+test('a shallow checkout with scope all warns when the PR base history is missing (#643)', async (t) => {
+  const event = { pull_request: { number: 7, base: { sha: 'deadbeef'.repeat(5) } } };
+  const { repo, env } = setup(t, { event, inputs: { INPUT_SCOPE: 'all', INPUT_COMMENT: 'false' } });
+  const { output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.match(output, /::warning::slop-check: Cannot determine PR config changes without its base history\./);
+});
+
 test('a config change only on the updated base branch is not a PR change', async (t) => {
   const { repo, env } = setup(t, { inputs: { INPUT_COMMENT: 'false' } });
   git(repo, 'checkout', '-q', 'main');
