@@ -25,7 +25,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
-- Shortened Markdown reports keep the scan scope, file and line counts, and the number of files skipped for being over 1 MiB.
+- Shortened Markdown reports keep the scan scope, file and line counts, and the number of files skipped for being over 1 MiB
+  ([#767](https://github.com/tisankanj/slop-check/pull/767), [@Jeanclaudech98](https://github.com/Jeanclaudech98)).
 - Notebook cells that start with `%%javascript`, `%%bash`, `%%sql`, `%%ruby` or `%%perl` are read in that language, and
   a `%%writefile` cell in the language of its file. Cells with another magic that is not Python are skipped
   ([#726](https://github.com/tisankanj/slop-check/pull/726), [@ayushkli86](https://github.com/ayushkli86)).
