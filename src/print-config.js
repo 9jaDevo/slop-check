@@ -3,13 +3,12 @@
 
 import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
-import { ignoredRulesForFile, markerContext, ruleRunsOn } from './check.js';
-import { DEFAULT_IGNORE, findIgnorePattern, ruleSettings } from './config.js';
+import { ignoredRulesForFile, knownIdsFor, markerContext, ruleRunsOn } from './check.js';
+import { allRules, customRulesOf, DEFAULT_IGNORE, findIgnorePattern, ruleSettings } from './config.js';
 import { isGeneratedFile } from './generated.js';
 import { isGitIgnored, isOverSizeLimit, linguistIgnoredPaths, readSourceLines, SlopCheckError } from './git.js';
 import { getExtension, getLanguage, getRuleExtension, isExtensionlessPath } from './languages.js';
 import { readNotebook } from './notebooks.js';
-import { RULES } from './rules.js';
 
 // The settings of all config files are merged, the one that wins last.
 function ignoreSource(index, config) {
@@ -29,6 +28,10 @@ function ignoreSource(index, config) {
 function ruleSource(id, from, config) {
   if (from === null) {
     return '';
+  }
+  if (from === 'customRules') {
+    const part = config.parts.findLast(({ customRules }) => customRules?.some((rule) => rule.id === id));
+    return part ? `customRules of ${part.name}` : 'customRules';
   }
   if (from === 'rules') {
     const part = config.parts.findLast(({ rules }) => Object.hasOwn(rules, id));
@@ -91,7 +94,7 @@ function contentReason(root, path, lines) {
 // `rulePath` names the language of a notebook's cells. The settings match the path of the notebook.
 function ruleRows(path, rulePath, config, ignoredByMarker, firstLine = '') {
   const settings = ruleSettings(config, path);
-  return RULES.map((rule) => {
+  return allRules(config).map((rule) => {
     const { value, from } = settings.get(rule.id);
     const notes = [ruleSource(rule.id, from, config)];
     if (ignoredByMarker?.has(rule.id)) {
@@ -152,7 +155,8 @@ export function describeFile(root, path, config) {
     parts = notebook.files;
     cellPath = notebook.path;
   }
-  const ignored = ignoredRulesForFile(parts.flatMap((part) => markerContext(part.path, part.lines, true).lines));
+  const knownRuleIds = knownIdsFor(customRulesOf(config));
+  const ignored = ignoredRulesForFile(parts.flatMap((part) => markerContext(part.path, part.lines, true).lines), knownRuleIds);
   if (ignored === 'all') {
     return notChecked('slop-check-ignore-file in the file');
   }

@@ -335,7 +335,7 @@ also why AI credit lines in commits are off by default: many teams require them.
 
 ## Config
 
-Optional `.slopcheckrc.json` in the repo root. Command line flags win over it. A broken config (bad JSON, a non-object, an invalid `base`, `baseline`, `maxScore` or `failOn`, or a missing, invalid, out-of-repo or looping `extends` file) is a usage error: slop-check exits `2` instead of running with defaults. Unknown keys, unknown rule names, and a wrong type for `rules`, `ignore` or `overrides` only give a warning.
+Optional `.slopcheckrc.json` in the repo root. Command line flags win over it. A broken config (bad JSON, a non-object, an invalid `base`, `baseline`, `maxScore`, `failOn` or `customRules`, or a missing, invalid, out-of-repo or looping `extends` file) is a usage error: slop-check exits `2` instead of running with defaults. Unknown keys, unknown rule names, and a wrong type for `rules`, `ignore` or `overrides` only give a warning.
 
 Run `slop-check --init` to create a starter file in the repository root. It never replaces an existing one.
 
@@ -385,6 +385,38 @@ rest of the rules on those files. Each entry takes `files` (using the same glob
 patterns as `ignore`) and `rules`. Later entries win over earlier ones, and every
 matching entry wins over the top-level `rules`. Commit messages have no path, so
 `overrides` never applies to them.
+
+`customRules` defines project-specific regular expression rules without forking slop-check:
+
+```json
+{
+  "customRules": [
+    {
+      "id": "no-fixme",
+      "pattern": "\\bFIXME\\b",
+      "message": "FIXME left in the change.",
+      "weight": "medium",
+      "files": ["src/**"],
+      "in": "comment"
+    }
+  ]
+}
+```
+
+Each entry needs `id` (lowercase letters, digits and hyphens, not matching a built-in rule),
+`pattern` (a JavaScript regular expression) and `message`. `weight` (`"high"`, `"medium"` or
+`"low"`, default `"medium"`), `files` (the same glob list as `overrides`) and `in` (`"code"`,
+`"comment"` or `"commit"`) are optional. Without `in`, a custom rule checks every added line of
+matching files; `"code"` skips comments and docstrings, `"comment"` checks comment text only, and
+`"commit"` checks commit messages and pull request text. Custom rules work with
+`slop-check-ignore` markers, `rules`, `overrides`, `--fail-on`, `--rule`, `--list-rules`,
+`--print-config`, `extends` and every report format.
+
+A pull request can change the config, so a slow `pattern` must not hang the run. A pattern with nested
+repeats, such as `(a+)+$`, is refused when the config is read. Any other pattern that needs more than
+one second on one line stops the run. Both exit `2`. Custom rules skip lines over 1,000 characters.
+A clashing or duplicate `id`, a pattern that does not compile, and a `message` that is missing or has a
+line break exit `2` too. `customRules` needs v1.12.0 or later.
 
 On the command line, `--ignore <glob>` adds a pattern on top of this list. Repeat
 it to add more: `npx @tisankan/slop-check --ignore docs --ignore "**/*.generated.ts"`.

@@ -30,6 +30,57 @@
       "$ref": "#/$defs/rules",
       "description": "Enable or disable individual rules."
     },
+    "customRules": {
+      "type": "array",
+      "description": "Additional project-specific regular expression rules.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "pattern",
+          "message"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "pattern": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "weight": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "files": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "in": {
+            "type": "string",
+            "enum": [
+              "code",
+              "comment",
+              "commit"
+            ]
+          }
+        }
+      }
+    },
     "ignore": {
       "type": "array",
       "description": "Additional glob patterns to exclude from checking. A leading ! takes matching paths back out of the built-in ignore list and earlier ignore entries.",

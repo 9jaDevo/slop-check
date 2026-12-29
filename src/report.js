@@ -324,7 +324,8 @@ export function formatAnnotations(findings, restHint = 'See the job summary for 
     remaining[level] -= 1;
     const file = escapeProperty(finding.file);
     const title = escapeProperty(finding.rule);
-    const message = escapeMessage(`${finding.message} ${ruleDocUrl(finding.rule)}`);
+    const doc = finding.custom ? '' : ` ${ruleDocUrl(finding.rule)}`;
+    const message = escapeMessage(`${finding.message}${doc}`);
     lines.push(`::${ANNOTATION_COMMANDS[level]} file=${file},line=${finding.line},title=${title}::${message}`);
   }
   if (lines.length < fileFindings.length) {
@@ -392,7 +393,7 @@ export function formatSarif(result, options = {}) {
         id: finding.rule,
         shortDescription: { text: ruleDef?.message ?? finding.message },
         defaultConfiguration: { level: sarifLevel(ruleDef?.weight ?? finding.weight) },
-        helpUri: `${REPO_URL}/blob/${rulesRef}/docs/rules.md#${finding.rule}`,
+        ...(ruleDef && { helpUri: `${REPO_URL}/blob/${rulesRef}/docs/rules.md#${finding.rule}` }),
       });
     }
   }
@@ -502,7 +503,7 @@ export function jsonFields(result, options = {}) {
     suppressed: result.suppressed ?? 0,
     unusedIgnores: result.unusedIgnores,
     addedLines: result.addedLines,
-    findings: result.findings.map((finding) => ({ ...finding, severity: severityOf(finding) })),
+    findings: result.findings.map(({ custom, ...finding }) => ({ ...finding, severity: severityOf(finding) })),
     stats: options.stats ? summarize(result.findings) : undefined,
   };
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
@@ -613,7 +614,9 @@ function linkedFindingLines(findings, rowFor) {
 
 function ruleDocLinks(findings, docsUrl) {
   const rules = [...new Set(findings.map((finding) => finding.rule))];
-  return rules.map((rule) => `[\`${rule}\`](${docsUrl}#${encodeURIComponent(rule)})`).join(', ');
+  return rules
+    .map((rule) => (RULES_BY_ID.has(rule) ? `[\`${rule}\`](${docsUrl}#${encodeURIComponent(rule)})` : `\`${rule}\``))
+    .join(', ');
 }
 
 function renderMarkdown(result, text, options, fence) {

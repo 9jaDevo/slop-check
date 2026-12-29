@@ -4,7 +4,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { appendFileSync, constants, lstatSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, normalize, relative, resolve, sep } from 'node:path';
-import { CONFIG_FILE, enabledRules, loadConfig, loadConfigFile, warnRules } from './config.js';
+import { CONFIG_FILE, customRulesOf, enabledRules, loadConfig, loadConfigFile, warnRules } from './config.js';
 import { checkPullRequestText } from './check.js';
 import { changedPaths, commitExists, findBaseFromSha, findRepoRoot, git, headContains, isShallowRepository, SlopCheckError } from './git.js';
 import { codeFence, countSeverities, docsUrl, escapeMessage, formatAnnotations, formatMarkdown, formatSarif, formatText } from './report.js';
@@ -714,11 +714,12 @@ export async function runAction({ env, fetchFn, cwd, sleep = defaultSleep }) {
       );
     }
     if (inputs.pullRequestText && event.pull_request) {
+      const customRules = customRulesOf(config);
       const enabled = enabledRules(config);
       const stats = { suppressed: 0 };
       const textFindings = [
-        ...checkPullRequestText(event.pull_request.title, enabled, 'pull request title', stats),
-        ...checkPullRequestText(event.pull_request.body, enabled, 'pull request description', stats),
+        ...checkPullRequestText(event.pull_request.title, enabled, 'pull request title', stats, customRules),
+        ...checkPullRequestText(event.pull_request.body, enabled, 'pull request description', stats, customRules),
       ];
       result.suppressed = (result.suppressed ?? 0) + stats.suppressed;
       if (textFindings.length > 0) {
