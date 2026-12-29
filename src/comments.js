@@ -40,6 +40,7 @@ const RAW_TRIPLE_QUOTE_EXTENSIONS = new Set(['kt', 'kts', 'scala', 'cs', ...FSHA
 // `@"..."` runs over many lines, and a backslash in it is plain text.
 const VERBATIM_STRING_EXTENSIONS = new Set(['cs', ...FSHARP_EXTENSIONS]);
 const GROOVY_EXTENSIONS = new Set(['groovy', 'gradle']);
+const APOSTROPHE_EXTENSIONS = new Set(['yml', 'yaml', 'mk']);
 const NESTED_COMMENT_EXTENSIONS = new Set(['rs', 'kt', 'kts', 'scala', 'swift', 'dart']);
 export const PHP_EXTENSIONS = new Set(['php', 'phtml']);
 const BACKTICK_EXTENSIONS = new Set(['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'go']);
@@ -648,6 +649,7 @@ function readJsxText(text) {
 function findInlineMarker(text, marker, extension, state, code) {
   let quote = state?.quote ?? null;
   let rustRaw = state?.rustRaw ?? false;
+  let dartRaw = false;
   let verbatim = state?.verbatim ?? false;
   const line = newLineMemory(text);
   // A line without `<` holds no tag, so it holds no JSX text either.
@@ -670,7 +672,7 @@ function findInlineMarker(text, marker, extension, state, code) {
     if (quote) {
       // A backslash is plain text in a Go raw string and in shell single quotes.
       const literal = char === '\\' && ((extension === 'go' && quote === '`') || (quote === "'" && SHELL_EXTENSIONS.has(extension))
-        || quote === '*)' || (quote.startsWith('"""') && RAW_TRIPLE_QUOTE_EXTENSIONS.has(extension)) || (quote[0] === "'" && extension === 'toml') || (quote === "'''" && extension === 'bicep') || quote[0] === ']' || rustRaw || verbatim);
+        || quote === '*)' || (quote.startsWith('"""') && RAW_TRIPLE_QUOTE_EXTENSIONS.has(extension)) || (quote[0] === "'" && extension === 'toml') || (quote === "'''" && extension === 'bicep') || quote[0] === ']' || rustRaw || dartRaw || verbatim);
       if (char === '\\' && !literal) {
         continuedQuote = i === text.length - 1;
         i += 1;
@@ -685,6 +687,7 @@ function findInlineMarker(text, marker, extension, state, code) {
         }
         quote = null;
         rustRaw = false;
+        dartRaw = false;
         verbatim = false;
       } else if (interpolation && quote === '`' && BACKTICK_EXTENSIONS.has(extension) && extension !== 'go' && text.startsWith('${', i)) {
         interpolation.push(1);
@@ -762,6 +765,11 @@ function findInlineMarker(text, marker, extension, state, code) {
       if (char === "'" && FSHARP_EXTENSIONS.includes(extension) && isQuoteInName(text, i)) {
         continue;
       }
+      // A shell option such as `cut -d'#'` in a `run: |` block or `$(shell ...)` still opens a string.
+      if (char === "'" && APOSTROPHE_EXTENSIONS.has(extension) && /[\p{L}\p{N}]/u.test(text[i - 1] || '')
+        && !/(?:^|\s)-[A-Za-z]$/.test(text.slice(Math.max(0, i - 3), i))) {
+        continue;
+      }
       if (char === '`' && state?.jsxBacktick) {
         state.jsxBacktick = false;
         continue;
@@ -779,6 +787,7 @@ function findInlineMarker(text, marker, extension, state, code) {
         i += quote.length - 1;
       } else {
         quote = char;
+        dartRaw = extension === 'dart' && (char === "'" || char === '"') && text[i - 1] === 'r' && !/\w/.test(text[i - 2] || '');
         verbatim = opensVerbatim;
         if (state) {
           state.jsxBacktick = false;

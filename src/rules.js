@@ -119,7 +119,11 @@ const CHAT_CITATIONS = [
 ];
 
 const PLACEHOLDER_CODE = [
-  /^(?:\.{3}|…)\s*[([]?\s*(?:existing|rest of|remaining|other|previous|unchanged|keep (?:the )?rest)\b/i,
+  /^(?:\.{3}|…)\s*[([]?\s*(?:rest of|keep (?:the )?rest)\b/i,
+  /^(?:\.{3}|…)\s*[([]?\s*(?:existing|remaining|other|previous|unchanged)\s+(?:code|methods?|functions?|fields?|properties|props|imports?|exports?|styles?|routes?|handlers?|tests?|cases?|steps?|items?|options?|config|configuration|setup|logic|implementation|helpers?|components?|modules?|classes?|types?|interfaces?|endpoints?|rules?|lines?|statements?|checks?|validators?|middleware|hooks?|reducers?|actions?|selectors?|columns?|rows?|tables?|queries|schemas?|models?|views?|templates?|blocks?|sections?|branches?|args?|arguments?|params?|parameters?|vars?|variables?|constants?|definitions?|declarations?|members?|attributes?|entries|values?|keys?|elements?|nodes?|tokens?|patterns?|callbacks?|listeners?|events?|commands?|tasks?|jobs?|stages?|targets?|deps|dependencies|plugins?|presets?|scripts?|files?|paths?|headers?|body|content|markup|html|css|jsx|tsx|stuff)(?:,?\s*[([]?(?:(?:remains?|stays?|is|are|goes)\s+)?(?:the same|unchanged|as[- ]is|here|above|below))?\s*[)\]]?\s*(?:\.{1,3}|…)?$/i,
+  // Only the word, as in "... unchanged", or a note between two ellipses, as in "... existing user code ...".
+  /^(?:\.{3}|…)\s*[([]?\s*(?:existing|unchanged)\s*[)\]]?$/i,
+  /^(?:\.{3}|…)\s*[([]?\s*(?:existing|remaining|other|previous|unchanged)\b[^.…]{0,60}(?:\.{3}|…)\s*[)\]]?$/i,
   // The same leftover worded as a sentence or a bracketed tag (#36). The sentence must end
   // after "the same" or "unchanged", so "rest of the code runs after login" stays quiet.
   /^(?:the\s+)?rest of (?:the|this|your)\s+(?:code|file|component|function|implementation|class|module|method|logic|body|script|page|template)\s+(?:remains|stays|is|are)\s+(?:the same|unchanged|as[- ]is|as before)\s*[.)]?$/i,
@@ -199,7 +203,13 @@ const DEBUG_OUTPUT_TEXT = [
   DEBUG_CONSOLE_LOG,
 ];
 
+const POWERSHELL_DEBUGGER = /(?:^|[;|{])\s*(?:Wait-Debugger|Set-PSBreakpoint)(?=\s|[;|}]|$)/i;
 const DEBUG_BY_EXTENSION = {
+  cs: /\bDebugger\.(?:Break|Launch)\s*\(\s*\)/,
+  go: /\bruntime\.Breakpoint\s*\(\s*\)/,
+  dart: /^\s*debugger\s*\(\s*\)\s*;?\s*$/,
+  ps1: POWERSHELL_DEBUGGER,
+  psm1: POWERSHELL_DEBUGGER,
   // Python debug prints live inside string literals: the f-string `=` form
   // (`f"{x=}"`) and words such as `here` or `debug` in the printed text.
   py: DEBUG_PYTHON_PRINT,
@@ -908,13 +918,22 @@ function emptyBroadCatch(ctx, code, pattern) {
   return /^\s*\{\s*\}/.test(body.join('\n'));
 }
 
+// The comment must come right after a closing brace: in `} finally { // close it` it is about the finally block.
+function hasCommentAfterBrace(text, comment) {
+  return /\}\s*(?:\/\/|\/\*|#)/.test(text) && typeof comment === 'string' && comment.trim() !== ''
+    && !/\bslop-check-ignore(?![\w-])/.test(comment);
+}
+
 function isEmptyCatch(ctx) {
   if (ctx.isCommentLine || ctx.isStringLine) {
     return false;
   }
   const code = withoutStrings(ctx.text);
   // Blank lines are not a body, so the block is read without them.
-  const [nextLine = '', lineAfterNext = ''] = ctx.lookahead.map((line) => line.text.trim()).filter((text) => text !== '');
+  const nonBlank = ctx.lookahead.filter((line) => line.text.trim() !== '');
+  const [nextObj, afterNextObj] = nonBlank;
+  const nextLine = nextObj?.text.trim() ?? '';
+  const lineAfterNext = afterNextObj?.text.trim() ?? '';
   if (ctx.file.extension === 'ps1' || ctx.file.extension === 'psm1') {
     return emptyBroadCatch(ctx, code, POWERSHELL_BROAD_CATCH);
   }
@@ -925,7 +944,8 @@ function isEmptyCatch(ctx) {
     return PYTHON_EXCEPT_PASS.test(code) || (PYTHON_BROAD_EXCEPT_OPENS.test(code) && nextLine === 'pass');
   }
   if (ctx.file.extension === 'go') {
-    return GO_EMPTY_ERR_SAME_LINE.test(code) || (GO_ERR_OPENS_BLOCK.test(code) && nextLine === '}');
+    return (GO_EMPTY_ERR_SAME_LINE.test(code) && !hasCommentAfterBrace(code, ctx.comment))
+      || (GO_ERR_OPENS_BLOCK.test(code) && nextLine === '}');
   }
   if (ctx.file.extension === 'rb') {
     return isEmptyRubyRescue(ctx, code);
@@ -938,17 +958,17 @@ function isEmptyCatch(ctx) {
     }
   }
   const sameLine = EMPTY_CATCH_SAME_LINE.exec(code);
-  if (sameLine && !isDeliberateCatchName(sameLine[1], ctx.file.extension)) {
+  if (sameLine && !isDeliberateCatchName(sameLine[1], ctx.file.extension) && !hasCommentAfterBrace(code, ctx.comment)) {
     return true;
   }
   const opensBlock = CATCH_OPENS_BLOCK.exec(code);
-  if (opensBlock !== null && !isDeliberateCatchName(opensBlock[1], ctx.file.extension) && nextLine.startsWith('}')) {
+  if (opensBlock !== null && !isDeliberateCatchName(opensBlock[1], ctx.file.extension) && nextLine.startsWith('}') && !hasCommentAfterBrace(nextLine, nextObj?.comment)) {
     return true;
   }
   // Allman style: `catch (...)` with `{` on the next line.
   const noBrace = CATCH_NO_BRACE.exec(code);
   if (noBrace !== null && !isDeliberateCatchName(noBrace[1], ctx.file.extension)) {
-    return nextLine === '{' && lineAfterNext.startsWith('}');
+    return nextLine === '{' && lineAfterNext.startsWith('}') && !hasCommentAfterBrace(lineAfterNext, afterNextObj?.comment);
   }
   return false;
 }
@@ -1504,13 +1524,16 @@ export const RULES = [
         const code = codeBeforeComment(ctx.text, '#');
         return pattern.test(code) || (!ctx.startsInString && PYTHON_DEBUGGER_CALL.test(withoutStrings(code)));
       }
-      if (ctx.file.extension === 'rb' && ctx.startsInString) {
+      if (ctx.startsInString && ['rb', 'cs', 'go', 'dart', 'ps1', 'psm1'].includes(ctx.file.extension)) {
         return false;
       }
       const code = ctx.file.extension === 'php'
         ? maskStrings(ctx.text).split(marker)[0]
         : withoutStrings(ctx.text).split(marker)[0];
-      if (!pattern.test(code)) {
+      const source = ['cs', 'go', 'dart'].includes(ctx.file.extension)
+        ? code.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, ' ')
+        : code;
+      if (!pattern.test(source)) {
         return false;
       }
       return ctx.file.extension !== 'php' || isPhpDebugCallOutsideWrapper(code, ctx.debugWrappers);

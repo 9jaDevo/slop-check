@@ -102,6 +102,16 @@ describe('placeholder-code', () => {
     assertClean('placeholder-code', 'a.js', 'const rest = code.slice(1)');
     assertClean('placeholder-code', 'a.js', '// rest of the list is sorted below');
     assertClean('placeholder-code', 'a.js', '// The rest of the code runs after login.');
+    assertClean('placeholder-code', 'a.js', '// ... other props are passed through');
+    assertClean('placeholder-code', 'a.js', '// ... existing users are migrated later');
+    assertClean('placeholder-code', 'a.js', '// ... previous value is kept');
+    assertClean('placeholder-code', 'a.js', '// ... existing code paths are kept for old clients');
+    assertFlags('placeholder-code', 'a.js', '// ... other methods');
+    for (const stub of ['unchanged ...', '(unchanged)', 'existing code here', 'existing code remains the same', 'existing code, unchanged',
+      'other methods remain unchanged', 'existing user code ...', 'other fields and methods ...']) {
+      assertFlags('placeholder-code', 'a.js', `// ... ${stub}`);
+    }
+    assertFlags('placeholder-code', 'a.js', '// ... (rest of the code)');
     assertClean('placeholder-code', 'a.js', '// keep the rest of the queue as is for retries');
     assertClean('placeholder-code', 'a.js', '// [existing users] are migrated in step 2');
     assertClean('placeholder-code', 'a.js', '// Rest of the request stays the same size, see #12');
@@ -1148,6 +1158,20 @@ describe('every line', () => {
     assert.deepEqual(ruleIds('a.js', ['debugger; // slop-check-ignore']), []);
     assert.deepEqual(ruleIds('a.js', ['debugger; // slop-check-ignore: test fixture']), []);
   });
+  test('treats a trailing comment after an empty catch brace as an explanation (#673)', () => {
+    assert.deepEqual(ruleIds('a.java', ['try { close(); } catch (Exception e) {} // already closed, nothing to do']), []);
+    assert.deepEqual(ruleIds('a.dart', ['try { close(); } catch (e) {} // ignore: empty_catches']), []);
+    assert.deepEqual(ruleIds('a.dart', ['} catch (e) {', '} // ignore: empty_catches']), []);
+    assert.deepEqual(ruleIds('a.java', ['catch (Exception e)', '{', '} // intentional']), []);
+    assert.deepEqual(ruleIds('a.java', ['try { close(); } catch (Exception e) {}']), ['empty-catch']);
+    assert.deepEqual(ruleIds('a.dart', ['try { close(); } catch (e) {}']), ['empty-catch']);
+    assert.deepEqual(ruleIds('a.dart', ['} catch (e) {', '}']), ['empty-catch']);
+    assert.deepEqual(ruleIds('a.java', ['catch (Exception e)', '{', '}']), ['empty-catch']);
+    assert.deepEqual(ruleIds('a.js', ['try { console.debug(1); } catch (e) {} // slop-check-ignore debug-leftover']), ['empty-catch']);
+    // These comments are about other code, not about the ignored error.
+    assert.deepEqual(ruleIds('a.java', ['} catch (Exception e) {', '} finally { // close the file']), ['empty-catch']);
+    assert.deepEqual(ruleIds('a.java', ['try { close(); /* flush */ } catch (Exception e) {}']), ['empty-catch']);
+  });
   test('skips comma- or space-separated rule ids after slop-check-ignore', () => {
     assert.deepEqual(
       ruleIds('a.js', ['try { console.debug(1); } catch (e) {} // slop-check-ignore debug-leftover empty-catch']),
@@ -1832,4 +1856,27 @@ describe('secret-fallback', () => {
     const elapsedMs = performance.now() - started;
     assert.ok(elapsedMs < 1000, `took ${elapsedMs} ms`);
   });
+});
+
+test('debug-leftover catches debugger calls outside comments and strings', () => {
+  for (const [file, call] of [
+    ['A.cs', 'Debugger.Break();'],
+    ['A.cs', 'System.Diagnostics.Debugger.Launch();'],
+    ['a.go', 'runtime.Breakpoint()'],
+    ['a.dart', 'debugger();'],
+    ['a.ps1', 'Wait-Debugger'],
+    ['a.ps1', 'Set-PSBreakpoint -Line 10 -Script a.ps1'],
+    ['a.psm1', 'Wait-Debugger'],
+  ]) {
+    const marker = /\.psm?1$/.test(file) ? '#' : '//';
+    assertFlags('debug-leftover', file, call);
+    assertClean('debug-leftover', file, 'x = 1 ' + marker + ' ' + call);
+    assertClean('debug-leftover', file, 'x = "' + call + '"');
+  }
+  assertClean('debug-leftover', 'a.go', 'x := 1 /* runtime.Breakpoint() */');
+  assertClean('debug-leftover', 'A.cs', 'int x = 1; /* Debugger.Launch(); */');
+  assertClean('debug-leftover', 'a.dart', 'void debugger() {}');
+  assertClean('debug-leftover', 'a.dart', 'object.debugger();');
+  assertClean('debug-leftover', 'a.ps1', 'Wait-DebuggerHelper');
+  assert.deepEqual(ruleIds('a.dart', ['final text = """', 'debugger();', '""";']), []);
 });

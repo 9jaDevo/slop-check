@@ -32,7 +32,10 @@ on a discarded promise chain in JavaScript or TypeScript, a broad Python `except
 
 PowerShell and Swift use a bare `catch` for every error, so an empty one is
 flagged. Swift's `catch let error {}` also discards every error. A typed
-catch or a comment inside the block is left alone. In JavaScript, omitting
+catch or a comment inside the block is left alone. A trailing comment right
+after the closing brace (such as `// ignore: empty_catches`) is treated the
+same way, while a `slop-check-ignore` marker still applies only to the rules it
+names. In JavaScript, omitting
 the binding in `catch {}` is treated as a deliberate choice. For example,
 `catch [System.IO.IOException] {}` in PowerShell and
 `catch CocoaError.fileNoSuchFile {}` in Swift are both left alone.
@@ -150,7 +153,8 @@ people write those on purpose for methods that must never run.
 Also flags notes like `// error handling omitted for brevity`, `// imports elided
 for clarity`, `// (code unchanged)`, `// implementation same as above` and
 `// ... same as before ...`. These phrases are fine in documentation examples.
-A sentence like `// The order is the same as before the sort` stays quiet.
+A sentence like `// The order is the same as before the sort`, or a prose
+continuation like `// ... other props are passed through`, stays quiet.
 
 Why: these come from pasting a chat answer that only showed part of the file, or
 leaving an IDE-generated stub that compiles and fails at run time.
@@ -299,6 +303,9 @@ with `>>>`, consists of `debug` or `here`, or starts with `debug:` or a similar
 `debug`/`here` label. Bare `test` and `testing` messages can include a number or
 punctuation, such as `"test 2"` or `"TEST!"`.
 
+It flags C# `Debugger.Break()` and `Debugger.Launch()`, Go `runtime.Breakpoint()`,
+PowerShell `Wait-Debugger` and `Set-PSBreakpoint`, and a standalone Dart
+`debugger();`. A Dart method such as `client.debugger();` stays quiet.
 In Rust it flags the `dbg!` macro. In Ruby it flags `binding.pry`, `binding.irb`,
 `binding.break`, `binding.b` and `byebug`. In PHP it flags calls to `var_dump`, `dd` and `dump`.
 In Python it flags `ipdb.set_trace()` and `pudb.set_trace()`.
