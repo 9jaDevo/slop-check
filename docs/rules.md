@@ -32,7 +32,7 @@ High. On by default.
 
 Catches a named `catch` block with nothing in it, an empty `.catch()` handler
 on a discarded promise chain in JavaScript or TypeScript, a broad Python `except` (`except:`,
-`except Exception:`) that only says `pass`, an empty Go
+`except Exception:` or tuples such as `except (KeyError, Exception):`) that only says `pass`, an empty Go
 `if err != nil` block, or a broad Ruby `rescue` (`rescue`, `rescue => e`,
 `rescue StandardError => e`, `rescue Exception`) followed directly by `end`.
 
@@ -242,7 +242,7 @@ Catches a test whose body cannot fail:
   `test('adds', async () => {})`, or an empty callback that takes a parameter,
   such as `it('saves', async ({ page }) => {})` or `test('saves', t => {})`. A
   `done`, `cb` or `callback` parameter is not flagged, because the test waits for it;
-- Python: a `def test_...` whose only line is `assert True`, or a one-line
+- Python: a `def test_...` whose only line is `assert True` or `self.assertTrue(True)`, or a one-line
   `def test_total(): pass`. `assert True` in a helper, a fixture string or a test
   with more lines is not flagged, and a `pass` on its own line is not read.
 - Java, Kotlin, C#, Go, Rust and Swift: `assertTrue(true)`, `Assert.True(true)`,
@@ -416,8 +416,9 @@ Ruby, Rust, PHP and Swift files only. Skips test files.
 Catches lint suppressions that name no rule: bare `// eslint-disable-next-line`,
 `// eslint-disable-line` and `/* eslint-disable */` in JavaScript and TypeScript,
 bare `# noqa` and `# pylint: disable=all` in Python, bare `//nolint` in Go,
-`@SuppressWarnings("all")` in Java and Kotlin, and bare `#pragma warning disable`
-in C#.
+`@SuppressWarnings("all")` in Java and Kotlin, `@Suppress("ALL")` and
+`@file:Suppress("ALL")` in Kotlin (also as one item of a list), and bare
+`#pragma warning disable` in C#.
 
 In Python, a line containing only `# flake8: noqa` or `# ruff: noqa` silences
 checks for the whole file. Name the rule to skip, as in `# ruff: noqa: F401`.
@@ -578,7 +579,7 @@ df.to_csv(output_path)
 
 ## disclaimer-comment
 
-Medium. On by default.
+Medium. On by default. Skips example, sample and demo folders.
 
 Catches comments such as `// In a real application you would ...`,
 `// For demonstration purposes`, `// This is a simplified version`,
@@ -701,7 +702,9 @@ to replace the value. In Markdown the message reads "Template blank left in the 
 
 ## restating-comment
 
-Low. On by default.
+Low. On by default. In Ruby, comments directly above a method, class, module or
+attribute declaration are treated as documentation. Comments above ordinary
+statements such as `# Save the user` above `user.save` are still checked.
 
 Catches a short comment (2 to 6 words) whose words almost all appear in the line
 right below it.

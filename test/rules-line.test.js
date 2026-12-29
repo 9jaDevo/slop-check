@@ -2073,3 +2073,43 @@ test('lint-escape distinguishes blanket PHP suppressions from named rules', () =
     assertClean('lint-escape', file, '$x = "// phpcs:ignore";');
   }
 });
+
+test('placeholder-test checks a lone unittest assertion in a test method', () => {
+  const header = '    def test_price(self):';
+  const empty = '        self.assertTrue(True)';
+  const flags = (...body) => ruleIds('test_price.py', body).includes('placeholder-test');
+  assert.ok(flags(header, empty));
+  assert.ok(flags(header, '        self.assertTrue( True )  # temporary'));
+  assert.ok(!flags(header, '        self.assertTrue(result)'));
+  assert.ok(!flags(header, empty, '        check_price()'));
+  assert.ok(!flags('    def helper(self):', empty));
+});
+
+test('lint-escape recognizes ALL in Kotlin annotation arguments', () => {
+  for (const file of ['a.kt', 'a.kts']) {
+    assertFlags('lint-escape', file, '@Suppress("ALL")');
+    assertFlags('lint-escape', file, '@file:Suppress("UNUSED", "ALL", "DEPRECATION")');
+    assertClean('lint-escape', file, '@Suppress("UNCHECKED_CAST")');
+    assertClean('lint-escape', file, '// @Suppress("ALL")');
+    assertClean('lint-escape', file, '@Suppress("UNUSED") val name = "ALL"');
+  }
+});
+
+test('disclaimer-comment leaves teaching examples alone', () => {
+  const line = '// In a real application you would check permissions.';
+  for (const folder of ['examples', 'example', 'samples', 'sample', 'demo']) {
+    assertClean('disclaimer-comment', folder + '/a.go', line);
+  }
+  assertFlags('disclaimer-comment', 'src/a.go', line);
+});
+
+test('restating-comment skips Ruby declaration docs but checks statements', () => {
+  const flags = (...body) => ruleIds('a.rb', body).includes('restating-comment');
+  assert.ok(!flags('# Create a text node', 'def create_text_node(string)'));
+  assert.ok(!flags('# Version conflict error', 'class VersionConflictError < StandardError'));
+  assert.ok(!flags('# Text tools', 'module TextTools'));
+  for (const attr of ['attr_reader', 'attr_writer', 'attr_accessor']) {
+    assert.ok(!flags('# User name', attr + ' :user_name'));
+  }
+  assert.ok(flags('# Save the user', 'user.save'));
+});

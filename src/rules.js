@@ -85,7 +85,7 @@ function hasPlaceholderTestCall(code) {
 // own line is not read: skipped tests and abstract hooks are written that way by hand.
 const PYTHON_TEST_HEADER = /^(\s*)(?:async\s+)?def\s+test_\w*\s*\([^)]*\)\s*(?:->\s*[^:]+)?:\s*$/;
 const PYTHON_ONE_LINE_PASS = /^(\s*)(?:async\s+)?def\s+test_\w*\s*\([^)]*\)\s*(?:->\s*[^:]+)?:\s*pass\s*$/;
-const PYTHON_ONLY_STATEMENT = /^\s*assert True\s*$/;
+const PYTHON_ONLY_STATEMENT = /^\s*(?:assert True|self\.assertTrue\(\s*True\s*\))\s*$/;
 const MAX_ONE_LINE_TEST_INDENT = 4;
 
 function indentOf(text) {
@@ -314,6 +314,7 @@ const PYTHON_DIRECTIVES = [
   /^pylint:\s*disable\s*=\s*[\w-]+(?:\s*,\s*[\w-]+)*$/i,
 ];
 const GO_BARE_NOLINT = /^nolint(?::all)?(?:\s*\/\/.*)?$/;
+const KOTLIN_SUPPRESS_ALL = /@(?:file:)?Suppress\s*\(\s*(?:"[^"]*"\s*,\s*)*"ALL"\s*[,)]/;
 const JVM_SUPPRESS_ALL = /@SuppressWarnings\s*\(\s*(?:value\s*=\s*)?\{?\s*"all"\s*\}?\s*\)/i;
 const CSHARP_BARE_PRAGMA = /^\s*#pragma\s+warning\s+disable\s*$/;
 
@@ -744,7 +745,10 @@ const JS_COMMENT_MARKER = /\/\/|\/\*/;
 const GO_ERR_CHECK = String.raw`\bif\s+(?:(?:[\w.]+\s*,\s*)*err\s*(?::=|=)[^;]+;\s*)?err\s*!=\s*nil\s*\{`;
 const GO_EMPTY_ERR_SAME_LINE = new RegExp(String.raw`${GO_ERR_CHECK}\s*\}`);
 const GO_ERR_OPENS_BLOCK = new RegExp(String.raw`${GO_ERR_CHECK}\s*$`);
-const BROAD_EXCEPT = String.raw`except(?:\s+(?:Exception|BaseException)(?:\s+as\s+\w+)?)?`;
+const BROAD_CLASS = String.raw`(?:Base)?Exception`;
+const EXCEPTION_NAME = String.raw`\w+(?:\.\w+)*`;
+const BROAD_TUPLE = String.raw`\(\s*(?:${EXCEPTION_NAME}\s*,\s*)*${BROAD_CLASS}(?:\s*,\s*${EXCEPTION_NAME})*\s*,?\s*\)`;
+const BROAD_EXCEPT = String.raw`except(?:(?:\s+${BROAD_CLASS}|\s*${BROAD_TUPLE})(?:\s+as\s+\w+)?)?`;
 const PYTHON_EXCEPT_PASS = new RegExp(String.raw`^\s*${BROAD_EXCEPT}\s*:\s*pass\s*$`);
 const PYTHON_BROAD_EXCEPT_OPENS = new RegExp(String.raw`^\s*${BROAD_EXCEPT}\s*:\s*$`);
 const PYTHON_EXCEPT_OPENS = /^\s*except\b([^:]*):\s*$/;
@@ -1197,6 +1201,11 @@ function codeWords(code) {
   return words;
 }
 
+// RDoc and YARD read the comment above a declaration.
+function isRubyDocComment(ctx) {
+  return ctx.file.extension === 'rb' && /^\s*(?:def|class|module|attr_reader|attr_writer|attr_accessor)\b/.test(ctx.next.text);
+}
+
 // Go requires doc comments to start with the name they describe.
 function isGoDocComment(ctx) {
   if (ctx.file.extension !== 'go') {
@@ -1333,7 +1342,7 @@ function isRestatingComment(ctx) {
   // """Set spans.""" above `self._spans = spans` is expected, not a restatement.
   // A doc comment such as `/** The package name. */` or `/// The number of minutes.`
   // is API documentation too, not a comment repeating the line below.
-  if (ctx.isDocstring || ctx.isDocComment) {
+  if (ctx.isDocstring || ctx.isDocComment || isRubyDocComment(ctx)) {
     return false;
   }
   if (STEP_COMMENT.test(ctx.comment) || CODE_IN_COMMENT.test(ctx.comment) || BANNER.test(ctx.comment) || isGoDocComment(ctx)) {
@@ -1479,6 +1488,9 @@ function isLintEscape(ctx) {
   const code = codeBeforeComment(ctx.text, '//').replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '');
   if (ext === 'cs') {
     return CSHARP_BARE_PRAGMA.test(code);
+  }
+  if ((ext === 'kt' || ext === 'kts') && !ctx.startsInString && KOTLIN_SUPPRESS_ALL.test(code)) {
+    return true;
   }
   return JVM_SUPPRESS_ALL.test(code);
 }
@@ -1754,7 +1766,7 @@ export const RULES = [
     defaultOn: true,
     scope: 'line',
     message: 'If it matters in production, do it now or open an issue.',
-    appliesTo: isCodeFile,
+    appliesTo: (file) => isCodeFile(file) && !file.isExample,
     check: (ctx) => ctx.comment !== null && (matchesAny(ctx.comment, DISCLAIMERS)
       || (!ctx.file.isTest && matchesAny(ctx.comment, TEST_DISCLAIMERS))),
   },

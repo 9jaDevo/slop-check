@@ -62,6 +62,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- A Haskell comment after a name such as `foldl'` or a promoted constructor such as `'Just` is read, so a score can
+  go up
+  ([#815](https://github.com/tisankanj/slop-check/pull/815), [@MarkCNathan](https://github.com/MarkCNathan)).
+- `empty-catch` flags a Python `except` with `Exception` or `BaseException` inside a tuple, so a score can go up
+  ([#811](https://github.com/tisankanj/slop-check/pull/811), [@binaryguru101](https://github.com/binaryguru101)).
+- `restating-comment` skips Ruby documentation comments above `def`, `class`, `module` and `attr_*` lines
+  ([#810](https://github.com/tisankanj/slop-check/pull/810), [@binaryguru101](https://github.com/binaryguru101)).
+- `disclaimer-comment` skips example, sample and demo folders
+  ([#809](https://github.com/tisankanj/slop-check/pull/809), [@binaryguru101](https://github.com/binaryguru101)).
+- `lint-escape` flags `@Suppress("ALL")` and `@file:Suppress("ALL")` in Kotlin files, so a score can go up
+  ([#808](https://github.com/tisankanj/slop-check/pull/808), [@binaryguru101](https://github.com/binaryguru101)).
+- `placeholder-test` flags a Python test with only `self.assertTrue(True)`, so a score can go up
+  ([#807](https://github.com/tisankanj/slop-check/pull/807), [@binaryguru101](https://github.com/binaryguru101)).
 - The Action fails with exit 2 on a first push or force push to the default branch when the start commit is missing.
   It used to pass with nothing checked. Set `scope: all` to check every file
   ([#790](https://github.com/tisankanj/slop-check/pull/790), [@j-w-i](https://github.com/j-w-i)).
