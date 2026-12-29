@@ -5,6 +5,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ## [Unreleased]
 
+### Fixed
+
+- Apostrophes inside plain YAML and Makefile values (such as `Don't skip tests` or `can't stop`) no longer hide trailing `#` comments (#668).
+
 ## [1.11.0] - 2026-12-29
 
 ### Added

@@ -726,3 +726,42 @@ test('comments behind the closing */ of a multi-line block comment are read (#61
     []
   );
 });
+
+test('apostrophes in plain YAML and Makefile values do not hide comments (#668)', () => {
+  const defaultRules = new Set(RULES.filter((rule) => rule.defaultOn).map((rule) => rule.id));
+  const check = (path, texts) =>
+    checkFile({ path, lines: texts.map((text, index) => ({ number: index + 1, text })) }, defaultRules);
+
+  assert.deepEqual(
+    check('ci.yml', [
+      "- name: Don't skip tests # Updated to use the new cache API",
+      '- name: Do run tests # Updated to use the new cache API',
+    ]).map((f) => [f.rule, f.line]),
+    [
+      ['change-history-comment', 1],
+      ['change-history-comment', 2],
+    ]
+  );
+
+  assert.deepEqual(
+    check('Makefile', [
+      "MSG = can't stop # Updated to use the new cache API",
+      'OK = stop # Updated to use the new cache API',
+    ]).map((f) => [f.rule, f.line]),
+    [
+      ['change-history-comment', 1],
+      ['change-history-comment', 2],
+    ]
+  );
+
+  assert.deepEqual(
+    check('a.yaml', [
+      "a: 'x # Updated to use the new cache API'",
+      'b: ["a # Updated to use the new cache API"]',
+      'run: "echo a # Updated to use the new cache API"',
+      'run: |',
+      '  echo "Issue # Updated to use the new cache API"',
+    ]),
+    []
+  );
+});
