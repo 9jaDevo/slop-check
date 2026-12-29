@@ -53,9 +53,15 @@ test('JUnit report does not fail a test case for warnings (#375)', () => {
   assert.match(xml, /<testcase name="src\/new\.js" classname="slop-check"><system-out>src\/new\.js:42 restating-comment: [^<]+<\/system-out><\/testcase>/);
 });
 
-test('JUnit report with no findings is a valid empty suite (#375)', () => {
+test('JUnit report with no findings has one passing test case (#648)', () => {
   const xml = formatJunit({ ...RESULT, findings: [] });
-  assert.match(xml, /<testsuite name="slop-check" tests="0" failures="0"><\/testsuite>/);
+  assert.match(xml, /<testsuite name="slop-check" tests="1" failures="0"><testcase name="slop-check" classname="slop-check"\/><\/testsuite>/);
+});
+
+test('JUnit report with only warnings keeps just the file test case (#648)', () => {
+  const xml = formatJunit({ ...RESULT, findings: [{ ...RESULT.findings[0], level: 'warn' }] });
+  assert.match(xml, /tests="1" failures="0">/);
+  assert.match(xml, /<testcase name="src\/user\.js" classname="slop-check"><system-out>/);
 });
 
 test('text report lists files in path order, lines in order, then commits', () => {
