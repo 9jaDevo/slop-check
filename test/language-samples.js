@@ -65,6 +65,6 @@ export const SAMPLES = [
   { ...hash('graphql', 'gql'), lines: [TRIPLE, `# ${TODO}`, 'it\'s "here', TRIPLE, 'type A { b(c: String = "#1"): Int }'] },
   { ...hash('cmake'), lines: ['set(A [=[', `# ${TODO}`, 'it\'s "here ]]', ']=])', 'set(B -DC=\\"d)', "message(it's)", 'message("', `# ${TODO}`, '")'] },
   { ...dash('sql'), lines: ["select 'it''s -- one' as a, \"b--c\";", "/* it's */ select 1;", "select '", TODO, "';"] },
-  { ...dash('lua'), gap: true, lines: ['local s = [[', `-- ${TODO}`, 'it\'s "here', ']]', "local q = 'it\\'s \"'"] },
+  { ...dash('lua'), lines: ['local s = [[', `-- ${TODO}`, 'it\'s "here', ']]', "local q = 'it\\'s \"'", '--[==[ a note', 'open it with [[', ']==]', '-- TODO: implement'] },
   { ...dash('hs'), lines: ["x' = 1", `q = '"' -- TODO: implement`, '{- it\'s "fine -}', 's = "a -- b"'] },
 ];

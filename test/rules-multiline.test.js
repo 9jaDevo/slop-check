@@ -1481,3 +1481,52 @@ describe('Groovy triple-quoted strings (#557)', () => {
     assert.deepEqual(onLine(5), ['narration-comment:5']);
   });
 });
+
+describe('Lua long bracket strings (#617)', () => {
+  const findingsAt = (path, texts) =>
+    checkFile({ path, lines: texts.map((text, index) => ({ number: index + 1, text })) }, DEFAULT_RULES)
+      .map(({ rule, line }) => `${rule}:${line}`);
+
+  test('ignores -- lines inside [[ ... ]] and reports comments after closing brackets', () => {
+    assert.deepEqual(
+      findingsAt('help.lua', ['local help = [[', '-- Let me add this for you', ']]', 'print(help)']),
+      []
+    );
+    assert.deepEqual(
+      findingsAt('after.lua', ['local help = [[', '-- Let me add this for you', ']]', '-- Let me add this for you']),
+      ['narration-comment:4']
+    );
+  });
+
+  test('matches equal-sign count for [==[ ... ]==] and treats backslashes as plain text', () => {
+    assert.deepEqual(
+      findingsAt('page.lua', ['local page = [==[', 'path = "a\\]]', '-- Let me add this for you', ']==]']),
+      []
+    );
+    assert.deepEqual(
+      findingsAt('page-after.lua', ['local page = [==[', '-- Let me add this for you', ']==]', '-- Let me add this for you']),
+      ['narration-comment:4']
+    );
+  });
+
+  test('a [[ inside a --[==[ comment opens no string', () => {
+    const comment = ['--[==[ a note', 'open it with [[', '-- Let me add this for you', ']==]'];
+    const code = ['local s = [[', '-- Let me add this for you', ']]', '-- Let me add this for you'];
+    assert.deepEqual(findingsAt('note.lua', [...comment, ...code]), ['narration-comment:3', 'narration-comment:8']);
+    assert.deepEqual(
+      findingsAt('same-line.lua', ['--[==[ a', '[[ ]==] local s = [[', '-- Let me add this for you', ']]', '-- Let me add this for you']),
+      ['narration-comment:5']
+    );
+  });
+
+  test('keeps --[[ as a comment opener and does not let inline [[text]] hide lines below', () => {
+    assert.deepEqual(
+      findingsAt('comment.lua', ['--[[ note', '-- Let me add this for you']),
+      ['narration-comment:2']
+    );
+    assert.deepEqual(
+      findingsAt('inline.lua', ['local s = [[text]]', '-- Let me add this for you']),
+      ['narration-comment:2']
+    );
+  });
+});

@@ -70,6 +70,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- Lua long bracket strings (`[[ ... ]]` and `[==[ ... ]==]`) are now tracked across lines with
+  plain backslashes, so `--` lines inside them are no longer read as comments
+  ([#624](https://github.com/tisankanj/slop-check/pull/624), [@omerdeb](https://github.com/omerdeb)).
 - Comments behind the closing `*/` of a multi-line block comment are now read in C, JS and CSS,
   follow-on block comments opened after `*/` continue onto subsequent lines, and comment markers
   inside strings after `*/` remain text
