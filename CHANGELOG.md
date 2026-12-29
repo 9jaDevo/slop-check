@@ -30,6 +30,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 - A submodule whose path looks like a source file, such as `lib/highlight.js`, no longer adds its
   `Subproject commit` line as a checked file. A source file that replaces a submodule is still checked
+  ([#771](https://github.com/tisankanj/slop-check/pull/771), [@saruk-vedant](https://github.com/saruk-vedant)).
 - Shortened Markdown reports keep the scan scope, the file and line counts, the number of files skipped for being over
   1 MiB and the number of unused markers
   ([#767](https://github.com/tisankanj/slop-check/pull/767), [@Jeanclaudech98](https://github.com/Jeanclaudech98)).
