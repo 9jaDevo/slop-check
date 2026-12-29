@@ -141,8 +141,11 @@ Catches comments such as `// ... existing code ...`, `// ... rest of the code`,
 `// ... (rest of the code remains the same)`, `// Rest of the code remains unchanged`,
 `// [existing code]`, `// ... keep the rest as is`, `// TODO: implement`,
 `// your code here` and `# implementation goes here`. Also catches Kotlin `TODO()`
-stubs (in `.kt` and `.kts` files) and C# `throw new NotImplementedException()`
-stubs (in `.cs` files) outside test files.
+stubs (in `.kt` and `.kts` files), C# `throw new NotImplementedException()`
+stubs (in `.cs` files) and Go `panic("implement me")` and
+`panic("TODO: implement")` stubs (in `.go` files) outside test files. A Go
+`panic("unimplemented")` or `panic("not implemented")` is left alone, because
+people write those on purpose for methods that must never run.
 
 Also flags notes like `// error handling omitted for brevity`, `// imports elided
 for clarity`, `// (code unchanged)`, `// implementation same as above` and
