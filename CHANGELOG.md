@@ -62,6 +62,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- A Haskell comment after a name such as `foldl'` or a promoted constructor such as `'Just` is read, so a score can
+  go up
+  ([#815](https://github.com/tisankanj/slop-check/pull/815), [@MarkCNathan](https://github.com/MarkCNathan)).
 - `empty-catch` flags a Python `except` with `Exception` or `BaseException` inside a tuple, so a score can go up
   ([#811](https://github.com/tisankanj/slop-check/pull/811), [@binaryguru101](https://github.com/binaryguru101)).
 - `restating-comment` skips Ruby documentation comments above `def`, `class`, `module` and `attr_*` lines
