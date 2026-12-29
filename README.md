@@ -241,6 +241,7 @@ posts nothing. A wrong input value stops the run before it reads the folder, so 
 | `change-history-comment` | medium | `// Updated to use ...`, `// Added error handling` |
 | `narration-comment` | medium | `// Let me ...`, `// I've added ...`, `// As requested` |
 | `chat-reply-markdown` | medium | `Certainly! Here is the updated README:`, `I hope this helps!` in a Markdown line, outside code fences |
+| `sandbox-path` | medium | `sandbox:/mnt/data/report.csv`, `'/mnt/data/report.csv'`, `'/mnt/user-data/outputs/...'` <!-- slop-check-ignore sandbox-path --> |
 | `disclaimer-comment` | medium | `// In a real application you would ...`, `// This is a placeholder` outside tests |
 | `placeholder-value` | medium | `'your-api-key-here'`, `YOUR_API_KEY`, `REPLACE_ME`, and Markdown template blanks |
 | `secret-fallback` | medium | `process.env.JWT_SECRET \|\| 'secret'`, `os.environ.get('SECRET_KEY', 'x')`, `ENV.fetch('API_TOKEN', 'x')` in JS, TS, Vue, Svelte, Python and Ruby |
@@ -265,7 +266,7 @@ slop-check checks these languages and file types:
 | `<!-- -->`, plus `<script>` and `<style>` blocks | HTML, Vue, Svelte, Astro |
 | `#` | Python (also `.pyw` and `.pyi`), Ruby (including the build files below), Shell (sh, bash, zsh), PowerShell, YAML, TOML, Terraform and HCL (also `//` and `/* */`), R, Perl, Elixir, Julia, Dockerfile, Containerfile, Makefile (.mk), Nim, Crystal, GDScript, fish, GraphQL, CMake |
 | `--` | SQL (also `/* */`, except `/*+ */` hints), Lua, Haskell |
-| Text | Markdown, MDX and plain text (buzzwords and chat citations (`chat-citation`), plus template placeholders and chat replies (`chat-reply-markdown`) in Markdown) |
+| Text | Markdown, MDX and plain text (buzzwords, chat citations (`chat-citation`) and sandbox paths (`sandbox-path`), plus template placeholders and chat replies (`chat-reply-markdown`) in Markdown) |
 | Code cells | Jupyter notebooks (`.ipynb`) |
 
 In HTML, Vue and Svelte files, a `<script>` block is read as JavaScript (TypeScript with

@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- New `sandbox-path` rule, on by default with a medium weight, flags chat sandbox links and paths such as
+  `sandbox:/mnt/data/report.csv`, `'/mnt/data/'` and `'/mnt/user-data/outputs/'` outside test files and <!-- slop-check-ignore sandbox-path -->
+  fixtures, so a score can go up.
 - `placeholder-code` also flags Go `panic("implement me")` and `panic("TODO: implement")` stubs outside test files,
   so a score can go up
   ([#667](https://github.com/tisankanj/slop-check/pull/667), [@ayamzbalie](https://github.com/ayamzbalie)).
