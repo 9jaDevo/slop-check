@@ -1420,28 +1420,9 @@ function isLintEscape(ctx) {
 }
 
 const FOCUSED_CALL = /(?<![\p{ID_Continue}$\u200c\u200d])(?:(?:test\s*\.\s*describe|describe|it|test|context|suite)(?:\s*\.\s*(?:concurrent|serial|parallel))*\s*\.\s*only(?:\s*\.\s*each)?|(fit|fdescribe))\s*\(/gu;
-const FOCUS_OPTION_CALL = /(?<![\p{ID_Continue}$\u200c\u200d])(?:(Deno\s*\.\s*test)|(?:it|test|describe|suite))\s*\(/gu;
-
-function hasFocusedOption(code) {
-  for (const match of code.matchAll(FOCUS_OPTION_CALL)) {
-    const before = code.slice(0, match.index).trimEnd();
-    if (before.endsWith('.') || before.endsWith('#')) {
-      continue;
-    }
-    const after = code.slice(match.index + match[0].length);
-    if (match[1]) {
-      if (/^\s*\{[^{}]*\bonly\s*:\s*true\b/.test(after)) {
-        return true;
-      }
-      continue;
-    }
-    const head = after.split(/=>|\bfunction\b/)[0];
-    if (/^\s*(?:""\s*,\s*)?\{[^{}]*\bonly\s*:\s*true\b/.test(head)) {
-      return true;
-    }
-  }
-  return false;
-}
+// `{ only: true }` as the first argument or right after the name of the test, so an object in the
+// test body does not count.
+const FOCUSED_OPTION = /(?<![\p{ID_Continue}$\u200c\u200d.#])(?:Deno\s*\.\s*test|it|test|describe|suite)\s*\(\s*(?:(?:""|[\w$.]+)\s*,\s*)?\{[^{}]*\bonly\s*:\s*true\b/u;
 
 // Jasmine's fit('name', fn) is a statement that opens with a quoted name. A test of a
 // library that exports its own fit(), such as `const scale = fit(box)`, is not a focus.
@@ -1484,7 +1465,7 @@ function isFocusedTest({ code, file }) {
     }
     return true;
   }
-  return hasFocusedOption(code);
+  return FOCUSED_OPTION.test(code);
 }
 
 export const RULES = [

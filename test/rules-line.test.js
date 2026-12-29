@@ -290,6 +290,9 @@ describe('focused-test', () => {
       ['a.test.ts', "suite('math', { only: true }, () => {});"],
       ['cart.test.ts', "Deno.test({ name: 'adds', only: true, fn() {} });"],
       ['a.test.js', "test('adds', { skip: true, only: true }, () => {});"],
+      ['cart.test.ts', "Deno.test('adds', { only: true }, () => {});"],
+      ['a.test.js', 'test(`adds`, { only: true }, () => {});'],
+      ['a.test.js', 'test(name, { only: true }, () => {});'],
     ]) {
       assertFlags('focused-test', path, line);
     }
@@ -298,6 +301,8 @@ describe('focused-test', () => {
       "test('adds', function () { const opt = { only: true }; });",
       "test('adds', { only: false }, () => {});",
       "otherFn({ only: true });",
+      "menu.test('adds', { only: true });",
+      "test('adds', () => run({ only: true }));",
       "Deno.test({ name: 'adds', fn() { const opt = { only: true }; } });",
     ]) {
       assertClean('focused-test', 'a.test.ts', line);
