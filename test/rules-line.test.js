@@ -1037,6 +1037,12 @@ describe('disclaimer-comment', () => {
     assertClean('disclaimer-comment', 'a.js', '// This is a simple wrapper around fetch');
     assertClean('disclaimer-comment', 'a.test.js', '// This is a mock of the payment API');
   });
+  test('flags "in a production app" and "in a production environment" disclaimers (#724)', () => {
+    assertFlags('disclaimer-comment', 'a.js', '// In a production app, you should hash this');
+    assertFlags('disclaimer-comment', 'a.js', '// In a production environment, you would use a database');
+    assertFlags('disclaimer-comment', 'a.js', '// In production, you would use a database');
+    assertClean('disclaimer-comment', 'a.js', '// Also set in a production environment');
+  });
   test('only reads mock and placeholder disclaimers at the start or after a label (#490)', () => {
     assertClean('disclaimer-comment', 'a.js', '// A null token means this is a mock tag');
     assertClean('disclaimer-comment', 'a.js', '/** Returns true if this is a mock location. */');

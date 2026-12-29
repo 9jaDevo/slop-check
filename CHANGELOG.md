@@ -44,6 +44,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `disclaimer-comment` also flags `In a production app, you should ...` and `In a production environment, you would ...`.
+  `Also set in a production environment` is still allowed
+  ([#724](https://github.com/tisankanj/slop-check/issues/724)).
 - A submodule whose path looks like a source file, such as `lib/highlight.js`, no longer counts as a checked file.
   A source file that replaces a submodule is still checked
   ([#771](https://github.com/tisankanj/slop-check/pull/771), [@saruk-vedant](https://github.com/saruk-vedant)).
