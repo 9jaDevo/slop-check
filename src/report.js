@@ -471,6 +471,11 @@ function renderMarkdown(result, text, options, fence = codeFence(text)) {
   lines.push(
     `### Slop score: ${result.score}/100 (${result.label})`,
     '',
+  );
+  if (options.configChanged) {
+    lines.push('This pull request changes the slop-check config.', '');
+  }
+  lines.push(
     `${fence}text`,
     text.trimEnd(),
     fence,

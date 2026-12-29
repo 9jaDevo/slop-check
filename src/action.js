@@ -4,8 +4,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { appendFileSync, constants, lstatSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, normalize, relative, resolve, sep } from 'node:path';
-import { loadConfig } from './config.js';
-import { commitExists, findRepoRoot, headContains, isShallowRepository, SlopCheckError } from './git.js';
+import { CONFIG_FILE, loadConfig } from './config.js';
+import { changedPaths, commitExists, findRepoRoot, headContains, isShallowRepository, SlopCheckError } from './git.js';
 import { countSeverities, docsUrl, escapeMessage, formatAnnotations, formatMarkdown, formatSarif, formatText } from './report.js';
 import { runCheck } from './run.js';
 
@@ -182,8 +182,8 @@ function commentMarker(folder, paths = []) {
   return `<!-- slop-check: ${folder ? `${encodeURIComponent(folder)} ` : ''}paths ${hash} -->`;
 }
 
-function buildReport(result, marker = MARKER, maxBytes) {
-  return formatMarkdown(result, { marker, docsUrl: docsUrl(), fullReport: 'in the job log', maxBytes });
+function buildReport(result, marker = MARKER, maxBytes, configChanged = false) {
+  return formatMarkdown(result, { marker, docsUrl: docsUrl(), fullReport: 'in the job log', maxBytes, configChanged });
 }
 
 // Only a personal access token can read /user. GITHUB_TOKEN is refused, and it posts as a bot.
@@ -361,6 +361,8 @@ export async function runAction({ env, fetchFn, cwd }) {
   let config;
   let folder;
   let sarifFile;
+  let base = null;
+  let configChanged = false;
   try {
     const validMaxScore = Number.isInteger(inputs.maxScore) && inputs.maxScore >= 0 && inputs.maxScore <= 100;
     if (inputs.maxScore !== null && !validMaxScore) {
@@ -408,12 +410,19 @@ export async function runAction({ env, fetchFn, cwd }) {
     }
     requirePullRequestHead(env.GITHUB_EVENT_NAME, event, root);
     if (inputs.baseline) config.baseline = inputs.baseline;
-    result = inputs.scope === 'all'
-      ? runCheck({ cwd: workdir, mode: 'all', config, paths: inputs.paths })
-      : runCheck({
-        cwd: workdir, mode: 'branch', ...pickBase(env.GITHUB_EVENT_NAME, event, root), config, paths: inputs.paths,
-        committedOnly: true,
+    if (inputs.scope === 'all') {
+      result = runCheck({ cwd: workdir, mode: 'all', config, paths: inputs.paths });
+    } else {
+      base = pickBase(env.GITHUB_EVENT_NAME, event, root);
+      result = runCheck({
+        cwd: workdir, mode: 'branch', ...base, config, paths: inputs.paths, committedOnly: true,
       });
+    }
+    const baseRef = base?.baseSha || base?.ref;
+    if (event.pull_request && baseRef) {
+      const changed = new Set(changedPaths(root, baseRef));
+      configChanged = [CONFIG_FILE, ...(config.files || [])].some((path) => changed.has(path));
+    }
     // A shallow single-branch checkout has no default base ref, so events without a base
     // SHA (new-branch pushes, workflow_dispatch) would otherwise check nothing and pass (#121).
     if (result.baseMissing && isShallowRepository(root)) {
@@ -438,20 +447,23 @@ export async function runAction({ env, fetchFn, cwd }) {
     process.stdout.write('slop-check: paths selected no files to check\n');
   }
   writeLog(formatText(result, { color: false, allHint: false }));
+  if (configChanged) {
+    process.stdout.write('::warning::slop-check: This pull request changes the slop-check config.\n');
+  }
   if (inputs.annotations) {
     writeAnnotations(result.findings);
   }
   const marker = commentMarker(folder, inputs.paths);
   if (env.GITHUB_STEP_SUMMARY) {
-    appendFileSync(env.GITHUB_STEP_SUMMARY, buildReport(result, marker, MAX_STEP_SUMMARY_BYTES));
+    appendFileSync(env.GITHUB_STEP_SUMMARY, buildReport(result, marker, MAX_STEP_SUMMARY_BYTES, configChanged));
   }
 
   const prNumber = event.pull_request ? event.pull_request.number : null;
   if (inputs.comment && prNumber && inputs.token) {
-    const report = buildReport(result, marker);
+    const report = buildReport(result, marker, undefined, configChanged);
     let failure;
     try {
-      const createIfMissing = inputs.comment === true || result.findings.length > 0;
+      const createIfMissing = inputs.comment === true || result.findings.length > 0 || configChanged;
       failure = await upsertComment(env, inputs, prNumber, report, fetchFn, createIfMissing, marker);
     } catch (error) {
       failure = commentRequestFailure(error, inputs.token);

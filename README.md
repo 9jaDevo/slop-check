@@ -162,6 +162,9 @@ the default branch, so every push scores the whole branch, not only the new comm
 That needs the default branch in the checkout: use `actions/checkout` with
 `fetch-depth: 0`. A push to the default branch is compared with the commit before the push.
 
+On a pull request, when the diff changes `.slopcheckrc.json` or a file it extends, the Action
+prints a warning and adds one line to the comment and job summary. The score and gates do not change.
+
 ### Under `pull_request_target`
 
 Some teams use `pull_request_target` so fork PRs get a token that can comment. That event runs
