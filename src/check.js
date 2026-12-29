@@ -1235,11 +1235,35 @@ function withoutBlockquotes(message) {
   return text + message.slice(at);
 }
 
+// Unlike `markdownFenceLines()`, a fence that never closes hides nothing here, so the rest of the
+// message is still read.
+function withoutClosedFences(lines) {
+  const kept = [];
+  let open = null;
+  let start = 0;
+  for (const line of lines) {
+    kept.push(line);
+    const match = MARKDOWN_FENCE.exec(line);
+    if (match === null) continue;
+    const [, fence, info] = match;
+    if (open === null) {
+      if (fence[0] === '`' && info.includes('`')) continue;
+      open = fence;
+      start = kept.length - 1;
+    } else if (fence[0] === open[0] && fence.length >= open.length && info.trim() === '') {
+      kept.length = start;
+      open = null;
+    }
+  }
+  return kept;
+}
+
 function readAuthoredLines(message) {
   const [subject, ...body] = withoutBlockquotes(message).split(/\r?\n/);
   // Only the subject can be a title copied by Git.
   const ownSubject = /^(?:fixup|squash|amend)! /.test(subject) ? '' : subject.replace(/^(?:Revert|Reapply) ".*"/, '');
-  return [ownSubject, ...body].filter((line) => !line.trimStart().startsWith('>'));
+  // Quotes go first, so a fence that opens in a quote cannot hide the author's own words.
+  return withoutClosedFences([ownSubject, ...body].filter((line) => !line.trimStart().startsWith('>')));
 }
 
 function commitRules(enabled) {
