@@ -32,7 +32,7 @@ High. On by default.
 
 Catches a named `catch` block with nothing in it, an empty `.catch()` handler
 on a discarded promise chain in JavaScript or TypeScript, a broad Python `except` (`except:`,
-`except Exception:`) that only says `pass`, an empty Go
+`except Exception:` or tuples such as `except (KeyError, Exception):`) that only says `pass`, an empty Go
 `if err != nil` block, or a broad Ruby `rescue` (`rescue`, `rescue => e`,
 `rescue StandardError => e`, `rescue Exception`) followed directly by `end`.
 

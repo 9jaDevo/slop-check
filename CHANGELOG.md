@@ -62,6 +62,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `empty-catch` flags a Python `except` with `Exception` or `BaseException` inside a tuple, so a score can go up
+  ([#811](https://github.com/tisankanj/slop-check/pull/811), [@binaryguru101](https://github.com/binaryguru101)).
 - `restating-comment` skips Ruby documentation comments above `def`, `class`, `module` and `attr_*` lines
   ([#810](https://github.com/tisankanj/slop-check/pull/810), [@binaryguru101](https://github.com/binaryguru101)).
 - `disclaimer-comment` skips example, sample and demo folders
