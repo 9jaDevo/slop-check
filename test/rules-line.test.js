@@ -2084,3 +2084,13 @@ test('placeholder-test checks a lone unittest assertion in a test method', () =>
   assert.ok(!flags(header, empty, '        check_price()'));
   assert.ok(!flags('    def helper(self):', empty));
 });
+
+test('lint-escape recognizes ALL in Kotlin annotation arguments', () => {
+  for (const file of ['a.kt', 'a.kts']) {
+    assertFlags('lint-escape', file, '@Suppress("ALL")');
+    assertFlags('lint-escape', file, '@file:Suppress("UNUSED", "ALL", "DEPRECATION")');
+    assertClean('lint-escape', file, '@Suppress("UNCHECKED_CAST")');
+    assertClean('lint-escape', file, '// @Suppress("ALL")');
+    assertClean('lint-escape', file, '@Suppress("UNUSED") val name = "ALL"');
+  }
+});

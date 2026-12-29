@@ -62,6 +62,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `lint-escape` flags `@Suppress("ALL")` and `@file:Suppress("ALL")` in Kotlin files, so a score can go up
+  ([#808](https://github.com/tisankanj/slop-check/pull/808), [@binaryguru101](https://github.com/binaryguru101)).
 - `placeholder-test` flags a Python test with only `self.assertTrue(True)`, so a score can go up
   ([#807](https://github.com/tisankanj/slop-check/pull/807), [@binaryguru101](https://github.com/binaryguru101)).
 - The Action fails with exit 2 on a first push or force push to the default branch when the start commit is missing.
