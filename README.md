@@ -203,11 +203,20 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
+          # Lets checkout v7 read a fork. Safe only while no step runs code from the PR.
+          allow-unsafe-pr-checkout: true
       - uses: tisankanj/slop-check@v1
 ```
 
-slop-check only reads files and never runs the PR's code. Do not add steps to this workflow that
-build, test or run anything from the PR, because that code would run with a token that can write.
+`actions/checkout@v7` refuses to check out a fork under `pull_request_target` unless `allow-unsafe-pr-checkout`
+is `true`. The refusal guards against a real attack: the job has a token that can write and can read the
+repository's secrets, so code from a fork that runs in it can use both. With the input set, nothing stops that
+any more except the steps you write.
+
+slop-check only reads files and never runs the PR's code. Do not add steps to this workflow that build, test,
+install or run anything from the PR. Put those in a separate `pull_request` workflow. GitHub's
+[guide to `pull_request_target`](https://gh.io/securely-using-pull_request_target) has more on the risk. If you do
+not need a comment on fork PRs, use the `pull_request` event and none of this applies.
 
 The Action exits 1 when the score exceeds the configured limit and 2 for
 invalid inputs, Git errors, or a broken `.slopcheckrc.json`. When a run stops with exit 2, the job
