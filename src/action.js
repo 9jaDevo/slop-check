@@ -59,6 +59,13 @@ function readInputs(env) {
   };
 }
 
+// The input is split at commas, so `packages/{a,b}` arrives as `packages/{a` and `b}`. Neither
+// matches a file, and neither does a pattern starting with `!`, so the job would check nothing
+// and pass. Names such as `app/[slug]` and `{{project}}` are real folders and stay valid.
+function findUnsupportedPath(paths) {
+  return paths.find((path) => path.startsWith('!') || path.split('{').length !== path.split('}').length);
+}
+
 function readEvent(env) {
   if (!env.GITHUB_EVENT_PATH) {
     return {};
@@ -117,7 +124,7 @@ function findDefaultBranchRef(root, defaultBranch) {
 
 function pickBase(eventName, event, root) {
   if (event.pull_request) {
-    return { baseSha: event.pull_request.base.sha };
+    return { baseSha: event.pull_request.base.sha, headSha: event.pull_request.head?.sha };
   }
   // A push to a feature branch may merge the default branch in; diffing from `before`
   // would score every line brought in from the default branch (#90). A workflow_dispatch
@@ -376,6 +383,13 @@ export async function runAction({ env, fetchFn, cwd }) {
     }
     if (inputs.baseline && inputs.scope !== 'all') {
       throw new SlopCheckError('baseline requires scope: all');
+    }
+    const unsupportedPath = findUnsupportedPath(inputs.paths);
+    if (unsupportedPath !== undefined) {
+      throw new SlopCheckError(
+        `paths does not support "${unsupportedPath}": brace lists such as {a,b} and a leading ! do not work here. `
+        + 'List each path on its own line.',
+      );
     }
     const workingDirectory = resolveWorkingDirectory(cwd, inputs.workingDirectory);
     const workdir = workingDirectory.dir;
