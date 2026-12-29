@@ -257,10 +257,9 @@ const TEST_DISCLAIMERS = [new RegExp(String.raw`^[\s!*([-]*${NOTE_START}{0,3}thi
 const PLACEHOLDER_VALUES = [
   /your[-_ ]?(?:api[-_ ]?key|secret|token|password)[-_ ]?here/i,
   /(?<![A-Za-z0-9])(?:INSERT|ENTER|PUT|ADD)[-_][A-Z_-]*(?:KEY|TOKEN|SECRET|PASSWORD)[-_]HERE(?![A-Za-z0-9_])/,
-  /(?<![A-Za-z0-9])(?:INSERT|ENTER|PUT|ADD)[-_]YOUR[-_][A-Z_-]*(?:KEY|TOKEN|SECRET|PASSWORD|ID|URL)(?![A-Za-z0-9_])/,
-  /(?<![A-Za-z0-9])REPLACE[-_]WITH[-_]YOUR[-_][A-Z_-]*(?:KEY|TOKEN|SECRET|PASSWORD|ID|URL)(?![A-Za-z0-9_])/,
-  /(?<![A-Za-z0-9])(?:sk|pk|rk)[-_]YOUR[-_][A-Z_-]*(?:KEY|TOKEN|SECRET|PASSWORD|ID|URL)(?![A-Za-z0-9_])/,
-  /(?<![A-Za-z0-9_])YOUR[-_][A-Z_-]*(?:KEY|TOKEN|SECRET|PASSWORD|ID|URL)(?:[-_]HERE)?(?![A-Za-z0-9_])/,
+  // A verb a screen uses before YOUR_ makes a translation key such as `CHANGE_YOUR_PASSWORD`, not
+  // a blank (#459). `sk_live_YOUR_KEY` and `PASTE_YOUR_TOKEN` are still blanks.
+  /(?<![A-Za-z0-9])(?<!(?:CHANGE|CHECK|CHOOSE|CONFIRM|CREATE|DELETE|EDIT|FORGET|FORGOT|LOST|MANAGE|RECOVER|REMOVE|RESET|SAVE|SELECT|SHARE|SHOW|UPDATE|VERIFY|VIEW)[-_])YOUR[-_][A-Z_-]*(?:KEY|TOKEN|SECRET|PASSWORD|ID|URL)(?:[-_]HERE)?(?![A-Za-z0-9_])/,
   /(['"`])<your[-_ ][^>]+>\1/i,
   /\bREPLACE_ME\b/,
   /(['"`])changeme\1/i,

@@ -806,6 +806,9 @@ describe('placeholder-value', () => {
     assertFlags('placeholder-value', 'a.js', 'const key = "sk_YOUR_SECRET_KEY";');
     assertFlags('placeholder-value', 'a.js', 'const key = "INSERT_YOUR_KEY_HERE";');
     assertFlags('placeholder-value', 'a.js', 'const key = "REPLACE_WITH_YOUR_KEY";');
+    for (const value of ['sk_live_YOUR_SECRET_KEY', 'pk_test_YOUR_KEY', 'ghp_YOUR_TOKEN', 'PASTE_YOUR_TOKEN_HERE', 'USE_YOUR_API_KEY']) {
+      assertFlags('placeholder-value', 'a.js', `const key = "${value}";`);
+    }
   });
   test('leaves docs, examples and tests alone', () => {
     assertClean('placeholder-value', 'README.md', 'export TOKEN=YOUR_API_KEY');

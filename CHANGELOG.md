@@ -28,7 +28,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
-- `placeholder-value` no longer flags upper case names that only contain `YOUR_` in the middle, such as `CHANGE_YOUR_PASSWORD` or `CONFIRM_YOUR_ID`
+- `placeholder-value` no longer flags upper case names that only contain `YOUR_` in the middle, such
+  as `CHANGE_YOUR_PASSWORD` or `CONFIRM_YOUR_ID`
+  ([#564](https://github.com/tisankanj/slop-check/pull/564), [@shiwng](https://github.com/shiwng)).
 - `ai-attribution` no longer flags human co-authors whose name or email domain happens to contain a
   tool name, such as `Claude Martin` or `Devin Moreno`
   ([#563](https://github.com/tisankanj/slop-check/pull/563), [@shiwng](https://github.com/shiwng)).
