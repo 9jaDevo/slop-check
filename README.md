@@ -1149,8 +1149,9 @@ Thank you to everyone who has made slop-check better:
 [Vedant saruk](https://github.com/saruk-vedant),
 [Satyam Jha](https://github.com/Saty077),
 [박재홍](https://github.com/PHJ2000),
-[crick137](https://github.com/crick137) and
-[J_W_I_](https://github.com/j-w-i).
+[crick137](https://github.com/crick137),
+[J_W_I_](https://github.com/j-w-i) and
+[MarkCNathan](https://github.com/MarkCNathan).
 
 Want your name here? Pick up a [good first issue](https://github.com/tisankanj/slop-check/labels/good%20first%20issue).
 If you have already contributed, starring the repo also helps other developers find it.
