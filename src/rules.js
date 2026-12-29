@@ -450,8 +450,9 @@ const QUOTED_SECRET_NAME = `\\s*['"]${SECRET_NAME}['"]\\s*`;
 // A string that starts with an interpolation, such as `${config.secret}`, is not written in the code.
 const NON_EMPTY_STRING = '(?:\'[^\']|"(?!#\\{)[^"]|`(?!\\$\\{)[^`])';
 const PYTHON_NON_EMPTY_STRING = `(?:[bB][rR]?|[rR][bB]?|[uU])?${NON_EMPTY_STRING}`;
-const NON_VITE_SECRET_NAME = `(?!VITE_)${SECRET_NAME}`;
-const JS_ENV_SECRET = `(?:\\b(?:process|Bun)\\.env(?:\\??\\.${SECRET_NAME}|(?:\\?\\.)?\\[${QUOTED_SECRET_NAME}\\])|\\bimport\\.meta\\.env(?:\\??\\.${NON_VITE_SECRET_NAME}|(?:\\?\\.)?\\[\\s*['"]${NON_VITE_SECRET_NAME}['"]\\s*\\]))!?`;
+// Vite and Astro put these names in client code, so they are public by design.
+const PRIVATE_META_NAME = `(?!(?:VITE|PUBLIC)_)${SECRET_NAME}`;
+const JS_ENV_SECRET = `(?:\\b(?:process|Bun)\\.env(?:\\??\\.${SECRET_NAME}|(?:\\?\\.)?\\[${QUOTED_SECRET_NAME}\\])|\\bimport\\.meta\\.env(?:\\??\\.${PRIVATE_META_NAME}|(?:\\?\\.)?\\[\\s*['"]${PRIVATE_META_NAME}['"]\\s*\\]))!?`;
 const SECRET_FALLBACKS = [
   // JavaScript / TypeScript: process.env.NAME || 'x', Bun.env.NAME || 'x', import.meta.env.NAME || 'x'
   new RegExp(`${JS_ENV_SECRET}(?:\\s+(?:as|[|&])\\s*[^\\s,|&;()]+)*\\s*(?:\\|\\||\\?\\?)=?\\s*${NON_EMPTY_STRING}`, 'g'),
@@ -468,7 +469,7 @@ const SECRET_FALLBACKS = [
   new RegExp(`\\bENV\\[${QUOTED_SECRET_NAME}\\]\\s*\\|\\|=?\\s*${NON_EMPTY_STRING}`, 'g'),
 ];
 // `} = process.env`, but not a property of it, such as `} = process.env.config`.
-const ENV_DESTRUCTURE_TARGET = /\}\s*=\s*process\??\.env\b(?!\s*(?:\?\.|[.[]))/g;
+const ENV_DESTRUCTURE_TARGET = /\}\s*=\s*(?:process|Bun)\??\.env\b(?!\s*(?:\?\.|[.[]))/g;
 const DESTRUCTURED_SECRET_BINDING = new RegExp(
   `^(?:${SECRET_NAME}|\\[${QUOTED_SECRET_NAME}\\])(?:\\s*:\\s*[A-Za-z_$][\\w$]*)?\\s*=\\s*${NON_EMPTY_STRING}`,
 );

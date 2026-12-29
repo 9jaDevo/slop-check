@@ -603,9 +603,9 @@ Catches a variable whose name ends in `SECRET`, `PASSWORD`, `TOKEN`, `API_KEY`,
 `PRIVATE_KEY` or `SECRET_KEY` when a non-empty string literal is the fallback. The
 report does not print the fallback. `TOKEN_TTL` and `PASSWORD_MIN_LENGTH` do not count.
 Empty strings, `null` and `undefined` are not flagged, because the app can check for them.
-Destructuring defaults from `process.env` (`const { JWT_SECRET = 'dev' } = process.env`),
-`Deno.env.get('JWT_SECRET')`, `Bun.env.JWT_SECRET`, `import.meta.env.JWT_SECRET`
-(except public `VITE_` names),
+Destructuring defaults from `process.env` (`const { JWT_SECRET = 'dev' } = process.env`)
+and `Bun.env`, `Deno.env.get('JWT_SECRET')`, `import.meta.env.JWT_SECRET` (not the public
+`VITE_` and `PUBLIC_` names),
 TypeScript casts (`(process.env.JWT_SECRET as string) || 'dev'`),
 Python `or 'x'` and bytes defaults (`os.getenv('SECRET_KEY', b'x')`), and Ruby's
 `ENV.fetch('NAME') { 'x' }` count too. Vue and Svelte templates, comments, or messages

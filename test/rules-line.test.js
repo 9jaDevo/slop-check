@@ -1964,6 +1964,9 @@ describe('secret-fallback', () => {
     assertFlags('secret-fallback', 'a.ts', 'const c = import.meta.env.JWT_SECRET || "dev-secret";');
     assertFlags('secret-fallback', 'a.ts', 'const d = process.env.JWT_SECRET || "dev-secret";');
     assertClean('secret-fallback', 'a.ts', 'const e = import.meta.env.VITE_API_KEY || "public-key";');
+    assertClean('secret-fallback', 'a.ts', 'const e = import.meta.env.PUBLIC_API_KEY || "public-key";');
+    assertClean('secret-fallback', 'a.ts', 'const e = import.meta.env["VITE_API_KEY"] || "public-key";');
+    assertFlags('secret-fallback', 'a.ts', 'const { JWT_SECRET = "dev-secret" } = Bun.env;');
     assertClean('secret-fallback', 'a.ts', 'const f = Deno.env.get("PORT") ?? "3000";');
     assertClean('secret-fallback', 'a.ts', 'const g = Bun.env.NODE_ENV || "development";');
     assertClean('secret-fallback', 'a.ts', 'const h = import.meta.env.MODE || "development";');
