@@ -13,8 +13,9 @@ const MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
 // Room for the line `cat-file` prints ahead of a file.
 export const MAX_READ_BYTES = MAX_OUTPUT_BYTES - 1024;
 
-// `-l0` lifts the limit, or a low diff.renameLimit turns moved files into new ones.
-const RENAME_OPTIONS = ['--find-renames', '-l0'];
+// A fixed limit, or a low diff.renameLimit turns moved files into new ones. It is the limit Git uses
+// for merges. With no limit, a change that moves tens of thousands of files takes minutes.
+const RENAME_OPTIONS = ['--find-renames', '-l7000'];
 // The exact diff format slop-check parses, whatever the user's git config says.
 const DIFF_OPTIONS = [
   '--unified=0', '--no-color', '--no-ext-diff', '--no-textconv', ...RENAME_OPTIONS,
