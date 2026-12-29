@@ -154,6 +154,11 @@ export function runCheck(options) {
   const isStdinFile = options.mode === 'stdin-file';
   const root = isStdin || isStdinFile ? options.cwd : findRepoRoot(options.cwd);
   const config = options.config || loadConfig(root);
+  // Only `--all` reads the baseline, but a report from any run would replace it (#720).
+  if (options.output !== undefined && config.baseline
+      && physicalPath(resolve(options.cwd, options.output)) === physicalPath(resolve(root, config.baseline))) {
+    throw new SlopCheckError('--output and the baseline must be two different files');
+  }
   if (!baseline && options.mode === 'all' && config.baseline) {
     baseline = openRepoBaseline(root, config.baseline);
   }

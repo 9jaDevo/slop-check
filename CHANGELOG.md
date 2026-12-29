@@ -44,6 +44,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- Notebooks with a C#, F#, PowerShell or C++ kernel are checked, including C++11, C++14, C++17 and C++20, so a score
+  can go up
+  ([#804](https://github.com/tisankanj/slop-check/pull/804), [@crick137](https://github.com/crick137)).
+- A clean `--format junit` run has one passing test case, so Jenkins no longer rejects the report as empty
+  ([#802](https://github.com/tisankanj/slop-check/pull/802), [@crick137](https://github.com/crick137)).
+- `--output` refuses to overwrite the baseline that `.slopcheckrc.json` names, also outside `--all` and from a subfolder
+  ([#799](https://github.com/tisankanj/slop-check/pull/799), [@volkan-creator](https://github.com/volkan-creator)).
+- A low `diff.renameLimit` in the Git config no longer makes moved and renamed files count as new
+  ([#798](https://github.com/tisankanj/slop-check/pull/798), [@handcraftedbygod](https://github.com/handcraftedbygod)).
+- An empty `--path` value stops with exit 2. It used to check the whole current folder
+  ([#793](https://github.com/tisankanj/slop-check/pull/793), [@cxi09l](https://github.com/cxi09l)).
+- The contributor guide has the config schema step for new rules and lists the eight missing source files
+  ([#788](https://github.com/tisankanj/slop-check/pull/788), [@PHJ2000](https://github.com/PHJ2000)).
 - A submodule whose path looks like a source file, such as `lib/highlight.js`, no longer counts as a checked file.
   A source file that replaces a submodule is still checked
   ([#771](https://github.com/tisankanj/slop-check/pull/771), [@saruk-vedant](https://github.com/saruk-vedant)).

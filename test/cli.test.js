@@ -320,6 +320,36 @@ test('--output never replaces the baseline of the same run', (t) => {
   }
 });
 
+test('--output never replaces the config baseline (#720)', (t) => {
+  const dir = makeDirtyBranch(t);
+  const sub = join(dir, 'pkg');
+  mkdirSync(sub);
+  assert.equal(run(dir, ['--all', '--update-baseline', 'base.json']).code, 0);
+  const before = readFileSync(join(dir, 'base.json'), 'utf8');
+  writeFileSync(join(dir, '.slopcheckrc.json'), '{"baseline":"base.json"}');
+
+  const cases = [
+    [dir, 'base.json', '--all'], [dir, './base.json', '--all'], [sub, '../base.json', '--all'],
+    [dir, 'base.json', '--staged'], [dir, 'base.json', 'main'],
+  ];
+  for (const [cwd, out, mode] of cases) {
+    const { code, stderr } = run(cwd, [mode, '--json', '--output', out]);
+    assert.equal(code, 2, `${cwd} ${out} ${mode}`);
+    assert.match(stderr, /two different files/);
+    assert.equal(readFileSync(join(dir, 'base.json'), 'utf8'), before);
+  }
+
+  const subOut = run(sub, ['--all', '--json', '--output', 'base.json']);
+  assert.equal(subOut.code, 0, subOut.stderr);
+  assert.equal(JSON.parse(readFileSync(join(sub, 'base.json'), 'utf8')).baselined, 1);
+  assert.equal(readFileSync(join(dir, 'base.json'), 'utf8'), before);
+
+  const other = run(dir, ['--all', '--json', '--output', 'other.json']);
+  assert.equal(other.code, 0, other.stderr);
+  assert.equal(JSON.parse(readFileSync(join(dir, 'other.json'), 'utf8')).baselined, 1);
+  assert.equal(readFileSync(join(dir, 'base.json'), 'utf8'), before);
+});
+
 test('--output does not write through a link', { skip: process.platform === 'win32' }, (t) => {
   const dir = makeDirtyBranch(t);
   writeFileSync(join(dir, 'notes.txt'), 'keep me\n');
@@ -1702,6 +1732,19 @@ test('a --config file that is missing or broken exits 2 and is named (#383)', (t
   const empty = run(dir, ['--config', '']);
   assert.equal(empty.code, 2);
   assert.match(empty.stderr, /--config needs a config file/);
+});
+
+test('an empty --path refuses instead of checking the whole folder', (t) => {
+  const dir = makeRepo(t);
+  writeFileSync(join(dir, 'a.js'), 'try { a(); } catch (e) {}\n');
+  const empty = run(dir, ['--all', '--path', '']);
+  assert.equal(empty.code, 2);
+  assert.equal(empty.stdout, '');
+  assert.match(empty.stderr, /slop-check: --path needs a file or folder/);
+  // "." still means the current folder.
+  const here = run(dir, ['--all', '--path', '.']);
+  assert.equal(here.code, 0);
+  assert.match(here.stdout, /1 file, 1 line/);
 });
 
 test('--init with --config exits 2 and writes nothing', (t) => {
