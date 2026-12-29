@@ -595,6 +595,37 @@ function readComments(lines, style, extension = '') {
 // line below. Only lines this change also added, in an unbroken run, are returned.
 const LOOKAHEAD_LINES = 4;
 
+// The comment lines around line `index` with nothing between them, or null when an earlier line of the
+// block is new too, because a rule reads a block once. `above` holds the block over it when only blank
+// lines are in between and it has a new line.
+function readCommentBlock(lines, comments, index, isNew) {
+  // `/* name= */ value,` has code behind the comment.
+  const isWhole = (i) => comments[i]?.isCommentLine && !/\*\/\s*\S/.test(lines[i].text);
+  const touches = (i) => lines[i]?.number === lines[i - 1]?.number + 1;
+  const continuesUp = (i) => i > 0 && touches(i) && isWhole(i - 1);
+  const textsOf = (from, to) => comments.slice(from, to).map(({ comment }) => comment ?? '');
+  let first = index;
+  while (continuesUp(first)) {
+    first -= 1;
+    if (isNew(lines[first].number)) return null;
+  }
+  let end = index + 1;
+  while (touches(end) && isWhole(end)) {
+    end += 1;
+  }
+  let aboveEnd = first;
+  while (aboveEnd > 0 && touches(aboveEnd) && lines[aboveEnd - 1].text.trim() === '') {
+    aboveEnd -= 1;
+  }
+  let aboveFirst = aboveEnd;
+  let aboveIsNew = false;
+  while (aboveEnd < first && continuesUp(aboveFirst)) {
+    aboveFirst -= 1;
+    aboveIsNew ||= isNew(lines[aboveFirst].number);
+  }
+  return { texts: textsOf(first, end), above: aboveIsNew ? textsOf(aboveFirst, aboveEnd) : null };
+}
+
 function readLookahead(lines, comments, index) {
   const result = [];
   let expected = lines[index].number + 1;
@@ -1048,6 +1079,11 @@ export function checkFile(file, allEnabled, baseline, path = file.path, stats = 
   const needsCode = rules.some((rule) => readsCode(rule, file.lines))
     || (info.extension === 'rs' && testRules.some((rule) => readsCode(rule, file.lines)));
   const comments = readAddedLineData(file, info, needsCode);
+  let newLineNumbers = null;
+  const isNewLine = (number) => {
+    newLineNumbers ??= new Set(file.lines.map((line) => line.number));
+    return newLineNumbers.has(number);
+  };
   const contextLines = file.markerLines || file.lines;
   let contextComments = comments;
   let contextIndexByNumber = null;
@@ -1108,8 +1144,11 @@ export function checkFile(file, allEnabled, baseline, path = file.path, stats = 
     const codeBelow = () => (contextIndex === undefined
       ? readLookaheadCode(file.lines, comments, i)
       : readLookaheadCode(contextLines, contextComments, contextIndex));
+    const commentBlock = () => (contextIndex === undefined
+      ? readCommentBlock(file.lines, comments, i, isNewLine)
+      : readCommentBlock(contextLines, contextComments, contextIndex, isNewLine));
     const text = comments[i].markupText ?? line.text;
-    const baseCtx = { text, ...comments[i], previousIsComment, previous: above, next, lookahead, codeBelow, file: activeInfo, debugWrappers: debugWrappers ? debugWrappers[i] : null, inFence: Boolean(fenced && fenced.has(line.number)), fenceKnown: file.fenceKnown };
+    const baseCtx = { text, ...comments[i], previousIsComment, previous: above, next, lookahead, codeBelow, commentBlock, file: activeInfo, debugWrappers: debugWrappers ? debugWrappers[i] : null, inFence: Boolean(fenced && fenced.has(line.number)), fenceKnown: file.fenceKnown };
     const lineComments = comments[i].comments;
     const contexts = lineComments && lineComments.length > 1
       ? lineComments.map((comment) => ({ ...baseCtx, comment }))

@@ -242,6 +242,15 @@
           ],
           "description": "Comment repeats the next line. Say why, or delete it."
         },
+        "commented-out-code": {
+          "type": "string",
+          "enum": [
+            "on",
+            "off",
+            "warn"
+          ],
+          "description": "Commented-out code. Delete it, Git keeps the old version."
+        },
         "emoji-in-code": {
           "type": "string",
           "enum": [

@@ -1044,6 +1044,125 @@ function isGoDocComment(ctx) {
   return firstWord !== '' && new RegExp(`\\b${firstWord}\\b`).test(ctx.next.text);
 }
 
+// The languages the commented-out-code rule reads. Settings files are left out: people switch their
+// lines on and off on purpose.
+const STATEMENT_EXTENSIONS = [
+  ...JAVASCRIPT_EXTENSIONS, 'java', 'kt', 'scala', 'go', 'rs', 'swift', 'dart', 'cs', 'php',
+  'c', 'h', 'cc', 'cpp', 'cxx', 'hh', 'hpp', 'hxx', 'm', 'mm', 'py',
+];
+// In these a statement ends with `;`, so a line without one is a note such as `f(x) = g(x)`.
+const NO_SEMICOLON_EXTENSIONS = [...JAVASCRIPT_EXTENSIONS, 'kt', 'scala', 'go', 'swift', 'py'];
+const NAME = String.raw`[$&*]*[A-Za-z_][\w$]*(?:(?:\??\.|->|::)[$\w]+|\[[^\]]*\])*`;
+const DECLARED = String.raw`(?:(?:export|const|let|var|val|static|final|mut|auto|public|private|protected|readonly)\s+)*`;
+const ASSIGN = String.raw`\s*(?:[-+*/%|&^]|\|\||&&|\?\?|:)?=(?![=>])`;
+// Lines that only close or continue code. They fit in a block and prove nothing on their own.
+const CODE_FILLER = /^(?:[\])};,\s]+|\}?\s*(?:else|finally|try|do)\s*[{:]?|.*[,([{]|(?:\?\.|\.|\|\||&&|[?:+])\s*[\w$('"`].*)$/;
+const CODE_BLOCKS = [
+  /^\}?\s*(?:else\s+)?(?:if|for|while|switch|catch|foreach)\s*\(.*(?:[{;]|\))$/,
+  /^\}?\s*(?:else\s+)?(?:if|for|while|switch|match|guard|select)\s.*\{$/,
+  /^(?:async|func|fn|fun|function|pub|public|private|protected|static|export|override|final|class)\b.*\{$/,
+];
+// These start like a sentence, so two plain words in a row are enough to make them one.
+const PYTHON_HEADER = /^(?:(?:if|while|elif|with|except|def|class|async)\b.*|for\s.*\sin\s.*):$/;
+const KEYWORD_STATEMENT = /^(?:return|throw|break|continue|import|using)\b.*;$/;
+const STATEMENTS = [
+  // `test('name', () => {` or `app.use({`
+  new RegExp(String.raw`^(?:(?:await|return|throw|new)\s+)*${NAME}\((?:.*[\s,(])?[{[(]$`),
+  // `const a = b;` or `a.b += 1;`
+  new RegExp(String.raw`^${DECLARED}${NAME}(?:\s*:\s*[\w<>[\],.|?]+)?${ASSIGN}.*;$`),
+  // `Foo<Bar> baz = qux();`
+  new RegExp(String.raw`^(?:[\w<>[\],?*&:]+\s+){1,3}${NAME}${ASSIGN}.*;$`),
+];
+const ASSIGNED_CALL = new RegExp(String.raw`^${DECLARED}${NAME}(?:\s*:\s*[\w<>[\],.|?]+)?${ASSIGN}\s*(?:await\s+)?${NAME}\(.*\)$`);
+// `foo.bar(a, b);` or `return run().then(b);` with `@` in the place of each pair of brackets.
+const CALL = new RegExp(String.raw`^(?:(?:await|return|raise|throw|new|yield|defer|go|echo|try)\s+)*${NAME}!?@[\w$.?!@[\]>-]*(?:;|$)`);
+
+// `TODO(url)` and a signature such as `add(name, ..., value)` have the shape of a call.
+const NOT_A_CALL = /^(?:TODO|FIXME|XXX|HACK|NOTE)\b|\.\.\.\s*[,)]/;
+// A setting such as `# CACHE_URL = env("CACHE_URL")`, which people switch on and off.
+const PYTHON_SETTING = /^[A-Z][A-Z0-9_]*\s*=/;
+
+// A longer comment line is text or data.
+const MAX_CODE_COMMENT = 300;
+const QUOTED = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`/g;
+// Words that stand next to each other in code.
+const CODE_WORDS = new Set([
+  'abstract', 'and', 'as', 'async', 'await', 'case', 'catch', 'char', 'class', 'const', 'def', 'defer', 'double', 'elif',
+  'else', 'enum', 'except', 'export', 'extends', 'final', 'float', 'for', 'from', 'func', 'function', 'go', 'if',
+  'implements', 'import', 'in', 'instanceof', 'int', 'interface', 'is', 'lambda', 'let', 'long', 'mut', 'namespace', 'new',
+  'not', 'of', 'or', 'override', 'private', 'protected', 'pub', 'public', 'raise', 'range', 'readonly', 'return', 'short',
+  'static', 'struct', 'super', 'throw', 'throws', 'try', 'type', 'typeof', 'unsafe', 'unsigned', 'using', 'val', 'var',
+  'void', 'while', 'with', 'yield',
+]);
+
+// The most plain words in a row, such as 4 in `if you need a timeout:`.
+function plainWordsInARow(code) {
+  let most = 0;
+  let count = 0;
+  for (const word of code.split(' ')) {
+    const isPlain = /^[A-Za-z]+(?:'[a-z]+)?[.,;:?]?$/.test(word) && !CODE_WORDS.has(word);
+    count = isPlain ? count + 1 : 0;
+    most = Math.max(most, count);
+  }
+  return most;
+}
+
+function isCall(code, extension) {
+  if (!code.endsWith(';') && !NO_SEMICOLON_EXTENSIONS.includes(extension)) {
+    return false;
+  }
+  let short = code.replaceAll('@', '#');
+  let previous;
+  do {
+    previous = short;
+    short = short.replace(/\([^()]*\)/g, '@');
+  } while (short !== previous);
+  return CALL.test(short);
+}
+
+// 'code', 'filler' for a line that only fits between code, or 'text'.
+function commentKind(comment, extension) {
+  if (comment.length > MAX_CODE_COMMENT || NOT_A_CALL.test(comment) || (extension === 'py' && PYTHON_SETTING.test(comment))) {
+    return 'text';
+  }
+  const code = comment.replace(QUOTED, '""');
+  const words = plainWordsInARow(code);
+  if (words >= 3) {
+    return 'text';
+  }
+  if ((extension === 'py' && PYTHON_HEADER.test(code)) || KEYWORD_STATEMENT.test(code)) {
+    return words < 2 ? 'code' : 'text';
+  }
+  if (matchesAny(code, CODE_BLOCKS) || matchesAny(code, STATEMENTS) || isCall(code, extension)
+      || (NO_SEMICOLON_EXTENSIONS.includes(extension) && ASSIGNED_CALL.test(code))) {
+    return 'code';
+  }
+  return CODE_FILLER.test(code) ? 'filler' : 'text';
+}
+
+function isBlockOfCode(texts, extension) {
+  const lines = texts.map((comment) => comment.trim()).filter((comment) => comment !== '');
+  // PHP ports of C code keep the C lines above their own. PHP code has a `$` somewhere.
+  if (extension === 'php' && !lines.some((comment) => comment.includes('$'))) {
+    return false;
+  }
+  const kinds = lines.map((comment) => commentKind(comment, extension));
+  return !kinds.includes('text') && kinds.filter((kind) => kind === 'code').length >= 2;
+}
+
+// Two or more comment lines in a row that are all code. One line of prose means the code around it is
+// an example or an explanation.
+function isCommentedOutCode(ctx) {
+  if (!ctx.isCommentLine || ctx.previousIsComment || !ctx.next?.isCommentLine || ctx.isDocComment || ctx.isDocstring) {
+    return false;
+  }
+  const { extension } = ctx.file;
+  const block = ctx.commentBlock();
+  return block !== null && isBlockOfCode(block.texts, extension)
+    // Blank lines inside code that was commented out do not start a new finding.
+    && !(block.above !== null && isBlockOfCode(block.above, extension));
+}
+
 function isRestatingComment(ctx) {
   if (!ctx.isCommentLine || ctx.previousIsComment || ctx.next === null || ctx.next.isCommentLine) {
     return false;
@@ -1440,6 +1559,15 @@ export const RULES = [
     message: 'Comment repeats the next line. Say why, or delete it.',
     appliesTo: (file) => isCodeFile(file) && file.extension !== 'proto',
     check: isRestatingComment,
+  },
+  {
+    id: 'commented-out-code',
+    weight: LOW,
+    defaultOn: true,
+    scope: 'line',
+    message: 'Commented-out code. Delete it, Git keeps the old version.',
+    appliesTo: (file) => STATEMENT_EXTENSIONS.includes(file.extension) && !file.isExample,
+    check: isCommentedOutCode,
   },
   {
     id: 'emoji-in-code',

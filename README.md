@@ -236,6 +236,7 @@ posts nothing. A wrong input value stops the run before it reads the folder, so 
 | `placeholder-value` | medium | `'your-api-key-here'`, `YOUR_API_KEY`, `REPLACE_ME`, and Markdown template blanks |
 | `secret-fallback` | medium | `process.env.JWT_SECRET \|\| 'secret'`, `os.environ.get('SECRET_KEY', 'x')`, `ENV.fetch('API_TOKEN', 'x')` in JS, TS, Vue, Svelte, Python and Ruby |
 | `restating-comment` | low | `// get user by id` above `getUserById(id)` |
+| `commented-out-code` | low | Two or more comment lines in a row that are all code |
 | `emoji-in-code` | low | Emoji in log calls and at the start of comments |
 | `buzzword` | low | Brochure phrases in comments, docs and commit messages |
 | `em-dash` | low | The em dash character. **Off by default.** |
@@ -297,8 +298,8 @@ gives them no annotation and no SARIF result, because a cell line is not a line 
 Before release, every rule ran against express, requests, cobra and ky: about
 83,000 lines of code written by people. Any rule that fired on normal human code
 more than once in ten was narrowed or switched off. On those four repos the
-default rules now report 19 findings in total, almost all of them real restating
-comments and real `as any` casts.
+default rules now report 23 findings in total, almost all of them real restating
+comments and real casts such as `as any`.
 
 To repeat that run on the pinned commits, run `npm run calibrate` from a clone
 of this repo (or `npm run calibrate -- --rule <id>` to inspect each finding).
