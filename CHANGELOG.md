@@ -7,7 +7,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
-- Dart raw strings (`r'...'`, `r"..."`) treat backslashes as plain text so a trailing backslash no longer hides the comment after the string (#674).
+- Dart raw strings (`r'...'`, `r"..."`) treat backslashes as plain text so a trailing backslash no longer hides the comment after the string ([#688](https://github.com/tisankanj/slop-check/pull/688), [@omerdeb](https://github.com/omerdeb)).
 
 ## [1.11.0] - 2026-12-29
 
