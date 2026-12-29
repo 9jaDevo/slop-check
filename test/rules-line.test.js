@@ -37,6 +37,17 @@ describe('placeholder-code', () => {
       assertFlags('placeholder-code', path, '# your code here');
     }
   });
+  test('new hash comment languages keep multiline string contents separate', () => {
+    for (const [path, quote, declaration] of [
+      ['a.nim', '"""', 'let message = '],
+      ['a.gd', '"""', 'var message = '],
+      ['a.gd', String.fromCharCode(39).repeat(3), 'var message = '],
+    ]) {
+      const text = [declaration + quote, '# your code here', quote, '# your code here'];
+      const file = { path, lines: text.map((text, i) => ({ number: i + 1, text })) };
+      assert.deepEqual(checkFile(file, new Set(['placeholder-code'])).map(f => f.line), [4]);
+    }
+  });
   test('flags other wordings of the same leftover (#36)', () => {
     assertFlags('placeholder-code', 'a.js', '// ... (rest of the code remains the same)');
     assertFlags('placeholder-code', 'a.js', '// Rest of the code remains unchanged');
