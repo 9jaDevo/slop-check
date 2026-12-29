@@ -1378,3 +1378,54 @@ describe('comments inside TOML strings and Terraform and Perl heredocs (#483)', 
     assert.deepEqual(findings('a.pl', 'my $x = 1;# print <<EOT;', '# Let me check'), ['narration-comment:2']);
   });
 });
+
+describe('Groovy triple-quoted strings (#557)', () => {
+  function findings(path, ...texts) {
+    const numbered = lines(...texts).map(([number, text]) => ({ number, text }));
+    return checkFile({ path, lines: numbered }, DEFAULT_RULES)
+      .map((finding) => `${finding.rule}:${finding.line}`);
+  }
+
+  for (const path of ['build.gradle', 'page.groovy', 'Jenkinsfile']) {
+    for (const quote of ['"""', "'''"]) {
+      test(`ignores comment markers inside ${quote} strings in ${path}`, () => {
+        assert.deepEqual(findings(path,
+          `def help = ${quote}`, '// Let me add this for you', quote, 'println help',
+        ), []);
+        assert.deepEqual(findings(path,
+          `def help = ${quote}`, '/* Let me add this for you', quote, '// Let me add this for you',
+        ), ['narration-comment:4']);
+      });
+    }
+  }
+
+  test('a block marker inside a string does not hide later findings in a Jenkinsfile', () => {
+    assert.deepEqual(findings('Jenkinsfile',
+      'node {', "  writeFile file: '.gitignore', text: '''", '/*.log', '/build', "'''",
+      '  // Let me add this for you', '  try { deploy() } catch (e) {}', '}',
+    ), ['narration-comment:6', 'empty-catch:7']);
+  });
+
+  test('a backslash escapes the next character in both kinds of triple quotes', () => {
+    for (const [quote, escaped] of [['"""', '\\"""'], ["'''", "\\'''"]]) {
+      assert.deepEqual(findings('page.groovy',
+        `def help = ${quote}`, `Include ${escaped}`, '// Let me add this for you', quote,
+        '// Let me add this for you',
+      ), ['narration-comment:5'], quote);
+    }
+  });
+
+  test('an unchanged triple-quoted opener is tracked from sourceLines', () => {
+    const sourceLines = [
+      'node {', "  writeFile file: '.gitignore', text: '''", '/*.log', "'''",
+      '  // Let me add this for you', '}',
+    ].map((text, index) => ({ number: index + 1, text }));
+    const onLine = (number) => checkFile({
+      path: 'Jenkinsfile',
+      sourceLines,
+      lines: [sourceLines[number - 1]],
+    }, DEFAULT_RULES).map(({ rule, line }) => `${rule}:${line}`);
+    assert.deepEqual(onLine(3), []);
+    assert.deepEqual(onLine(5), ['narration-comment:5']);
+  });
+});
