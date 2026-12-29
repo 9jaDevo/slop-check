@@ -85,12 +85,17 @@ way.
 ## Pull requests
 
 Keep each pull request to one change. CI runs the tests on Node 20, 24 and 26
-and runs slop-check on your diff with `max-score: 0`, so your change has to pass
-its own tool.
+and on Windows, and runs slop-check on your diff with `max-score: 0`, so your
+change has to pass its own tool. It also warns when a full scan gets over 20% slower.
+
+A new language needs a sample in `test/language-samples.js`: valid but odd code, with
+quotes and comment signs inside strings.
 
 ## Releases
 
 Add your change under [Unreleased](CHANGELOG.md#unreleased) in each pull request.
+The entry ends with a link to the pull request and your name. You get the number when
+you open it, and the `changelog` check then prints the exact text to paste.
 You do not need to add yourself to the README: after your pull request merges,
 a workflow adds your name to the contributors list.
 
