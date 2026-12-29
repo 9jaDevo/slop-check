@@ -7,6 +7,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- `placeholder-test` now also flags `assert(true)`, `assert.ok(true)`, `assert.isTrue(true)`, `expect(true).toStrictEqual(true)`, `expect(true).to.be.true`, and `expect(true).to.equal(true)` in test files (#748).
 - `lint-escape` flags bare `# flake8: noqa` and `# ruff: noqa` comments that silence checks for an entire
   Python file, so a score can go up
   ([#769](https://github.com/tisankanj/slop-check/pull/769), [@Debykyl88](https://github.com/Debykyl88)).

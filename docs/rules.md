@@ -227,7 +227,10 @@ Go, Rust and Swift. Sample files in a `fixtures`, `__fixtures__` or `testdata` f
 Catches a test whose body cannot fail:
 
 - an assertion on the literal `true`: `expect(true).toBe(true)`,
-  `expect(true).toEqual(true)`, `expect(true).toBeTruthy()`;
+  `expect(true).toEqual(true)`, `expect(true).toStrictEqual(true)`,
+  `expect(true).toBeTruthy()`, `expect(true).to.be.true`,
+  `expect(true).to.equal(true)`, `assert(true)`, `assert.ok(true)` and
+  `assert.isTrue(true)`;
 - an empty test body: `it('removes an item', () => {})`,
   `test('adds', async () => {})`, or an empty callback that takes a parameter,
   such as `it('saves', async ({ page }) => {})` or `test('saves', t => {})`. A
