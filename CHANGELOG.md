@@ -8,6 +8,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 ### Added
 
 - New `edit-marker` rule flags edit blocks and unresolved Git conflict markers left in a file
+  ([#568](https://github.com/tisankanj/slop-check/pull/568), [@shiwng](https://github.com/shiwng)).
 - `placeholder-test` now flags `assertTrue(true)`, `Assert.True(true)`, `assert.True(t, true)`,
   `assert!(true)` and `XCTAssertTrue(true)` in Java, Kotlin, C#, Go, Rust and Swift tests
   ([#567](https://github.com/tisankanj/slop-check/pull/567), [@shiwng](https://github.com/shiwng)).
