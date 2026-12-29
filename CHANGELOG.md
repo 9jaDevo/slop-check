@@ -28,6 +28,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- The Action retries comment requests up to two times on 429, 5xx and 403 with `retry-after`, and
+  checks for the comment before retrying a POST that timed out or got a 5xx
+  ([#474](https://github.com/tisankanj/slop-check/issues/474)).
 - Bumping a submodule no longer scores files inside it when Git's `diff.submodule` is set to `diff`
   ([#547](https://github.com/tisankanj/slop-check/pull/547), [@Pybsama](https://github.com/Pybsama)).
 - The GitLab Code Quality recipe in the README compares a merge request with its target branch, not always the

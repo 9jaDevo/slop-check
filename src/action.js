@@ -246,7 +246,58 @@ function commentRequestFailure(error, token) {
   return `Request failed${safeCode}; check the network, proxy and TLS certificate.`;
 }
 
-async function upsertComment(env, inputs, prNumber, body, fetchFn, createIfMissing, marker = MARKER) {
+const RETRY_DELAYS = [1000, 3000];
+const MAX_RETRY_DELAY = 30000;
+
+function defaultSleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function retryDelay(response, attempt) {
+  const header = response?.headers?.get('retry-after');
+  if (header != null) {
+    const seconds = Number(header);
+    if (Number.isFinite(seconds) && seconds >= 0) {
+      return Math.min(seconds * 1000, MAX_RETRY_DELAY);
+    }
+    const date = Date.parse(header);
+    if (Number.isFinite(date)) {
+      return Math.min(Math.max(0, date - Date.now()), MAX_RETRY_DELAY);
+    }
+  }
+  return RETRY_DELAYS[attempt];
+}
+
+function isRetryableResponse(response) {
+  return response.status === 429
+    || (response.status >= 500 && response.status <= 599)
+    || (response.status === 403 && response.headers?.get('retry-after') != null);
+}
+
+function isTimeoutError(error) {
+  return error?.name === 'AbortError' || error?.name === 'TimeoutError';
+}
+
+async function fetchWithRetry(fetchFn, url, options, sleep) {
+  for (let attempt = 0; ; attempt += 1) {
+    let response;
+    try {
+      response = await fetchFn(url, { ...options, signal: AbortSignal.timeout(API_TIMEOUT_MS) });
+    } catch (error) {
+      if (!isTimeoutError(error) || attempt >= 2) {
+        throw error;
+      }
+      await sleep(RETRY_DELAYS[attempt]);
+      continue;
+    }
+    if (!isRetryableResponse(response) || attempt >= 2) {
+      return response;
+    }
+    await sleep(retryDelay(response, attempt));
+  }
+}
+
+async function upsertComment(env, inputs, prNumber, body, fetchFn, createIfMissing, marker = MARKER, sleep = defaultSleep) {
   const apiRoot = env.GITHUB_API_URL || 'https://api.github.com';
   const api = `${apiRoot}/repos/${env.GITHUB_REPOSITORY}`;
   const headers = {
@@ -255,52 +306,102 @@ async function upsertComment(env, inputs, prNumber, body, fetchFn, createIfMissi
     'X-GitHub-Api-Version': '2022-11-28',
     'User-Agent': 'slop-check',
   };
+  const retryFetch = (url, options) => fetchWithRetry(fetchFn, url, options, sleep);
 
   let tokenLogin;
   const getTokenLogin = async () => {
     if (tokenLogin === undefined) {
-      tokenLogin = await fetchTokenLogin(apiRoot, headers, fetchFn);
+      tokenLogin = await fetchTokenLogin(apiRoot, headers, retryFetch);
     }
     return tokenLogin;
   };
 
   const commentsUrl = `${api}/issues/${prNumber}/comments?per_page=100`;
-  let page = commentsUrl;
-  let existing;
-  const visited = new Set();
-  while (page) {
-    const url = new URL(page);
-    const allowed = new URL(commentsUrl);
-    // GitHub's next links name the repository by id: /repositories/<id>/issues/<n>/comments.
-    if (url.origin !== allowed.origin || !url.pathname.endsWith(`/issues/${prNumber}/comments`) ||
-        url.username || url.password || visited.has(url.href) || visited.size >= 1000) {
-      throw new Error('Invalid or repeated comment pagination link');
+  const findExisting = async () => {
+    let page = commentsUrl;
+    const visited = new Set();
+    while (page) {
+      const url = new URL(page);
+      const allowed = new URL(commentsUrl);
+      // GitHub's next links name the repository by id: /repositories/<id>/issues/<n>/comments.
+      if (url.origin !== allowed.origin || !url.pathname.endsWith(`/issues/${prNumber}/comments`) ||
+          url.username || url.password || visited.has(url.href) || visited.size >= 1000) {
+        throw new Error('Invalid or repeated comment pagination link');
+      }
+      visited.add(url.href);
+      const list = await retryFetch(url.href, { headers });
+      if (!list.ok) {
+        return { failure: commentHttpFailure(list) };
+      }
+      const comments = await list.json();
+      const existing = await findOwnComment(comments, getTokenLogin, marker);
+      if (existing) {
+        return { existing };
+      }
+      const link = list.headers?.get('link') || '';
+      const next = link.split(',').map((part) => /^\s*<([^>]+)>;\s*rel="next"\s*$/.exec(part)).find(Boolean);
+      page = next ? new URL(next[1], url).href : null;
     }
-    visited.add(url.href);
-    const list = await fetchFn(url.href, { headers, signal: AbortSignal.timeout(API_TIMEOUT_MS) });
-    if (!list.ok) {
-      return commentHttpFailure(list);
-    }
-    const comments = await list.json();
-    existing = await findOwnComment(comments, getTokenLogin, marker);
-    if (existing) {
-      break;
-    }
-    const link = list.headers?.get('link') || '';
-    const next = link.split(',').map((part) => /^\s*<([^>]+)>;\s*rel="next"\s*$/.exec(part)).find(Boolean);
-    page = next ? new URL(next[1], url).href : null;
-  }
+    return {};
+  };
 
+  const found = await findExisting();
+  if (found.failure) {
+    return found.failure;
+  }
+  const existing = found.existing;
   if (!existing && !createIfMissing) {
     return null;
   }
-  const request = existing
-    ? { url: `${api}/issues/comments/${existing.id}`, method: 'PATCH' }
-    : { url: `${api}/issues/${prNumber}/comments`, method: 'POST' };
-  const response = await fetchFn(request.url, {
-    method: request.method, headers, body: JSON.stringify({ body }), signal: AbortSignal.timeout(API_TIMEOUT_MS),
-  });
-  return response.ok ? null : commentHttpFailure(response);
+  if (existing) {
+    const response = await retryFetch(`${api}/issues/comments/${existing.id}`, {
+      method: 'PATCH', headers, body: JSON.stringify({ body }),
+    });
+    return response.ok ? null : commentHttpFailure(response);
+  }
+
+  const postUrl = `${api}/issues/${prNumber}/comments`;
+  let lastError;
+  for (let attempt = 0; ; attempt += 1) {
+    let response;
+    let timedOut = false;
+    try {
+      response = await fetchFn(postUrl, {
+        method: 'POST', headers, body: JSON.stringify({ body }), signal: AbortSignal.timeout(API_TIMEOUT_MS),
+      });
+    } catch (error) {
+      if (!isTimeoutError(error)) {
+        throw error;
+      }
+      timedOut = true;
+      lastError = error;
+    }
+    if (!timedOut) {
+      if (response.ok) {
+        return null;
+      }
+      if (!isRetryableResponse(response)) {
+        return commentHttpFailure(response);
+      }
+    }
+    // A POST that timed out or got a 5xx may still have worked, so look for the comment again.
+    if (timedOut || response.status >= 500) {
+      const check = await findExisting();
+      if (check.failure) {
+        return check.failure;
+      }
+      if (check.existing) {
+        return null;
+      }
+    }
+    if (attempt >= 2) {
+      if (timedOut) {
+        throw lastError;
+      }
+      return commentHttpFailure(response);
+    }
+    await sleep(timedOut ? RETRY_DELAYS[attempt] : retryDelay(response, attempt));
+  }
 }
 
 // Returns the folder to check and its path inside the workspace, with `/`
@@ -353,7 +454,7 @@ function writeSarif(cwd, file, result) {
   }
 }
 
-export async function runAction({ env, fetchFn, cwd }) {
+export async function runAction({ env, fetchFn, cwd, sleep = defaultSleep }) {
   const inputs = readInputs(env);
   const event = readEvent(env);
 
@@ -452,7 +553,7 @@ export async function runAction({ env, fetchFn, cwd }) {
     let failure;
     try {
       const createIfMissing = inputs.comment === true || result.findings.length > 0;
-      failure = await upsertComment(env, inputs, prNumber, report, fetchFn, createIfMissing, marker);
+      failure = await upsertComment(env, inputs, prNumber, report, fetchFn, createIfMissing, marker, sleep);
     } catch (error) {
       failure = commentRequestFailure(error, inputs.token);
     }
