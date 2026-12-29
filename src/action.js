@@ -319,24 +319,26 @@ function isTimeoutError(error) {
   return error?.name === 'AbortError' || error?.name === 'TimeoutError';
 }
 
-async function fetchWithRetry(fetchFn, url, options, sleep) {
+// All the waits for one comment together, so a failing API cannot hold the job for minutes.
+const MAX_TOTAL_DELAY = 60000;
+
+// `wait` returns false when there is no time left to wait.
+async function fetchWithRetry(fetchFn, url, options, wait) {
   for (let attempt = 0; ; attempt += 1) {
     let response;
     try {
       response = await fetchFn(url, { ...options, signal: AbortSignal.timeout(API_TIMEOUT_MS) });
     } catch (error) {
-      if (!isTimeoutError(error) || attempt >= 2) {
+      if (!isTimeoutError(error) || attempt >= 2 || !await wait(RETRY_DELAYS[attempt])) {
         throw error;
       }
-      await sleep(RETRY_DELAYS[attempt]);
       continue;
     }
     if (!isRetryableResponse(response) || attempt >= 2) {
       return response;
     }
     const delay = retryDelay(response, attempt);
-    if (delay === null) return response;
-    await sleep(delay);
+    if (delay === null || !await wait(delay)) return response;
   }
 }
 
@@ -349,7 +351,16 @@ async function upsertComment(env, inputs, prNumber, body, fetchFn, createIfMissi
     'X-GitHub-Api-Version': '2022-11-28',
     'User-Agent': 'slop-check',
   };
-  const retryFetch = (url, options) => fetchWithRetry(fetchFn, url, options, sleep);
+  let delayLeft = MAX_TOTAL_DELAY;
+  const wait = async (ms) => {
+    if (ms > delayLeft) {
+      return false;
+    }
+    delayLeft -= ms;
+    await sleep(ms);
+    return true;
+  };
+  const retryFetch = (url, options) => fetchWithRetry(fetchFn, url, options, wait);
 
   let tokenLogin;
   const getTokenLogin = async () => {
@@ -429,9 +440,9 @@ async function upsertComment(env, inputs, prNumber, body, fetchFn, createIfMissi
     }
     const delay = timedOut ? RETRY_DELAYS[attempt] : retryDelay(response, attempt);
     if (delay === null) return commentHttpFailure(response);
-    const serverDelay = !timedOut && response.headers?.get('retry-after') != null;
-    if (serverDelay) await sleep(delay);
-    // A POST that timed out or got a 5xx may still have worked, so look for the comment again.
+    const canRetry = attempt < 2 && await wait(delay);
+    // A POST that timed out or got a 5xx may still have worked, and GitHub can store the comment a
+    // moment later, so look for it again after the wait.
     if (timedOut || response.status >= 500) {
       const check = await findExisting();
       if (check.failure) {
@@ -441,13 +452,12 @@ async function upsertComment(env, inputs, prNumber, body, fetchFn, createIfMissi
         return null;
       }
     }
-    if (attempt >= 2) {
+    if (!canRetry) {
       if (timedOut) {
         throw lastError;
       }
       return commentHttpFailure(response);
     }
-    if (!serverDelay) await sleep(delay);
   }
 }
 

@@ -55,7 +55,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 - The Action retries comment requests up to two times on 5xx or rate limits with a short `retry-after`,
   stopping on longer waits and checking for a comment before retrying an ambiguous POST
-  ([#474](https://github.com/tisankanj/slop-check/issues/474)).
+  ([#575](https://github.com/tisankanj/slop-check/pull/575), [@shiwng](https://github.com/shiwng)).
 - The Action writes the error to the job summary and updates an existing comment when a run stops
   with exit 2, instead of leaving the last passing report
   ([#574](https://github.com/tisankanj/slop-check/pull/574), [@shiwng](https://github.com/shiwng)).

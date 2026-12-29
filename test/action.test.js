@@ -1638,3 +1638,27 @@ test('a very long error still fits in the comment (#467)', async (t) => {
   assert.ok(comment.length < 3000);
   assert.match(comment, /cut short, see the job log\)\n```\n$/);
 });
+
+test('a retry waits before it looks for the comment, so a late one is not posted twice (#474)', async (t) => {
+  const { repo, env } = setup(t);
+  const { calls, fetchFn } = fakeFetch([
+    { status: 200, json: [] },
+    { status: 502, json: {} },
+    { status: 200, json: [{ id: 42, body: `${MARKER} new`, user: BOT }] },
+  ]);
+  await captureStdout(() => runAction({ env, fetchFn, cwd: repo, sleep: async () => { calls.push({ method: 'WAIT' }); } }));
+  assert.deepEqual(calls.map(({ method }) => method), ['GET', 'POST', 'WAIT', 'GET']);
+});
+
+test('all waits for one comment stay under a minute (#474)', async (t) => {
+  const { repo, env } = setup(t);
+  let waited = 0;
+  const slow = { status: 503, headers: { 'retry-after': '25' }, json: {} };
+  const { fetchFn } = fakeFetch([slow, slow, { status: 200, json: [] }, slow, { status: 200, json: [] }]);
+  const { output, result } = await captureStdout(() => runAction({
+    env, fetchFn, cwd: repo, sleep: async (ms) => { waited += ms; },
+  }));
+  assert.equal(result.failed, false);
+  assert.equal(waited, 50000);
+  assert.match(output, /::warning::slop-check could not post the PR comment \(HTTP 503\)/);
+});
