@@ -9,7 +9,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 - `--format gitlab` builds fingerprints from the rule, file and trimmed line text (with a counter for identical lines
   in the same file) instead of the line number, so moving a line keeps the same fingerprint. All GitLab fingerprints
-  change once after upgrading.
+  change once after upgrading
+  ([#789](https://github.com/tisankanj/slop-check/pull/789), [@omerdeb](https://github.com/omerdeb)).
 
 ### Added
 
