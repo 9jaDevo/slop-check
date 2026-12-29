@@ -584,16 +584,21 @@ const RUBY_RESCUE_OPENS = new RegExp(String.raw`^\s*${RUBY_BROAD_RESCUE}\s*$`);
 const RUBY_RESCUE_SAME_LINE = new RegExp(String.raw`(?:^|[\s;])${RUBY_BROAD_RESCUE}\s*;\s*end\b`);
 const RUBY_END_LINE = /^end\s*(?:#.*)?$/;
 
-const RETHROW_SAME_LINE = /\bcatch\s*\(\s*(\w+)\s*\)\s*\{\s*throw\s+(\w+)\s*;?\s*\}/;
+const RETHROW_SAME_LINE = /\bcatch\s*\(([^)]*)\)\s*\{\s*throw\s+(\$?\w+)\s*;?\s*\}/;
 const RETHROW_BARE_SAME_LINE = /\bcatch\s*\([^)]*\)\s*\{\s*throw\s*;\s*\}/;
-const CATCH_NAME_OPENS = /\bcatch\s*\([^)]*?(\w+)\s*\)\s*\{\s*$/;
-const CATCH_NAME_NO_BRACE = /\bcatch\s*\([^)]*?(\w+)\s*\)\s*$/;
+const CATCH_NAME_OPENS = /\bcatch\s*\(([^)]*)\)\s*\{\s*$/;
+const CATCH_NAME_NO_BRACE = /\bcatch\s*\(([^)]*)\)\s*$/;
 const NEXT_CATCH_LINE = /^\}?\s*catch\b/;
 const NEXT_CATCH_SAME_LINE = /\{\s*throw\b[^}]*\}\s*catch\b/;
 
+// The whole name must be the tool with its product, model and version words, so `Claude Opus 4.5`
+// is a tool and `Claude Martin` is a person.
+const AI_TOOL_NAME = String.raw`(?:github copilot|claude|copilot|cursor|chatgpt|openai|gemini|codeium|windsurf|devin(?: ai|-ai-integration))`;
+const AI_MODEL_WORDS = String.raw`(?:\s+(?:code|codex|agent|ai|assist|chat|autofix|fable|opus|sonnet|haiku|instant|pro|flash|v?\d+(?:\.\d+)*o?))*(?:\s+powered by ai)?(?:\s+\((?:anthropic|openai|[\d.]+[km] context)\))?`;
 const AI_ATTRIBUTION = [
-  /^co-authored-by:.*\b(?:claude|copilot|cursor|chatgpt|openai|gemini|codeium|windsurf|devin)\b/i,
-  /^co-authored-by:.*noreply@anthropic\.com/i,
+  new RegExp(String.raw`^co-authored-by:\s*${AI_TOOL_NAME}${AI_MODEL_WORDS}\s*(?:<|$)`, 'i'),
+  /^co-authored-by:[^<]*<(?:no-?reply@(?:anthropic|openai|cursor|codeium|windsurf)\.(?:com|ai)|cursoragent@cursor\.com|codex@openai\.com)>/i,
+  /^co-authored-by:[^<]*\b(?:claude|copilot|cursor|chatgpt|openai|codex|gemini|codeium|windsurf|devin)(?:-[\w-]{0,40})?\[bot\]/i,
   /\bgenerated (?:with|by) \[?(?:claude|chatgpt|copilot|cursor|gemini|codex|windsurf)/i,
   /^(?:created|written|authored|powered) (?:with|by) \[?(?:claude|chatgpt|copilot|cursor|gemini|codex)/i,
 ];
@@ -842,10 +847,16 @@ function isDeliberateCatchName(params, ext) {
   if (error === '' || isTypeOnlyCatch(error, ext)) {
     return true;
   }
-  const withoutType = error.split(/(?<!:):(?!:)/)[0].trim();
-  const tokens = withoutType.split(/\s+/);
-  const name = tokens[tokens.length - 1].replace(/^[$&*]+/, '');
+  const name = catchBindingName(error);
   return name === 'ignore' || name === 'ignored' || name.startsWith('_');
+}
+
+// The name a catch binds: `e` in `e: IOException` (Kotlin, TypeScript) or `IOException e`
+// (Java), and `e` in `Exception $e` (PHP). Empty when the catch binds no name.
+function catchBindingName(params) {
+  const withoutType = params.split(/(?<!:):(?!:)/)[0].trim();
+  const tokens = withoutType.split(/\s+/);
+  return tokens[tokens.length - 1].replace(/^[$&*]+/, '');
 }
 
 function emptyBroadCatch(ctx, code, pattern) {
@@ -932,7 +943,11 @@ function isCatchRethrow(ctx) {
 function rethrowsTheSameError(ctx, code, nextLine) {
   const sameLine = RETHROW_SAME_LINE.exec(code);
   if (sameLine) {
-    return sameLine[1] === sameLine[2];
+    // Java writes `Type name` with a space and no `:` or `$`. Leave that same-line form alone.
+    if (/\s/.test(sameLine[1].trim()) && !/[:$]/.test(sameLine[1])) {
+      return false;
+    }
+    return isRethrowOf(`throw ${sameLine[2]}`, sameLine[1]);
   }
   if (RETHROW_BARE_SAME_LINE.test(code)) {
     return true;
@@ -949,8 +964,17 @@ function rethrowsTheSameError(ctx, code, nextLine) {
   return false;
 }
 
-function isRethrowOf(line, name) {
-  return line === 'throw;' || new RegExp(`^throw\\s+${name}\\s*;?$`).test(line);
+// `params` is the text between the catch brackets. PHP writes the name as `$e` in both places.
+function isRethrowOf(line, params) {
+  if (line === 'throw;') {
+    return true;
+  }
+  const name = catchBindingName(params);
+  if (name === '') {
+    return false;
+  }
+  const thrown = /^throw\s+([$\w]+)\s*;?$/.exec(line);
+  return thrown !== null && thrown[1] === (params.includes(`$${name}`) ? `$${name}` : name);
 }
 
 function anotherCatchFollows(ctx, code) {
