@@ -7,6 +7,7 @@ import { commitExists, findRepoRoot, parseRange, SlopCheckError } from '../src/g
 import { checkLimits, SEVERITY_RANK } from '../src/limits.js';
 import { describeFile } from '../src/print-config.js';
 import { formatAnnotations, formatGitlab, formatJson, formatJunit, formatMarkdown, formatSarif, formatText, formatUnusedIgnores } from '../src/report.js';
+import { ruleSection } from '../src/rule-docs.js';
 import { RULES } from '../src/rules.js';
 import { repoPathOf, runCheck } from '../src/run.js';
 import { badgeMarkdown } from '../src/score.js';
@@ -173,15 +174,10 @@ function explainRule(ruleId) {
     const validIds = RULES.map((item) => item.id).join(', ');
     throw new SlopCheckError(`unknown rule "${ruleId}". Valid rules: ${validIds}`);
   }
-  const docs = readFileSync(new URL('../docs/rules.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  const heading = `## ${rule.id}\n`;
-  const start = docs.startsWith(heading) ? 0 : docs.indexOf(`\n${heading}`);
-  if (start === -1) {
+  const section = ruleSection(rule.id);
+  if (!section) {
     throw new SlopCheckError(`no documentation found for rule "${rule.id}"`);
   }
-  const sectionStart = docs.startsWith(heading) ? 0 : start + 1;
-  const next = docs.indexOf('\n## ', sectionStart + heading.length);
-  const section = (next === -1 ? docs.slice(sectionStart) : docs.slice(sectionStart, next)).trimEnd();
   return `${section}\n`;
 }
 

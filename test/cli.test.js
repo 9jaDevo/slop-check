@@ -692,7 +692,9 @@ test('--explain documents every rule with severity, default status, why, and Bad
     assert.equal(result.code, 0, rule.id);
     assert.equal(result.stderr, '', rule.id);
     assert.ok(result.stdout.startsWith(`## ${rule.id}\n`), rule.id);
-    assert.deepEqual(result.stdout.match(/^## .+$/gm), [`## ${rule.id}`]);
+    const headings = [`## ${rule.id}`];
+    if (rule.id === 'chat-reply-markdown') headings.push('## Installation');
+    assert.deepEqual(result.stdout.match(/^## .+$/gm), headings);
     const severity = rule.weight >= 5 ? 'High' : (rule.weight >= 3 ? 'Medium' : 'Low');
     assert.match(result.stdout, new RegExp(`\\b${severity}\\.`), rule.id);
     const expectedDefault = rule.defaultOn ? 'On by default\\.' : 'Off by default\\.';
