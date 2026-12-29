@@ -47,6 +47,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `placeholder-value` flags the plain YAML values `changeme` and `<your-token>`, also with a comment after them, so a
+  score can go up
+  ([#805](https://github.com/tisankanj/slop-check/pull/805), [@Hiue259](https://github.com/Hiue259)).
 - `disclaimer-comment` also flags `In a production app, you should ...` and `In a production environment, you would ...`,
   so a score can go up
   ([#797](https://github.com/tisankanj/slop-check/pull/797), [@jay23606](https://github.com/jay23606)).

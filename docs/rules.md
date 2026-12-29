@@ -640,6 +640,21 @@ In code, catches values like `your-api-key-here`, `YOUR_API_KEY`,
 verb such as `CHANGE`, `RESET`, `CONFIRM` or `VERIFY` comes before `YOUR_`, as in
 `CHANGE_YOUR_PASSWORD`, is a translation key and is left alone.
 
+In YAML (`.yml`, `.yaml`), also catches unquoted whole mapping values such as
+`password: changeme` or `token: <your-token>`, with or without a trailing comment.
+A longer value, such as `description: changeme is the old default`, stays quiet.
+
+```yaml
+# Bad
+password: changeme
+token: <your-token> # replace before deploying
+
+# Good
+password: ${DB_PASSWORD}
+token: ${SERVICE_TOKEN}
+description: changeme is the old default
+```
+
 In Markdown (`.md`, `.mdx`), catches template blanks only:
 
 - `github.com/yourusername/`, `github.com/your-username/` and the same on `gitlab.com`;
