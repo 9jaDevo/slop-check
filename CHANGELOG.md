@@ -5,6 +5,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ## [Unreleased]
 
+### Added
+
+- `placeholder-code` also flags Go `panic("implement me")` and
+  `panic("TODO: implement")` stubs outside test files, so a score can go up
+  ([#652](https://github.com/tisankanj/slop-check/issues/652),
+  [@ayamzbalie](https://github.com/ayamzbalie)).
+
 ## [1.11.0] - 2026-12-29
 
 ### Added
