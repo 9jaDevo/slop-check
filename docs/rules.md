@@ -607,7 +607,9 @@ Destructuring defaults from `process.env` (`const { JWT_SECRET = 'dev' } = proce
 and `Bun.env`, `Deno.env.get('JWT_SECRET')`, `import.meta.env.JWT_SECRET` (not the public
 `VITE_` and `PUBLIC_` names),
 TypeScript casts (`(process.env.JWT_SECRET as string) || 'dev'`),
-Python `or 'x'` and bytes defaults (`os.getenv('SECRET_KEY', b'x')`), and Ruby's
+Python `or 'x'`, bytes defaults (`os.getenv('SECRET_KEY', b'x')`), and `django-environ` /
+`python-decouple` calls with `default=` (`env('SECRET_KEY', default='x')`,
+`env.str('API_KEY', default='x')`, `config('SECRET_KEY', default='x')`), and Ruby's
 `ENV.fetch('NAME') { 'x' }` count too. Vue and Svelte templates, comments, or messages
 that only name the code do not.
 A template value such as `'changeme'` belongs to `placeholder-value`, also when that rule is off.

@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- `secret-fallback` reads `env()`, `env.str()` and `config()` calls with `default=` in Python files (`django-environ` and
+  `python-decouple`), so a score can go up
+  ([#786](https://github.com/tisankanj/slop-check/pull/786), [@omerdeb](https://github.com/omerdeb)).
 - New option `--no-commits` skips commit messages in branch and range mode. File findings stay the same
   ([#784](https://github.com/tisankanj/slop-check/pull/784), [@omerdeb](https://github.com/omerdeb)).
 - Bazel and Starlark files are checked: `BUILD`, `WORKSPACE`, `.bazel`, `.bzl` and `.star`, so a score can go up

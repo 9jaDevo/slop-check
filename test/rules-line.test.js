@@ -1976,6 +1976,17 @@ describe('secret-fallback', () => {
     assertClean('secret-fallback', 'a.ts', 'const g = Bun.env.NODE_ENV || "development";');
     assertClean('secret-fallback', 'a.ts', 'const h = import.meta.env.MODE || "development";');
   });
+  test('flags django-environ and python-decouple default= secret fallbacks (#754)', () => {
+    assertFlags('secret-fallback', 'settings.py', 'SECRET_KEY = env("SECRET_KEY", default="django-insecure-abc")');
+    assertFlags('secret-fallback', 'settings.py', "API_KEY = env.str('API_KEY', default='dev-key')");
+    assertFlags('secret-fallback', 'settings.py', 'SECRET_KEY = config("SECRET_KEY", default="django-insecure-abc")');
+    assertFlags('secret-fallback', 'settings.py', 'API_TOKEN = config("API_TOKEN", cast=str, default="abc")');
+    assertClean('secret-fallback', 'settings.py', 'TOKEN = config("TOKEN")');
+    assertClean('secret-fallback', 'settings.py', 'SECRET_KEY = env("SECRET_KEY")');
+    assertClean('secret-fallback', 'settings.py', 'SECRET_KEY = env("SECRET_KEY", default="")');
+    assertClean('secret-fallback', 'settings.py', 'TOKEN_TTL = config("TOKEN_TTL", default="60")');
+    assertClean('secret-fallback', 'settings.js', 'const k = config("SECRET_KEY", default="abc")');
+  });
   test('reads a 10,000-character line quickly (#427)', () => {
     const rule = RULES.find((entry) => entry.id === 'secret-fallback');
     const file = { extension: 'ts', isTest: false, isExample: false };
