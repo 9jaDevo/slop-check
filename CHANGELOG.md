@@ -63,7 +63,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 ### Fixed
 
 - `emoji-in-code` leaves plain text arrows, marks and warning signs alone, while still flagging default emoji and
-  symbols followed by the emoji variation selector (U+FE0F).
+  symbols followed by the emoji variation selector (U+FE0F)
+  ([#819](https://github.com/tisankanj/slop-check/pull/819), [@Murtuza-Chawala](https://github.com/Murtuza-Chawala)).
 - A Haskell comment after a name such as `foldl'` or a promoted constructor such as `'Just` is read, so a score can
   go up
   ([#815](https://github.com/tisankanj/slop-check/pull/815), [@MarkCNathan](https://github.com/MarkCNathan)).
