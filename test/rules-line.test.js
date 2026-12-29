@@ -132,6 +132,24 @@ describe('placeholder-code', () => {
     assertClean('placeholder-code', 'Cart.Tests/Fake.cs', 'throw new NotImplementedException();');
     assertClean('placeholder-code', 'src/commonTest/kotlin/Fake.kt', 'override fun load(): Cart = TODO()');
   });
+  test('flags Go panic("implement me") stubs (#652)', () => {
+    assertFlags('placeholder-code', 'src/store.go', '\tpanic("implement me")');
+    assertFlags('placeholder-code', 'src/store.go', 'panic("TODO: implement")');
+    assertFlags('placeholder-code', 'src/store.go', 'panic("Implement Me")');
+    assertFlags('placeholder-code', 'src/store.go', 'panic(`implement me`)');
+    assertFlags('placeholder-code', 'src/store.go', 'if ready { panic("implement me") }');
+  });
+  test('leaves deliberate Go panics, comments, strings and tests alone (#652)', () => {
+    assertClean('placeholder-code', 'src/store.go', 'panic("unimplemented")');
+    assertClean('placeholder-code', 'src/store.go', 'panic("not implemented")');
+    assertClean('placeholder-code', 'src/store.go', 'panic("implement me later")');
+    assertClean('placeholder-code', 'src/store.go', '// panic("implement me")');
+    assertClean('placeholder-code', 'src/store.go', 'ready := true // panic("implement me")');
+    assertClean('placeholder-code', 'src/store.go', 'msg := "panic(\\"implement me\\")"');
+    assertClean('placeholder-code', 'src/store.go', 'msg := `panic("implement me")`');
+    assertClean('placeholder-code', 'src/store.go', 'helper.panic("implement me")');
+    assertClean('placeholder-code', 'src/store_test.go', 'panic("implement me")');
+  });
   test('leaves Kotlin declarations and annotations named TODO alone (#188)', () => {
     assertClean('placeholder-code', 'src/Marker.kt', 'class TODO(val x: Int)');
     assertClean('placeholder-code', 'src/Marker.kt', 'annotation class TODO(val reason: String)');
