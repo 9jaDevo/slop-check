@@ -408,10 +408,6 @@ The scan stops at the explanation, so mentioning `# noqa` in it adds no warning.
 Low. On by default. JavaScript, TypeScript, Python, Go, Java, Kotlin, C#,
 Ruby, Rust, PHP and Swift files only. Skips test files.
 
-In PHP, bare `phpcs:disable`, `phpcs:ignore`, `phpcs:ignoreFile`, `@phpstan-ignore-line`
-and `@phpstan-ignore-next-line` hide every issue in scope. Name a rule instead,
-as in `// phpcs:ignore PSR1.Files.SideEffects` or `// @phpstan-ignore argument.type`.
-
 Catches lint suppressions that name no rule: bare `// eslint-disable-next-line`,
 `// eslint-disable-line` and `/* eslint-disable */` in JavaScript and TypeScript,
 bare `# noqa` and `# pylint: disable=all` in Python, bare `//nolint` in Go,
@@ -420,6 +416,10 @@ in C#.
 
 In Python, a line containing only `# flake8: noqa` or `# ruff: noqa` silences
 checks for the whole file. Name the rule to skip, as in `# ruff: noqa: F401`.
+
+In PHP, bare `phpcs:disable`, `phpcs:ignore`, `phpcs:ignoreFile`, `@phpstan-ignore-line`
+and `@phpstan-ignore-next-line` hide every issue in scope. Name a rule instead,
+as in `// phpcs:ignore PSR1.Files.SideEffects` or `// @phpstan-ignore argument.type`.
 
 Also flags `# rubocop:disable all` in Ruby, `// swiftlint:disable all` in Swift,
 and `# mypy: ignore-errors` in Python. In Rust, both inner and outer attributes
