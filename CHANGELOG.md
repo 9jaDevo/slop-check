@@ -91,6 +91,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- Multi-line strings in Dart, C++, PHP heredocs and nowdocs, Elixir and Zig are followed, so a
+  `//` or `#` line inside one is no longer read as a comment, and `debug-leftover`, `empty-catch` and
+  `catch-rethrow` skip those lines
+  ([#637](https://github.com/tisankanj/slop-check/pull/637), [@tisankanj](https://github.com/tisankanj)).
 - The `pull_request_target` recipe in the README sets `allow-unsafe-pr-checkout: true`, which
   `actions/checkout@v7` needs for a fork, and explains the risk. The error message names it too
   ([#636](https://github.com/tisankanj/slop-check/pull/636), [@tisankanj](https://github.com/tisankanj)).

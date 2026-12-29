@@ -12,6 +12,7 @@ import { commitSha, defaultBaseRef, findBase, findBaseFromSha, findRepoRoot, get
 import { getExtension, getLanguage, getRuleExtension } from './languages.js';
 import { changedCells, readNotebook } from './notebooks.js';
 import { scoreFindings } from './score.js';
+import { hasStringBlocks } from './string-blocks.js';
 
 // Enough for a licence block and a `//go:build` line ahead of the marker.
 const HEADER_LINES = 40;
@@ -356,7 +357,8 @@ export function runCheck(options) {
       suppressedFiles += 1;
       continue;
     }
-    const sourceLines = tracksMultilineStrings(getRuleExtension(file.path)) ? wholeFile : null;
+    const ruleExtension = getRuleExtension(file.path);
+    const sourceLines = tracksMultilineStrings(ruleExtension) || hasStringBlocks(ruleExtension) ? wholeFile : null;
     const fileEnabled = hasOverrides ? enabledRules(config, file.path) : enabled;
     const fileWarned = hasOverrides ? warnRules(config, file.path) : warned;
     checkedFiles.push(file);
