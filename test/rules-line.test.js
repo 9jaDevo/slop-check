@@ -1436,6 +1436,26 @@ describe('speed', () => {
 });
 
 describe('placeholder-test', () => {
+  test('flags assert.ok(true), toStrictEqual(true) and Chai literal true assertions (#748)', () => {
+    for (const line of [
+      "test('a', () => { assert.ok(true); });",
+      "test('b', () => { assert(true); });",
+      "test('c', () => { assert.isTrue(true); });",
+      "test('d', () => { expect(true).toStrictEqual(true); });",
+      "test('e', () => { expect(true).to.be.true; });",
+      "test('f', () => { expect(true).to.equal(true); });",
+    ]) {
+      assert.deepEqual(ruleIds('a.test.js', [line]), ['placeholder-test'], line);
+      assert.deepEqual(ruleIds('a.js', [line]), [], `non-test: ${line}`);
+    }
+    for (const line of [
+      "test('ok', () => { assert.ok(value); });",
+      "test('reached', () => { assert(true, 'reached'); });",
+      "test('prop', () => { expect(true).to.be.trueValue; });",
+    ]) {
+      assert.deepEqual(ruleIds('a.test.js', [line]), [], line);
+    }
+  });
   test('finds a test below an element that opens and closes on one line', () => {
     for (const element of ['<p>Hello</p>', '<p>{name}</p>', '<b>a</b><i>b</i>']) {
       const lines = ["it('shows it', () => {", `  render(${element});`, '});', "it('works', () => {", '  expect(true).toBe(true);', '});'];

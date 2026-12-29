@@ -10,6 +10,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 - `secret-fallback` reads `Deno.env.get()`, `Bun.env` and `import.meta.env`, so a score can go up. Names that start
   with `VITE_` or `PUBLIC_` are public in `import.meta.env` and stay quiet
   ([#775](https://github.com/tisankanj/slop-check/pull/775), [@omerdeb](https://github.com/omerdeb)).
+- `placeholder-test` flags `assert(true)`, `assert.ok(true)`, `assert.isTrue(true)`, `toStrictEqual(true)`,
+  `.to.be.true` and `.to.equal(true)` on the literal `true`, so a score can go up
+  ([#776](https://github.com/tisankanj/slop-check/pull/776), [@omerdeb](https://github.com/omerdeb)).
 - `lint-escape` flags bare `# flake8: noqa` and `# ruff: noqa` comments that silence checks for an entire
   Python file, so a score can go up
   ([#769](https://github.com/tisankanj/slop-check/pull/769), [@Debykyl88](https://github.com/Debykyl88)).

@@ -20,8 +20,11 @@ const JAVASCRIPT_EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs', ...TYPESCRIPT_EXTENSIO
 const PLACEHOLDER_TEST_ASSERTIONS = [
   // The matcher argument has to be the whole `true` literal: `true?` also matched a
   // variable named `tru`, which can be false (codex P2 on #199).
-  /\b(?:expect|assert)\s*\(\s*true\s*\)\.(?:toBe|toEqual|toBeTruthy)\s*\(\s*true\s*\)/,
+  /\b(?:expect|assert)\s*\(\s*true\s*\)\.(?:toBe|toEqual|toStrictEqual|toBeTruthy)\s*\(\s*true\s*\)/,
   /\bexpect\s*\(\s*true\s*\)\.toBeTruthy\s*\(\s*\)/,
+  /\bexpect\s*\(\s*true\s*\)\.to\.be\.true(?![\w$])/,
+  /\bexpect\s*\(\s*true\s*\)\.to\.equal\s*\(\s*true\s*\)/,
+  /\bassert(?:\.(?:ok|isTrue))?\s*\(\s*true\s*\)/,
   /\bassertTrue\s*\(\s*true\s*\)/,
   /\bAssert\.(?:True|IsTrue)\s*\(\s*true\s*\)/,
   /\b(?:assert|require)\.True\s*\(\s*[A-Za-z_$][\w$]*\s*,\s*true\s*\)/,
