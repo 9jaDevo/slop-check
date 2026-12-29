@@ -606,6 +606,7 @@ slop-check <A>..<B>        check the commits from the merge base of A and B up t
   --report-unused-ignores  with --all, list slop-check-ignore markers that hide nothing
   --no-untracked           skip untracked files in branch mode
   --stdin                  read a unified diff from standard input
+  --stdin-filename <path>  check one unsaved file from standard input
   --quiet                  print nothing when there are no findings
   --stats                  summarize findings by rule and top 10 files (also with --json)
   --json                   print JSON instead of text
@@ -639,6 +640,12 @@ workflow steps, are not scored.
 `--stdin` exits 2 when its input is not a unified diff, such as an error page from a failed download. Empty input
 is a diff with no changes and passes, so let the pipeline fail when the command before the pipe fails (in Bash,
 `set -o pipefail`).
+
+`--stdin-filename <path>` reads the whole file from standard input and checks every line as added, for an
+editor plugin or an agent hook that checks text before it is saved. The name picks the language, `ignore`
+patterns and `overrides`; the file does not need to exist, but its path must be inside the repository. It works with `--json`, `--fail-on` and
+`--max-score`, and cannot be combined with `--stdin`, `--staged`, `--all`, `--commit-msg` or a base.
+Needs v1.11.0 or later.
 
 `--path` keeps only the files under the paths you give, in branch, `--staged` and `--all` mode. Paths are read
 from the folder you run the command in, and the report still shows repo-relative names. Repeat it for several

@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- `--stdin-filename <path>` checks one unsaved file from standard input, for editor plugins and
+  agent hooks
+  ([#570](https://github.com/tisankanj/slop-check/pull/570), [@shiwng](https://github.com/shiwng)).
 - A leading `!` in `ignore` or `--ignore` takes matching paths back out of the built-in ignore list
   and earlier ignore entries, such as `!tools/build/**`
   ([#571](https://github.com/tisankanj/slop-check/pull/571), [@shiwng](https://github.com/shiwng)).

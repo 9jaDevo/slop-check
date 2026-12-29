@@ -26,6 +26,7 @@ Options:
   --report-unused-ignores  with --all, list slop-check-ignore markers that hide nothing
   --no-untracked           skip untracked files in branch mode
   --stdin                  read a unified diff from standard input
+  --stdin-filename <path>  check one unsaved file from standard input
   --quiet                  print nothing when there are no findings
   --stats                  summarize findings by rule and top 10 files (also with --json)
   --json                   print JSON instead of text
@@ -58,6 +59,7 @@ const OPTIONS = {
   'report-unused-ignores': { type: 'boolean' },
   'no-untracked': { type: 'boolean' },
   stdin: { type: 'boolean' },
+  'stdin-filename': { type: 'string' },
   quiet: { type: 'boolean' },
   stats: { type: 'boolean' },
   json: { type: 'boolean' },
@@ -214,7 +216,7 @@ function parseMaxScore(value) {
   return number;
 }
 
-const VALUE_OPTIONS = new Set(['--max-score', '--config', '--ignore', '--rule', '--fail-on', '--baseline', '--update-baseline', '--output']);
+const VALUE_OPTIONS = new Set(['--max-score', '--config', '--ignore', '--rule', '--fail-on', '--baseline', '--update-baseline', '--output', '--stdin-filename']);
 
 // `--commit-msg` takes the file as a positional so pre-commit can run
 // `slop-check --commit-msg <user-args...> <file>`, while still allowing
@@ -399,6 +401,20 @@ function main() {
   if (flags.stdin && positionals.length > 0) {
     throw new SlopCheckError('--stdin cannot be used with a base');
   }
+  if (flags['stdin-filename'] !== undefined) {
+    if (flags['stdin-filename'] === '') {
+      throw new SlopCheckError('--stdin-filename needs a file name');
+    }
+    if (flags.stdin) {
+      throw new SlopCheckError('--stdin-filename cannot be used with --stdin');
+    }
+    if (flags.staged || flags.all || flags['commit-msg']) {
+      throw new SlopCheckError('--stdin-filename cannot be used with --staged, --all or --commit-msg');
+    }
+    if (positionals.length > 0) {
+      throw new SlopCheckError('--stdin-filename cannot be used with a base');
+    }
+  }
   const modeCount = [flags.staged, flags.all, flags['commit-msg']].filter(Boolean).length;
   if (modeCount > 1) {
     if (flags.staged && flags.all && !flags['commit-msg']) {
@@ -457,7 +473,7 @@ function main() {
   let config;
   if (namedConfig) {
     config = namedConfig;
-  } else if (flags['commit-msg'] || flags.stdin) {
+  } else if (flags['commit-msg'] || flags.stdin || flags['stdin-filename'] !== undefined) {
     config = loadConfigIfInRepo();
   } else {
     config = loadConfig(findRepoRoot(process.cwd()));
@@ -475,7 +491,9 @@ function main() {
   }
 
   let mode = 'branch';
-  if (flags.stdin) {
+  if (flags['stdin-filename'] !== undefined) {
+    mode = 'stdin-file';
+  } else if (flags.stdin) {
     mode = 'stdin';
   } else if (flags.staged) {
     mode = 'staged';
@@ -485,11 +503,12 @@ function main() {
     mode = 'commit-msg';
   }
   const diffText = flags.stdin ? readFileSync(0, 'utf8') : undefined;
+  const stdinText = flags['stdin-filename'] !== undefined ? readFileSync(0, 'utf8') : undefined;
   let result;
   try {
     result = runCheck({
       baseline: flags.baseline, updateBaseline: flags['update-baseline'],
-      cwd: process.cwd(), mode, ref: positionals[0], commitMsg: commitMsgFile, config, diffText,
+      cwd: process.cwd(), mode, ref: positionals[0], commitMsg: commitMsgFile, config, diffText, stdinText, stdinFilename: flags['stdin-filename'],
       reportUnusedIgnores: flags['report-unused-ignores'], paths: flags.path, untracked: !flags['no-untracked'], output: flags.output,
       notebooks: flags.format !== 'gitlab' && flags.format !== 'github' && flags.format !== 'sarif',
     });
