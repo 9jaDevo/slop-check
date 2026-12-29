@@ -204,6 +204,7 @@ describe('chat-citation', () => {
       'see turn1view0 and turn2file1',
       'Node 20 is supported citeturn0search1.',
       'see fileciteturn1view0 and navlistturn2file1',
+      'Two sources in one marker citeturn0search1turn0search2.',
       'oaicite',
     ]) {
       assertFlags('chat-citation', 'src/a.js', line);
