@@ -205,3 +205,11 @@ test('keeps an emoji in a quoted path when git does not escape it', () => {
   ].join('\n');
   assert.deepEqual(parseDiff(diff).map((file) => file.path), ['q"\u{1F600}.js']);
 });
+
+test('a header line with many tabs stays fast', () => {
+  const diff = ['--- a/a.js', `+++ b/a.js${'\t'.repeat(80000)}\u2028x`, '@@ -0,0 +1 @@', '+x'].join('\n');
+  const start = performance.now();
+  assert.deepEqual(parseDiff(diff).map((file) => file.path), ['a.js']);
+  const time = performance.now() - start;
+  assert.ok(time < 500, `took ${time} ms`);
+});
