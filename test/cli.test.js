@@ -328,9 +328,13 @@ test('--output never replaces the config baseline (#720)', (t) => {
   const before = readFileSync(join(dir, 'base.json'), 'utf8');
   writeFileSync(join(dir, '.slopcheckrc.json'), '{"baseline":"base.json"}');
 
-  for (const [cwd, out] of [[dir, 'base.json'], [dir, './base.json'], [sub, '../base.json']]) {
-    const { code, stderr } = run(cwd, ['--all', '--json', '--output', out]);
-    assert.equal(code, 2, `${cwd} ${out}`);
+  const cases = [
+    [dir, 'base.json', '--all'], [dir, './base.json', '--all'], [sub, '../base.json', '--all'],
+    [dir, 'base.json', '--staged'], [dir, 'base.json', 'main'],
+  ];
+  for (const [cwd, out, mode] of cases) {
+    const { code, stderr } = run(cwd, [mode, '--json', '--output', out]);
+    assert.equal(code, 2, `${cwd} ${out} ${mode}`);
     assert.match(stderr, /two different files/);
     assert.equal(readFileSync(join(dir, 'base.json'), 'utf8'), before);
   }
