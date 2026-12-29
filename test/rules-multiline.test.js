@@ -1800,3 +1800,19 @@ describe('multi-line strings in Dart, C++, PHP, Elixir and Zig (#253)', () => {
     }
   });
 });
+
+describe('type-escape multiline template literals', () => {
+  test('ignores any in template text while still flagging real escapes inside interpolations (#639)', () => {
+    assert.ok(!ruleIds('a.ts', lines(
+      'const help = `',
+      '  status: any',
+      '`;',
+    )).includes('type-escape'));
+
+    assert.ok(ruleIds('a.ts', lines(
+      'const msg = `',
+      '  value: ${x as any}',
+      '`;',
+    )).includes('type-escape'));
+  });
+});
