@@ -16,12 +16,16 @@ const FIRST_RULE_WORD = new RegExp(`^\\s+${RULE_WORD}`);
 const NEXT_LINE_MARKER = new RegExp(`${IGNORE_MARKER}-next-line(?![\\w-])`, 'g');
 const NEXT_RULE_WORD = new RegExp(`^(?:(\\s*,\\s*)|(\\s+))${RULE_WORD}`);
 
+export function knownIdsFor(customRules = []) {
+  return customRules.length > 0 ? new Set([...KNOWN_RULE_IDS, ...customRules.map((rule) => rule.id)]) : KNOWN_RULE_IDS;
+}
+
 // The rule ids written after a marker: a Set of ids, or 'all' when the marker names none.
 // A line marker, a file marker and a block marker all read their list here (#49).
-function ignoredRulesAfter(text) {
+function ignoredRulesAfter(text, knownRuleIds = KNOWN_RULE_IDS) {
   let rest = text;
   const first = FIRST_RULE_WORD.exec(rest);
-  if (!first || !KNOWN_RULE_IDS.has(first[1])) {
+  if (!first || !knownRuleIds.has(first[1])) {
     return 'all';
   }
   const ids = new Set([first[1]]);
@@ -38,7 +42,7 @@ function ignoredRulesAfter(text) {
     if (afterUnknown && !afterComma) {
       break;
     }
-    if (!KNOWN_RULE_IDS.has(next[3])) {
+    if (!knownRuleIds.has(next[3])) {
       if (!afterComma) {
         break;
       }
@@ -52,13 +56,13 @@ function ignoredRulesAfter(text) {
   return ids;
 }
 
-function ignoredRulesFor(text) {
+function ignoredRulesFor(text, knownRuleIds = KNOWN_RULE_IDS) {
   const own = text.replace(NEXT_LINE_MARKER, '');
   const idx = own.indexOf(IGNORE_MARKER);
   if (idx === -1) {
     return null;
   }
-  return ignoredRulesAfter(own.slice(idx + IGNORE_MARKER.length));
+  return ignoredRulesAfter(own.slice(idx + IGNORE_MARKER.length), knownRuleIds);
 }
 
 // A file or block marker is read only where it starts a line or follows a comment opener
@@ -81,9 +85,9 @@ const BLOCK_COMMENTS = [['/*', '*/'], ['<!--', '-->'], ['--[[', ']]'], ['{-', '-
 // A start and an end word on one line open no block, even when the end has no opener of its own.
 const IGNORE_END_WORD = new RegExp(`${IGNORE_MARKER}-end(?![\\w-])`);
 
-function readMarker(pattern, text) {
+function readMarker(pattern, text, knownRuleIds = KNOWN_RULE_IDS) {
   const match = pattern.exec(text);
-  return match ? ignoredRulesAfter(text.slice(match.index + match[0].length)) : null;
+  return match ? ignoredRulesAfter(text.slice(match.index + match[0].length), knownRuleIds) : null;
 }
 
 function mergeIgnored(first, second) {
@@ -115,10 +119,10 @@ export function markerContext(path, lines, fenceKnown = true) {
 }
 
 // What the file markers of a file turn off for the whole file: null, 'all' or a Set of rule ids.
-export function ignoredRulesForFile(lines) {
+export function ignoredRulesForFile(lines, knownRuleIds = KNOWN_RULE_IDS) {
   let ignored = null;
   for (const line of lines) {
-    ignored = mergeIgnored(ignored, readMarker(IGNORE_FILE_PATTERN, line.text));
+    ignored = mergeIgnored(ignored, readMarker(IGNORE_FILE_PATTERN, line.text, knownRuleIds));
     if (ignored === 'all') {
       break;
     }
@@ -129,11 +133,11 @@ export function ignoredRulesForFile(lines) {
 // Maps the number of each line inside a start/end block to that block: the line of its start
 // marker and what it turns off. Blocks do not nest: a second start inside a block does nothing,
 // and the first end closes it. A block with no end runs to the end of the file.
-function findIgnoredBlocks(lines) {
+function findIgnoredBlocks(lines, knownRuleIds = KNOWN_RULE_IDS) {
   const blocks = new Map();
   let open = null;
   for (const line of lines) {
-    const start = readMarker(IGNORE_START_PATTERN, line.text);
+    const start = readMarker(IGNORE_START_PATTERN, line.text, knownRuleIds);
     const hasEnd = IGNORE_END_PATTERN.test(line.text) || (start && IGNORE_END_WORD.test(line.text));
     if (start && hasEnd) {
       continue;
@@ -150,10 +154,10 @@ function findIgnoredBlocks(lines) {
 }
 
 // Maps the number of the line below each next-line marker to what it turns off.
-function findNextLineIgnored(lines) {
+function findNextLineIgnored(lines, knownRuleIds = KNOWN_RULE_IDS) {
   const ignored = new Map();
   for (const line of lines) {
-    const rules = readMarker(IGNORE_NEXT_LINE_PATTERN, line.text);
+    const rules = readMarker(IGNORE_NEXT_LINE_PATTERN, line.text, knownRuleIds);
     if (rules) {
       ignored.set(line.number + 1, mergeIgnored(ignored.get(line.number + 1), rules));
     }
@@ -164,10 +168,10 @@ function findNextLineIgnored(lines) {
 // Every marker in the lines with its line, name, rules and the numbers of the lines it covers. A file
 // marker has no `covers`, since it covers them all. `hidesOwnLine` is true for the file and start
 // markers, which skip everything on the line they are written on.
-function listMarkers(lines) {
+function listMarkers(lines, knownRuleIds = KNOWN_RULE_IDS) {
   const markers = [];
   const blockLines = new Map();
-  for (const [line, block] of findIgnoredBlocks(lines)) {
+  for (const [line, block] of findIgnoredBlocks(lines, knownRuleIds)) {
     if (!blockLines.has(block.start)) blockLines.set(block.start, []);
     blockLines.get(block.start).push(line);
   }
@@ -175,13 +179,13 @@ function listMarkers(lines) {
     const add = (name, rules, options) => {
       if (rules) markers.push({ line: number, name: `${IGNORE_MARKER}${name}`, rules, ...options });
     };
-    add('-file', readMarker(IGNORE_FILE_PATTERN, text), { hidesOwnLine: true });
+    add('-file', readMarker(IGNORE_FILE_PATTERN, text, knownRuleIds), { hidesOwnLine: true });
     if (!IGNORE_END_WORD.test(text)) {
-      add('-start', readMarker(IGNORE_START_PATTERN, text), { covers: blockLines.get(number) || [], hidesOwnLine: true });
+      add('-start', readMarker(IGNORE_START_PATTERN, text, knownRuleIds), { covers: blockLines.get(number) || [], hidesOwnLine: true });
     }
-    add('-next-line', readMarker(IGNORE_NEXT_LINE_PATTERN, text), { covers: [number + 1] });
+    add('-next-line', readMarker(IGNORE_NEXT_LINE_PATTERN, text, knownRuleIds), { covers: [number + 1] });
     if (IGNORE_LINE_PATTERN.test(text)) {
-      add('', ignoredRulesFor(text), { covers: [number] });
+      add('', ignoredRulesFor(text, knownRuleIds), { covers: [number] });
     }
   }
   return markers;
@@ -205,7 +209,8 @@ function cutMarkers(text) {
 // The findings of a file, or of the cells of a notebook, as a report shows them once the markers on
 // some lines are deleted. `isDeleted(part, line)` picks those lines. A line that held only a marker
 // goes away as a whole, and each finding keeps the line number it has in the file as it is.
-function findingsAfterDeleting(parts, enabled, isDeleted) {
+function findingsAfterDeleting(parts, enabled, isDeleted, customRules = []) {
+  const knownRuleIds = knownIdsFor(customRules);
   const copies = parts.map((part) => {
     const lines = [];
     const numbers = [];
@@ -217,23 +222,23 @@ function findingsAfterDeleting(parts, enabled, isDeleted) {
     }
     return { part, lines, numbers };
   });
-  const ignored = ignoredRulesForFile(copies.flatMap(({ part, lines }) => markerContext(part.path, lines).lines));
+  const ignored = ignoredRulesForFile(copies.flatMap(({ part, lines }) => markerContext(part.path, lines).lines), knownRuleIds);
   if (ignored === 'all') {
     return [];
   }
   const rules = ignored ? new Set([...enabled].filter((id) => !ignored.has(id))) : enabled;
-  return copies.flatMap(({ part, lines, numbers }) => checkFile({ ...part, lines }, rules)
+  return copies.flatMap(({ part, lines, numbers }) => checkFile({ ...part, lines }, rules, undefined, part.path, null, customRules)
     .map(({ rule, line }) => ({ part, rule, line: numbers[line - 1] })));
 }
 
 // The rules with a finding on each line of a part when no marker is read. Some rules skip a line that
 // ends in a comment, such as a `debugger;` with a marker behind it, so the lines are checked as
 // written and with the markers cut out.
-function rulesByLine(part, enabled) {
+function rulesByLine(part, enabled, customRules = []) {
   const byLine = new Map();
   const cut = { ...part, lines: part.lines.map((line) => ({ ...line, text: cutMarkers(line.text) })) };
   for (const version of [part, cut]) {
-    for (const { rule, line } of checkFile({ ...version, skipMarkers: true }, enabled)) {
+    for (const { rule, line } of checkFile({ ...version, skipMarkers: true }, enabled, undefined, part.path, null, customRules)) {
       if (!byLine.has(line)) byLine.set(line, new Set());
       byLine.get(line).add(rule);
     }
@@ -245,15 +250,16 @@ function rulesByLine(part, enabled) {
 // holds the file, or the cells of a notebook, which share their file markers. A finding that two
 // markers cover counts for both. An id of a rule that is off is left out, since the marker may be
 // needed when the rule is on.
-export function findUnusedIgnores(parts, enabled) {
+export function findUnusedIgnores(parts, enabled, customRules = []) {
+  const knownRuleIds = knownIdsFor(customRules);
   const markers = parts.flatMap((part) => {
     const { lines } = markerContext(part.path, part.lines);
-    return listMarkers(lines).map((marker) => ({ ...marker, part }));
+    return listMarkers(lines, knownRuleIds).map((marker) => ({ ...marker, part }));
   });
   if (markers.length === 0) {
     return [];
   }
-  const found = new Map(parts.map((part) => [part, rulesByLine(part, enabled)]));
+  const found = new Map(parts.map((part) => [part, rulesByLine(part, enabled, customRules)]));
   const foundAnywhere = new Set([...found.values()].flatMap((byLine) => [...byLine.values()].flatMap((rules) => [...rules])));
   const unused = new Set();
   for (const marker of markers) {
@@ -278,17 +284,17 @@ export function findUnusedIgnores(parts, enabled) {
       if (group.length > 1 && !group.every(canGo)) group.forEach((marker) => unused.delete(marker));
     }
   }
-  keepNeededComments(parts, enabled, markers, unused);
+  keepNeededComments(parts, enabled, markers, unused, customRules);
   return [...unused].map(({ part, line, name, idle }) => ({ ...(part.cell && { cell: part.cell }), line, marker: name, rules: idle }));
 }
 
 // A marker is also a comment, and a comment can be what makes the code next to it fine, as in an empty
 // `catch`. So the unused markers are deleted in a copy, and a marker is taken off the list when a
 // finding shows up next to it. In the end, deleting every marker on the list adds no finding.
-function keepNeededComments(parts, enabled, markers, unused) {
+function keepNeededComments(parts, enabled, markers, unused, customRules = []) {
   const key = ({ rule, line }) => `${rule}:${line}`;
   const before = new Map(parts.map((part) => [part, new Set()]));
-  for (const finding of findingsAfterDeleting(parts, enabled, () => false)) {
+  for (const finding of findingsAfterDeleting(parts, enabled, () => false, customRules)) {
     before.get(finding.part).add(key(finding));
   }
   for (;;) {
@@ -300,7 +306,7 @@ function keepNeededComments(parts, enabled, markers, unused) {
       byLine.get(marker.part).set(marker.line, { markers: [...others.markers, marker], goes: others.goes && goes });
     }
     const isDeleted = (part, line) => Boolean(byLine.get(part).get(line)?.goes);
-    const added = findingsAfterDeleting(parts, enabled, isDeleted).filter((finding) => !before.get(finding.part).has(key(finding)));
+    const added = findingsAfterDeleting(parts, enabled, isDeleted, customRules).filter((finding) => !before.get(finding.part).has(key(finding)));
     if (added.length === 0) {
       return;
     }
@@ -1060,30 +1066,32 @@ export function ruleRunsOn(rule, path) {
   return rule.appliesTo(info) || (info.extension === 'rs' && rule.appliesTo({ ...info, isTest: true }));
 }
 
-export function checkFile(file, allEnabled, baseline, path = file.path, stats = null) {
+export function checkFile(file, allEnabled, baseline, path = file.path, stats = null, customRules = []) {
   if (!getLanguage(file.path)) {
     return [];
   }
 
+  const knownRuleIds = knownIdsFor(customRules);
   // Markers are read from the whole file when the caller has it (`markerLines`), so a marker on
   // an unchanged line counts. `sourceLines` is separate: it only feeds the comment reader.
   const markerLines = file.markerLines || file.sourceLines || file.lines;
   const context = file.markerContext || markerContext(file.path, markerLines, file.fenceKnown);
   const { fenced } = context;
   const ignoreLines = file.skipMarkers ? [] : context.lines;
-  const fileIgnored = file.skipMarkers ? null : mergeIgnored(ignoredRulesForFile(ignoreLines), file.fileIgnored || null);
+  const fileIgnored = file.skipMarkers ? null : mergeIgnored(ignoredRulesForFile(ignoreLines, knownRuleIds), file.fileIgnored || null);
   if (fileIgnored === 'all') {
     return [];
   }
-  const blocks = findIgnoredBlocks(ignoreLines);
-  const nextLine = findNextLineIgnored(ignoreLines);
+  const blocks = findIgnoredBlocks(ignoreLines, knownRuleIds);
+  const nextLine = findNextLineIgnored(ignoreLines, knownRuleIds);
 
   const info = fileInfo(file.path);
   const docInfo = { ...info, style: 'text' };
-  const rules = RULES.filter((rule) => rule.scope === 'line' && allEnabled.has(rule.id) && rule.appliesTo(info));
+  const allRules = customRules.length > 0 ? [...RULES, ...customRules] : RULES;
+  const rules = allRules.filter((rule) => rule.scope === 'line' && allEnabled.has(rule.id) && rule.appliesTo(info));
   const docRules = rules.filter((rule) => rule.appliesTo(docInfo));
   const testInfo = { ...info, isTest: true };
-  const testRules = RULES.filter((rule) => rule.scope === 'line' && allEnabled.has(rule.id) && rule.appliesTo(testInfo));
+  const testRules = allRules.filter((rule) => rule.scope === 'line' && allEnabled.has(rule.id) && rule.appliesTo(testInfo));
   const needsCode = rules.some((rule) => readsCode(rule, file.lines))
     || (info.extension === 'rs' && testRules.some((rule) => readsCode(rule, file.lines)));
   const comments = readAddedLineData(file, info, needsCode);
@@ -1111,7 +1119,7 @@ export function checkFile(file, allEnabled, baseline, path = file.path, stats = 
   for (let i = 0; i < file.lines.length; i += 1) {
     const line = file.lines[i];
     const markerText = file.fenceKnown !== false && fenced?.has(line.number) ? line.text.replace(EXAMPLE_SCOPE, '') : line.text;
-    const ownIgnored = file.skipMarkers ? null : ignoredRulesFor(markerText);
+    const ownIgnored = file.skipMarkers ? null : ignoredRulesFor(markerText, knownRuleIds);
     const ignored = mergeIgnored(mergeIgnored(ownIgnored, blocks.get(line.number)?.rules), nextLine.get(line.number));
     if (line.text.length > MAX_LINE_LENGTH) {
       continue;
@@ -1180,12 +1188,12 @@ export function checkFile(file, allEnabled, baseline, path = file.path, stats = 
         continue;
       }
       if (baseline?.hides(rule.id, path, line.text)) continue;
-      findings.push({ rule: rule.id, weight: rule.weight, message: rule.messageFor?.(activeInfo) ?? rule.message, file: file.path, line: line.number });
+      findings.push({ rule: rule.id, weight: rule.weight, message: rule.messageFor?.(activeInfo) ?? rule.message, file: file.path, line: line.number, ...(rule.custom && { custom: true }) });
     }
   }
 
   if (hiddenRulesByLine.size > 0) {
-    const wouldBe = rulesByLine(file, allEnabled);
+    const wouldBe = rulesByLine(file, allEnabled, customRules);
     const reported = new Set(findings.map((finding) => `${finding.rule}:${finding.line}`));
     for (const [lineNumber, hidden] of hiddenRulesByLine) {
       const found = wouldBe.get(lineNumber);
@@ -1266,8 +1274,9 @@ function readAuthoredLines(message) {
   return withoutClosedFences([ownSubject, ...body].filter((line) => !line.trimStart().startsWith('>')));
 }
 
-function commitRules(enabled) {
-  return RULES.filter((rule) => {
+function commitRules(enabled, customRules = []) {
+  const allRules = customRules.length > 0 ? [...RULES, ...customRules] : RULES;
+  return allRules.filter((rule) => {
     if (!enabled.has(rule.id)) {
       return false;
     }
@@ -1275,10 +1284,10 @@ function commitRules(enabled) {
   });
 }
 
-function checkMessageLines(lines, rules, makeFinding, stats = null) {
+function checkMessageLines(lines, rules, makeFinding, stats = null, knownRuleIds = KNOWN_RULE_IDS) {
   const findings = [];
   for (const text of lines) {
-    const ignored = ignoredRulesFor(text);
+    const ignored = ignoredRulesFor(text, knownRuleIds);
     const ctx = { text, comment: null, isCommentLine: false, previousIsComment: false, next: null, file: COMMIT_TEXT };
     for (const rule of rules) {
       if (!rule.check(ctx)) {
@@ -1294,10 +1303,10 @@ function checkMessageLines(lines, rules, makeFinding, stats = null) {
   return findings;
 }
 
-export function checkCommit(commit, enabled, stats = null) {
-  return checkMessageLines(readAuthoredLines(commit.message), commitRules(enabled), (rule) => ({
-    rule: rule.id, weight: rule.weight, message: rule.message, commit: commit.sha.slice(0, 7),
-  }), stats);
+export function checkCommit(commit, enabled, stats = null, customRules = []) {
+  return checkMessageLines(readAuthoredLines(commit.message), commitRules(enabled, customRules), (rule) => ({
+    rule: rule.id, weight: rule.weight, message: rule.message, commit: commit.sha.slice(0, 7), ...(rule.custom && { custom: true }),
+  }), stats, knownIdsFor(customRules));
 }
 
 // Pull request titles and descriptions are checked like commit messages, so a quote and the title
@@ -1314,8 +1323,8 @@ function readPullRequestLines(text) {
   return readAuthoredLines(written);
 }
 
-export function checkPullRequestText(text, enabled, heading, stats = null) {
-  return checkMessageLines(readPullRequestLines(text), commitRules(enabled), (rule) => ({
-    rule: rule.id, weight: rule.weight, message: rule.message, heading,
-  }), stats);
+export function checkPullRequestText(text, enabled, heading, stats = null, customRules = []) {
+  return checkMessageLines(readPullRequestLines(text), commitRules(enabled, customRules), (rule) => ({
+    rule: rule.id, weight: rule.weight, message: rule.message, heading, ...(rule.custom && { custom: true }),
+  }), stats, knownIdsFor(customRules));
 }

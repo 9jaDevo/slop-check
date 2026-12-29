@@ -724,3 +724,87 @@ test('config accepts "warn" in rules and overrides without warnings (#283)', (t)
   assert.equal(enabledRules(config, 'docs/a.md').has('em-dash'), false);
   assert.deepEqual([...warnRules(config, 'docs/a.md')], ['empty-catch']);
 });
+
+test('config loads valid customRules and allows controlling them with rules, overrides and extends (#284)', (t) => {
+  const dir = dirWithConfig(t);
+  writeFileSync(join(dir, 'base.json'), JSON.stringify({
+    customRules: [
+      { id: 'no-fixme', pattern: 'FIXME', message: 'FIXME left' },
+      {
+        id: 'banned-helper',
+        pattern: '\\blegacyHelper\\s*\\(',
+        message: 'Use newHelper instead.',
+        weight: 'high',
+        files: ['src/**'],
+        in: 'code',
+      },
+    ],
+  }));
+  writeFileSync(join(dir, '.slopcheckrc.json'), JSON.stringify({
+    extends: './base.json',
+    rules: { 'no-fixme': 'warn' },
+    overrides: [{ files: ['src/legacy/**'], rules: { 'banned-helper': 'off' } }],
+    customRules: [
+      { id: 'safe-classes', pattern: '(?:foo|bar)+|[+*]+|(\\+\\+)+|\\p{L}+', message: 'Matched', weight: 'low' },
+    ],
+  }));
+
+  const config = loadConfig(dir);
+  assert.deepEqual(config.errors, []);
+  assert.deepEqual(config.warnings, []);
+  assert.equal(config.customRules.length, 3);
+  assert.equal(config.customRules[0].weight, 'medium');
+  assert.deepEqual([...warnRules(config)], ['no-fixme']);
+  assert.equal(enabledRules(config, 'src/a.js').has('banned-helper'), true);
+  assert.equal(enabledRules(config, 'src/legacy/a.js').has('banned-helper'), false);
+});
+
+test('config rejects invalid customRules, clashing ids and bad regexes (#284)', (t) => {
+  const cases = [
+    [{ customRules: 'nope' }, /"customRules" in \.slopcheckrc\.json must be a list/],
+    [{ customRules: ['bad'] }, /customRules\[0\] of \.slopcheckrc\.json must be an object/],
+    [{ customRules: [{ id: '', pattern: 'x', message: 'm' }] }, /"id" in customRules\[0\]/],
+    [{ customRules: [{ id: 'Bad_Id', pattern: 'x', message: 'm' }] }, /lowercase letters, digits and hyphens/],
+    [{ customRules: [{ id: 'all', pattern: 'x', message: 'm' }] }, /lowercase letters, digits and hyphens/],
+    [{ customRules: [{ id: 'empty-catch', pattern: 'x', message: 'm' }] }, /conflicts with a built-in rule/],
+    [
+      {
+        customRules: [
+          { id: 'dup-rule', pattern: 'x', message: 'm' },
+          { id: 'dup-rule', pattern: 'y', message: 'm2' },
+        ],
+      },
+      /duplicate custom rule id "dup-rule"/,
+    ],
+    [{ customRules: [{ id: 'bad-re', pattern: '[unclosed', message: 'm' }] }, /invalid "pattern"/],
+    [{ customRules: [{ id: 'no-msg', pattern: 'x', message: '  ' }] }, /"message" in customRules\[0\]/],
+    [{ customRules: [{ id: 'bad-weight', pattern: 'x', message: 'm', weight: 'critical' }] }, /"weight" in customRules\[0\]/],
+    [{ customRules: [{ id: 'bad-files', pattern: 'x', message: 'm', files: [] }] }, /"files" in customRules\[0\]/],
+    [{ customRules: [{ id: 'bad-in', pattern: 'x', message: 'm', in: 'markdown' }] }, /"in" in customRules\[0\]/],
+  ];
+
+  for (const [raw, expected] of cases) {
+    const config = loadConfig(dirWithConfig(t, JSON.stringify(raw)));
+    assert.ok(config.errors.length > 0, JSON.stringify(raw));
+    assert.match(config.errors[0], expected);
+  }
+
+  const warnOnly = loadConfig(dirWithConfig(t, JSON.stringify({
+    customRules: [{ id: 'commit-only', pattern: 'WIP', message: 'Finish WIP', files: ['src/**'], in: 'commit', extra: 1 }],
+  })));
+  assert.deepEqual(warnOnly.errors, []);
+  assert.equal(warnOnly.warnings.length, 2);
+});
+
+test('config rejects customRules patterns with nested repeats so slow patterns fail fast (#284)', (t) => {
+  const slowPatterns = ['(a+)+$', '(a*)*$', '(?:a+)+$', '([a-z]+)+', '(a+){2,}', '(a+b?)+'];
+  for (const pattern of slowPatterns) {
+    const start = performance.now();
+    const config = loadConfig(dirWithConfig(t, JSON.stringify({
+      customRules: [{ id: 'slow-rule', pattern, message: 'Too slow' }],
+    })));
+    assert.ok(performance.now() - start < 100, `${pattern} took too long`);
+    assert.equal(config.errors.length, 1, pattern);
+    assert.match(config.errors[0], /nested repeats/);
+  }
+});

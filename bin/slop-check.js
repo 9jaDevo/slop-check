@@ -2,7 +2,7 @@
 import { constants, lstatSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { CONFIG_FILE, enabledRules, loadConfig, loadConfigFile, loadConfigIfInRepo, warnRules } from '../src/config.js';
+import { allRules, CONFIG_FILE, enabledRules, loadConfig, loadConfigFile, loadConfigIfInRepo, warnRules } from '../src/config.js';
 import { commitExists, findRepoRoot, parseRange, SlopCheckError } from '../src/git.js';
 import { checkLimits, SEVERITY_RANK } from '../src/limits.js';
 import { describeFile } from '../src/print-config.js';
@@ -144,21 +144,23 @@ function printConfigProblems(config) {
 function listRules(json, config) {
   const enabled = enabledRules(config);
   const warned = warnRules(config);
+  const rules = allRules(config);
   if (json) {
     const version = readVersion();
-    const rules = RULES.map(({ id, weight, message }) => ({
+    const list = rules.map(({ id, weight, message, custom }) => ({
       id,
       weight,
       severity: weightName(weight),
       enabled: enabled.has(id),
       ...(warned.has(id) && { level: 'warn' }),
+      ...(custom && { custom: true }),
       message,
-      docs: `https://github.com/tisankanj/slop-check/blob/v${version}/docs/rules.md#${id}`,
+      ...(!custom && { docs: `https://github.com/tisankanj/slop-check/blob/v${version}/docs/rules.md#${id}` }),
     }));
-    return `${JSON.stringify(rules, null, 2)}\n`;
+    return `${JSON.stringify(list, null, 2)}\n`;
   }
   const rows = [];
-  for (const rule of RULES) {
+  for (const rule of rules) {
     const status = warned.has(rule.id) ? 'warn' : (enabled.has(rule.id) ? 'on' : 'off');
     rows.push(`${rule.id.padEnd(24)}${weightName(rule.weight).padEnd(8)}${status.padEnd(5)}${rule.message}`);
   }
@@ -203,11 +205,11 @@ function printConfig(flags, positionals, namedConfig) {
   return 0;
 }
 
-function parseRules(values) {
+function parseRules(values, config) {
   if (!values) {
     return null;
   }
-  const knownIds = RULES.map((rule) => rule.id);
+  const knownIds = allRules(config).map((rule) => rule.id);
   const unique = [];
   for (const ruleId of values) {
     if (!knownIds.includes(ruleId)) {
@@ -494,7 +496,7 @@ function main() {
   if (flags.ignore) {
     config.ignore = [...config.ignore, ...flags.ignore];
   }
-  const flagRules = parseRules(flags.rule);
+  const flagRules = parseRules(flags.rule, config);
   if (flagRules) {
     config.onlyRules = flagRules;
   }

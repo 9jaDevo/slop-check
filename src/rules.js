@@ -529,6 +529,55 @@ function createCodeReader(text, commentMarker, startsInString) {
   };
 }
 
+// Keeps code and string literals on a line while stripping inline and trailing comments,
+// so custom rules with `in: "code"` do not trigger on comment text.
+export function codeWithoutComments(text, style, startsInString = false) {
+  const marker = style === 'slash' ? '//' : style === 'hash' ? '#' : style === 'dash' ? '--' : null;
+  const hasBlock = style === 'slash' || style === 'css';
+  if (!marker && !hasBlock) {
+    return text;
+  }
+  const open = startsInString ? ['`'] : [];
+  let out = '';
+  for (let i = 0; i < text.length; i += 1) {
+    const inner = open.at(-1);
+    if (inner && inner !== '}') {
+      if (text[i] === '\\' && i + 1 < text.length) {
+        out += text.slice(i, i + 2);
+        i += 1;
+        continue;
+      }
+      if (text[i] === inner) {
+        open.pop();
+      } else if (inner !== "'" && text.startsWith(inner === '`' ? '${' : '#{', i)) {
+        open.push('}');
+        out += text.slice(i, i + 2);
+        i += 1;
+        continue;
+      }
+      out += text[i];
+      continue;
+    }
+    if (text[i] === inner) {
+      open.pop();
+    } else if (/['"`]/.test(text[i])) {
+      open.push(text[i]);
+    } else if (hasBlock && text.startsWith('/*', i)) {
+      const end = text.indexOf('*/', i + 2);
+      if (end === -1) {
+        break;
+      }
+      out += ' ';
+      i = end + 1;
+      continue;
+    } else if (marker && text.startsWith(marker, i)) {
+      break;
+    }
+    out += text[i];
+  }
+  return out;
+}
+
 function hasSecretDefaultInObjectPattern(slice) {
   let depth = 0;
   let quote = null;

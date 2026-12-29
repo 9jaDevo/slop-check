@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync, symlinkSync, chmodSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { makePathFilter, runCheck } from '../src/run.js';
 import { git as runGit, readFilesAtRevision, SlopCheckError } from '../src/git.js';
 import { formatJson, formatText } from '../src/report.js';
@@ -1943,4 +1944,86 @@ test('stdin treats only contiguous delimiters at line one as Astro frontmatter',
   assert.deepEqual(scan(`@@ -9,0 +10,3 @@\n${content}`).findings, []);
   assert.deepEqual(scan(`@@ -0,0 +1,1 @@\n+---\n@@ -9,0 +11,2 @@\n+const user: any = 1;\n+---\n`).findings, []);
   assert.deepEqual(scan(`@@ -0,0 +1,3 @@\n${content}`).findings.map(f => [f.rule, f.line]), [['type-escape', 2]]);
+});
+
+test('customRules flag matching lines and respect in, files, ignore markers, overrides and failOn (#284)', (t) => {
+  const dir = makeRepo(t);
+  writeFileSync(join(dir, '.slopcheckrc.json'), JSON.stringify({
+    customRules: [
+      { id: 'no-fixme', pattern: 'FIXME', message: 'FIXME left' },
+      { id: 'banned-call', pattern: '\\blegacyCall\\(', message: 'Do not call legacyCall', weight: 'high', files: ['src/**'], in: 'code' },
+      { id: 'todo-comment', pattern: '\\bXXX-REMOVE\\b', message: 'Remove marker comment', weight: 'low', in: 'comment' },
+      { id: 'wip-commit', pattern: '\\bWIP\\b', message: 'Squash WIP commits', weight: 'medium', in: 'commit' },
+    ],
+    overrides: [
+      { files: ['src/warn/**'], rules: { 'no-fixme': 'warn' } },
+      { files: ['src/skip/**'], rules: { 'no-fixme': 'off' } },
+    ],
+  }));
+  mkdirSync(join(dir, 'src', 'warn'), { recursive: true });
+  mkdirSync(join(dir, 'src', 'skip'), { recursive: true });
+  mkdirSync(join(dir, 'docs'), { recursive: true });
+
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  commitFile(dir, 'fx.js', '// FIXME later\n// FIXME hidden // slop-check-ignore no-fixme\n', 'feat: WIP add fx');
+  commitFile(dir, 'src/app.js', 'legacyCall();\nconst x = "XXX-REMOVE"; // legacyCall()\n// XXX-REMOVE\n');
+  commitFile(dir, 'src/warn/a.js', '// FIXME warned\n');
+  commitFile(dir, 'src/skip/a.js', '// FIXME skipped\n');
+  commitFile(dir, 'docs/notes.md', 'legacyCall() and XXX-REMOVE\n');
+
+  const result = runCheck({ cwd: dir, mode: 'branch', committedOnly: true });
+  const got = result.findings.map(({ rule, file, commit, line, level }) => ({ rule, file, commit, line, level }));
+  assert.deepEqual(got, [
+    { rule: 'no-fixme', file: 'fx.js', commit: undefined, line: 1, level: undefined },
+    { rule: 'banned-call', file: 'src/app.js', commit: undefined, line: 1, level: undefined },
+    { rule: 'todo-comment', file: 'src/app.js', commit: undefined, line: 3, level: undefined },
+    { rule: 'no-fixme', file: 'src/warn/a.js', commit: undefined, line: 1, level: 'warn' },
+    { rule: 'wip-commit', file: undefined, commit: result.findings[4].commit, line: undefined, level: undefined },
+  ]);
+  assert.equal(result.suppressed, 1);
+
+  const unused = runCheck({ cwd: dir, mode: 'all', reportUnusedIgnores: true });
+  assert.deepEqual(unused.unusedIgnores, []);
+});
+
+test('customRules integrate with CLI, all report formats and exit 2 on slow nested-repeat patterns (#284)', (t) => {
+  const bin = join(fileURLToPath(new URL('..', import.meta.url)), 'bin', 'slop-check.js');
+  const dir = makeRepo(t);
+  writeFileSync(join(dir, '.slopcheckrc.json'), JSON.stringify({
+    customRules: [{ id: 'no-fixme', pattern: 'FIXME', message: 'FIXME left' }],
+  }));
+  writeFileSync(join(dir, 'fx.js'), '// FIXME later\n');
+  git(dir, 'add', '.');
+
+  const runCli = (...args) => execFileSync(process.execPath, [bin, ...args], {
+    cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+  const text = runCli('--staged', '--path', 'fx.js');
+  assert.match(text, /no-fixme\s+FIXME left/);
+  const json = JSON.parse(runCli('--staged', '--path', 'fx.js', '--json'));
+  assert.equal(json.findings[0].rule, 'no-fixme');
+  assert.equal(json.findings[0].severity, 'medium');
+  assert.equal(JSON.parse(runCli('--staged', '--path', 'fx.js', '--format', 'gitlab'))[0].check_name, 'no-fixme');
+  const sarif = JSON.parse(runCli('--staged', '--path', 'fx.js', '--format', 'sarif'));
+  assert.equal(sarif.runs[0].results[0].ruleId, 'no-fixme');
+  assert.equal(sarif.runs[0].tool.driver.rules[0].helpUri, undefined);
+  assert.match(runCli('--staged', '--path', 'fx.js', '--format', 'markdown'), /`no-fixme`/);
+  assert.match(runCli('--staged', '--path', 'fx.js', '--format', 'junit'), /type="no-fixme"/);
+  assert.match(runCli('--staged', '--path', 'fx.js', '--format', 'github'), /title=no-fixme::FIXME left$/m);
+  assert.match(runCli('--list-rules'), /no-fixme\s+medium\s+on\s+FIXME left/);
+  assert.match(runCli('--print-config', 'fx.js'), /on\s+no-fixme\s+customRules of \.slopcheckrc\.json/);
+  assert.equal(JSON.parse(runCli('--staged', '--rule', 'no-fixme', '--json')).findings[0].rule, 'no-fixme');
+
+  // Slow nested-repeat pattern on a long line must fail fast with exit 2 instead of stalling.
+  writeFileSync(join(dir, '.slopcheckrc.json'), JSON.stringify({
+    customRules: [{ id: 'slow-rule', pattern: '(a+)+$', message: 'Slow' }],
+  }));
+  writeFileSync(join(dir, 'fx.js'), `${'a'.repeat(100)}!\n`);
+  const start = performance.now();
+  assert.throws(
+    () => execFileSync(process.execPath, [bin, '--all', '--path', 'fx.js'], { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }),
+    (err) => err.status === 2 && /nested repeats/.test(err.stderr),
+  );
+  assert.ok(performance.now() - start < 2000);
 });
