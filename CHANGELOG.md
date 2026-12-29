@@ -44,7 +44,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
-- `--output` refuses to overwrite the baseline configured in `.slopcheckrc.json`, including when run from a subfolder.
+- `--output` refuses to overwrite the baseline configured in `.slopcheckrc.json`, including when run from a subfolder
+  ([#799](https://github.com/tisankanj/slop-check/pull/799), [@volkan-creator](https://github.com/volkan-creator)).
 - A submodule whose path looks like a source file, such as `lib/highlight.js`, no longer counts as a checked file.
   A source file that replaces a submodule is still checked
   ([#771](https://github.com/tisankanj/slop-check/pull/771), [@saruk-vedant](https://github.com/saruk-vedant)).
