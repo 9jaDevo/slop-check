@@ -345,6 +345,7 @@ Run `slop-check --init` to create a starter file in the repository root. It neve
     { "files": ["docs/**"], "rules": { "em-dash": "off" } },
     { "files": ["tools/dev-server/**"], "rules": { "debug-leftover": "off" } }
   ],
+  "base": "develop",
   "maxScore": 30,
   "failOn": "high"
 }

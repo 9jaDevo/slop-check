@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- New config key `base` names the branch that branch mode compares with when no base is given. It also tries
+  `origin/<base>`, and a base on the command line still wins
+  ([#787](https://github.com/tisankanj/slop-check/pull/787), [@omerdeb](https://github.com/omerdeb)).
 - `secret-fallback` reads `env()`, `env.str()` and `config()` calls with `default=` in Python files (`django-environ` and
   `python-decouple`), so a score can go up
   ([#786](https://github.com/tisankanj/slop-check/pull/786), [@omerdeb](https://github.com/omerdeb)).
