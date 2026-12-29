@@ -1,16 +1,24 @@
 // Runs the enabled rules over one file's added lines.
 
-import { BLOCK_LINE_STAR, PHP_EXTENSIONS, consumeHeredocLine, findHtmlCommentEnd, getBlockCommentSyntax, getComment, readBlockLine, readHtmlComments, readSlashComments, readTestCode, scanSlashBlock, trackAfterBlock, tracksMultilineStrings } from './comments.js';
-import { getLanguage, getRuleExtension, isExampleFile, isFixtureFile, isTestFile } from './languages.js';
+import { BLOCK_LINE_STAR, PHP_EXTENSIONS, consumeHeredocLine, findHtmlCommentEnd, getBlockCommentSyntax, getComment, readBladeComments, readBlockLine, readHtmlComments, readSlashComments, readTestCode, scanSlashBlock, trackAfterBlock, tracksMultilineStrings } from './comments.js';
+import { getLanguage, getRuleExtension, isBladeFile, isExampleFile, isFixtureFile, isTestFile } from './languages.js';
 import { RULES, isMarkdownFile, withoutJsxTextLines } from './rules.js';
 import { readStringBlocks } from './string-blocks.js';
 
 // Very long lines are almost always minified or generated code.
 export const MAX_LINE_LENGTH = 1000;
 const IGNORE_MARKER = 'slop-check-ignore';
+
+// Non-enumerable so --json and the Node API keep the same shape while GitLab fingerprints can hash the line.
+export function attachLineText(finding, text) {
+  if (typeof text === 'string') {
+    Object.defineProperty(finding, 'lineText', { value: text, enumerable: false });
+  }
+  return finding;
+}
 const KNOWN_RULE_IDS = new Set(RULES.map((rule) => rule.id));
-// Stops before `-->` so an HTML comment closing without a space keeps the last rule id.
-const RULE_WORD = String.raw`([a-z0-9]+(?:-[a-z0-9]+)*)(?=-->|$|[^a-z0-9-])`;
+// Stops before `-->` or `--}}` so a block comment closing without a space keeps the last rule id.
+const RULE_WORD = String.raw`([a-z0-9]+(?:-[a-z0-9]+)*)(?=-->|--\}\}|$|[^a-z0-9-])`;
 const FIRST_RULE_WORD = new RegExp(`^\\s+${RULE_WORD}`);
 // A next-line marker skips the line below it, not its own line.
 const NEXT_LINE_MARKER = new RegExp(`${IGNORE_MARKER}-next-line(?![\\w-])`, 'g');
@@ -62,12 +70,12 @@ function ignoredRulesFor(text) {
 }
 
 // A file or block marker is read only where it starts a line or follows a comment opener
-// (`//`, `/*`, `*`, `#`, `--`, `<!--`, `{-`), and only as a whole word. Prose that names the marker
+// (`//`, `/*`, `*`, `#`, `--`, `<!--`, `{-`, `{{--`), and only as a whole word. Prose that names the marker
 // ("use slop-check-ignore-file to skip"), bold text, quoted names and look-alikes such as
 // `slop-check-ignore-endpoint` are not markers. An opener right after a quote or backtick is
 // text that talks about a comment (`'// slop-check-ignore-file'`), not a comment (#49).
 const AFTER_QUOTE = String.raw`(?<!['"\`][\/*#<!{\[-]{0,4})`;
-const COMMENT_OPENER = String.raw`(?:^[ \t]*|${AFTER_QUOTE}(?:\/\/|\/\*|#|--\[\[|--|<!--|\{-)[ \t]*|${AFTER_QUOTE}\*[ \t]+)`;
+const COMMENT_OPENER = String.raw`(?:^[ \t]*|${AFTER_QUOTE}(?:\/\/|\/\*|#|--\[\[|--|<!--|\{-|\{\{--)[ \t]*|${AFTER_QUOTE}\*[ \t]+)`;
 const markerPattern = (kind) => new RegExp(`${COMMENT_OPENER}${IGNORE_MARKER}-${kind}(?![\\w-])`);
 const IGNORE_FILE_PATTERN = markerPattern('file');
 const IGNORE_START_PATTERN = markerPattern('start');
@@ -76,8 +84,8 @@ const IGNORE_NEXT_LINE_PATTERN = markerPattern('next-line');
 // A line marker works anywhere on its line, also in prose that names it. Only one that is written
 // like the others is reported as unused.
 const IGNORE_LINE_PATTERN = new RegExp(`${COMMENT_OPENER}${IGNORE_MARKER}(?![\\w-])`);
-const MARKER_COMMENT = new RegExp(`(?:\\/\\*+[ \\t]*|${COMMENT_OPENER})${IGNORE_MARKER}(?:-(?:file|start|end|next-line))?(?![\\w-]).*?(?:\\*/|--!?>|$)`, 'g');
-const BLOCK_COMMENTS = [['/*', '*/'], ['<!--', '-->'], ['--[[', ']]'], ['{-', '-}']];
+const MARKER_COMMENT = new RegExp(`(?:\\/\\*+[ \\t]*|${COMMENT_OPENER})${IGNORE_MARKER}(?:-(?:file|start|end|next-line))?(?![\\w-]).*?(?:\\*/|--!?>|--\\}\\}|$)`, 'g');
+const BLOCK_COMMENTS = [['/*', '*/'], ['<!--', '-->'], ['--[[', ']]'], ['{-', '-}'], ['{{--', '--}}']];
 // A start and an end word on one line open no block, even when the end has no opener of its own.
 const IGNORE_END_WORD = new RegExp(`${IGNORE_MARKER}-end(?![\\w-])`);
 
@@ -444,6 +452,7 @@ function readComments(fileLines, style, extension = '') {
   const { lines, startsInString, stringLines } = readStringBlocks(fileLines, extension);
   const result = [];
   const isPerl = PERL_EXTENSIONS.has(extension);
+  const isBlade = extension === 'blade.php';
   const docstring = extension === 'py' ? pythonDocstrings() : null;
   const block = getBlockCommentSyntax(extension);
   const tracksStrings = tracksMultilineStrings(extension);
@@ -452,6 +461,7 @@ function readComments(fileLines, style, extension = '') {
   let blockDepth = 0;
   let inDocBlock = false;
   let htmlState = {};
+  let bladeState = {};
   let inPod = false;
   let inEnd = false;
   let previousNumber = null;
@@ -462,6 +472,7 @@ function readComments(fileLines, style, extension = '') {
       blockDepth = 0;
       inDocBlock = false;
       htmlState = {};
+      bladeState = {};
       inPod = false;
       stringState = tracksStrings ? { quote: null, interpolation: [], inBlock: false, heredocs: [], blockDepth: 0 } : null;
     }
@@ -541,6 +552,43 @@ function readComments(fileLines, style, extension = '') {
       }
       continue;
     }
+    if (isBlade && !inString) {
+      const blade = readBladeComments(line.text, bladeState);
+      if (blade.sawBlade) {
+        if (blade.isCommentLine) {
+          result.push({
+            comment: blade.comment,
+            comments: blade.comments.length > 1 ? blade.comments : undefined,
+            isCommentLine: true,
+            isDoc: false,
+            startsInString: inString,
+          });
+          continue;
+        }
+        const info = {};
+        const phpComment = getComment(blade.codeText, style, 'php', stringState, info);
+        const phpComments = phpComment !== null ? readSlashComments(blade.codeText, style, 'php', stringState?.quote ?? null) : [];
+        const allComments = [...blade.comments, ...(phpComments.length ? phpComments : phpComment !== null ? [phpComment] : [])];
+        const trimmedCode = blade.codeText.trimStart();
+        if (trimmedCode.startsWith('/*')) {
+          blockDepth = scanSlashBlock(trimmedCode, 2, 'php').depth;
+          if (blockDepth) inDocBlock = info.isDocComment;
+        }
+        const codeIsOnlyComment = phpComment !== null && (
+          trimmedCode.startsWith('//') || trimmedCode.startsWith('/*') || /^#(?!\[)/.test(trimmedCode)
+        );
+        result.push({
+          comment: allComments[0] ?? null,
+          comments: allComments.length > 1 ? allComments : undefined,
+          ...(codeIsOnlyComment ? {} : { text: blade.codeText }),
+          isCommentLine: codeIsOnlyComment,
+          isDoc: false,
+          isDocComment: info.isDocComment,
+          startsInString: inString,
+        });
+        continue;
+      }
+    }
     if (style === 'html') {
       const startsInComment = Boolean(htmlState.inComment);
       const { comments, markupText } = readHtmlComments(line.text, htmlState);
@@ -552,8 +600,9 @@ function readComments(fileLines, style, extension = '') {
       result.push({ comment, comments, markupText, isCommentLine: comment !== null && isCommentLine, isDoc: false });
       continue;
     }
+    const fallbackExtension = isBlade ? 'php' : extension;
     if (!inString && (style === 'slash' || style === 'css') && trimmed.startsWith('/*')) {
-      blockDepth = scanSlashBlock(trimmed, 2, extension).depth;
+      blockDepth = scanSlashBlock(trimmed, 2, fallbackExtension).depth;
     }
 
     // Outside a tracked block, a `*` line right below plain code continues that code
@@ -564,7 +613,7 @@ function readComments(fileLines, style, extension = '') {
     const info = {};
     const text = starIsCode ? line.text.replace(LEADING_STAR, '$1 ') : line.text;
     const openQuote = stringState?.quote ?? null;
-    const comment = style === 'text' ? null : getComment(text, style, extension, stringState, info);
+    const comment = style === 'text' ? null : getComment(text, style, fallbackExtension, stringState, info);
     if (blockDepth) inDocBlock = info.isDocComment;
     // Some languages have no multiline string state to track a block that starts after code.
     // The code before it has to end there, so a `/**` in the text of a multiline string does not count.
@@ -586,10 +635,10 @@ function readComments(fileLines, style, extension = '') {
       text: [],
     }[style];
     const startsWithMarker = !inString && (markers.some((marker) => trimmed.startsWith(marker))
-      || (PHP_EXTENSIONS.has(extension) && /^#(?!\[)/.test(trimmed))
+      || (PHP_EXTENSIONS.has(fallbackExtension) && /^#(?!\[)/.test(trimmed))
       || (starStyle && !starIsCode && BLOCK_LINE_STAR.test(trimmed)));
     // Every comment on the line, so a second `/* */` or a trailing `//` after one is read too.
-    const comments = starStyle && comment !== null ? readSlashComments(line.text, style, extension, openQuote) : undefined;
+    const comments = starStyle && comment !== null ? readSlashComments(line.text, style, fallbackExtension, openQuote) : undefined;
     // In a `*` line with globs such as `src/**/*.js`, the text around them is the real comment.
     if (comments?.length > 1 && !comments.includes(comment)) {
       comments.unshift(comment);
@@ -799,6 +848,10 @@ function findPhpDebugWrappers(lines, comments) {
   return result;
 }
 
+function commentExtension(info) {
+  return isBladeFile(info.path) ? 'blade.php' : info.extension;
+}
+
 // In a diff the `function dd(` line is often unchanged. The whole file, when the caller
 // has it, still shows the wrapper, so an edit inside it is not flagged (#31).
 function readPhpDebugWrappers(file, info, comments) {
@@ -807,7 +860,7 @@ function readPhpDebugWrappers(file, info, comments) {
   if (!matches) {
     return findPhpDebugWrappers(file.lines, comments);
   }
-  const wrappers = findPhpDebugWrappers(whole, readComments(whole, info.style, info.extension));
+  const wrappers = findPhpDebugWrappers(whole, readComments(whole, info.style, commentExtension(info)));
   return file.lines.map(({ number }) => wrappers[number - 1]);
 }
 
@@ -971,7 +1024,7 @@ function readAddedLineData(file, info, needsCode) {
     return useSource ? file.lines.map(({ number }) => markupData[number - 1]) : markupData;
   }
   // Unchanged lines supply lexical context, but are not passed to the rules.
-  const data = readComments(lines, info.style, info.extension);
+  const data = readComments(lines, info.style, commentExtension(info));
   if (needsCode) {
     const code = readTestCode(readStringBlocks(lines, info.extension).lines, info.extension);
     const jsxCode = withoutJsxTextLines(code, info.extension);
@@ -1041,11 +1094,11 @@ function readsCode(rule, lines) {
 }
 
 // What the rules know about a file, for `appliesTo`.
-function fileInfo(path) {
+function fileInfo(path, firstLine = '') {
   return {
     path,
-    style: getLanguage(path).style,
-    extension: getRuleExtension(path),
+    style: getLanguage(path, firstLine).style,
+    extension: getRuleExtension(path, firstLine),
     isTest: isTestFile(path),
     isFixture: isFixtureFile(path),
     isExample: isExampleFile(path),
@@ -1054,14 +1107,15 @@ function fileInfo(path) {
 
 // True when a rule can find something in a file with this path. Rust keeps tests beside the code, so
 // a rule for tests can run in any Rust file.
-export function ruleRunsOn(rule, path) {
-  const info = fileInfo(path);
+export function ruleRunsOn(rule, path, firstLine = '') {
+  const info = fileInfo(path, firstLine);
   if (rule.scope !== 'line') return false;
   return rule.appliesTo(info) || (info.extension === 'rs' && rule.appliesTo({ ...info, isTest: true }));
 }
 
 export function checkFile(file, allEnabled, baseline, path = file.path, stats = null) {
-  if (!getLanguage(file.path)) {
+  const firstLine = file.firstLine ?? (file.lines[0]?.number === 1 ? file.lines[0].text : '');
+  if (!getLanguage(file.path, firstLine)) {
     return [];
   }
 
@@ -1078,7 +1132,7 @@ export function checkFile(file, allEnabled, baseline, path = file.path, stats = 
   const blocks = findIgnoredBlocks(ignoreLines);
   const nextLine = findNextLineIgnored(ignoreLines);
 
-  const info = fileInfo(file.path);
+  const info = fileInfo(file.path, firstLine);
   const docInfo = { ...info, style: 'text' };
   const rules = RULES.filter((rule) => rule.scope === 'line' && allEnabled.has(rule.id) && rule.appliesTo(info));
   const docRules = rules.filter((rule) => rule.appliesTo(docInfo));
@@ -1098,7 +1152,7 @@ export function checkFile(file, allEnabled, baseline, path = file.path, stats = 
   if (contextLines !== file.lines) {
     contextComments = MARKUP_STYLES.has(info.style)
       ? readMarkupLineData(contextLines, false, info.extension)
-      : readComments(contextLines, info.style, info.extension);
+      : readComments(contextLines, info.style, commentExtension(info));
     contextIndexByNumber = new Map(contextLines.map((line, index) => [line.number, index]));
   }
   const debugWrappers = info.extension === 'php' ? readPhpDebugWrappers(file, info, comments) : null;
@@ -1180,7 +1234,7 @@ export function checkFile(file, allEnabled, baseline, path = file.path, stats = 
         continue;
       }
       if (baseline?.hides(rule.id, path, line.text)) continue;
-      findings.push({ rule: rule.id, weight: rule.weight, message: rule.messageFor?.(activeInfo) ?? rule.message, file: file.path, line: line.number });
+      findings.push(attachLineText({ rule: rule.id, weight: rule.weight, message: rule.messageFor?.(activeInfo) ?? rule.message, file: file.path, line: line.number }, line.text.trim()));
     }
   }
 

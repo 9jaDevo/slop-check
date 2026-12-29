@@ -177,7 +177,9 @@ commit. Links are omitted when `working-directory` is set.
 On `push`, a branch other than the default branch is compared with its merge base with
 the default branch, so every push scores the whole branch, not only the new commits.
 That needs the default branch in the checkout: use `actions/checkout` with
-`fetch-depth: 0`. A push to the default branch is compared with the commit before the push.
+`fetch-depth: 0`. A push to the default branch is compared with the commit before the push;
+on a first push or after a force push, when that commit is absent, the Action stops with
+exit 2 and asks for `scope: all` instead of passing with nothing checked.
 
 On a pull request, when the diff changes `.slopcheckrc.json` or a file it extends, the Action
 prints a warning and adds one line to the comment and job summary. The score and gates do not change.
@@ -263,11 +265,12 @@ slop-check checks these languages and file types:
 
 | Comment style | Languages |
 | --- | --- |
-| `//` | JavaScript, TypeScript, Java, Kotlin, Scala, Go, Rust, Swift, Dart, C, C++ (also `.ipp`, `.tpp`, `.inl`, `.cppm`, `.ixx`, `.c++`, `.h++`, `.ino`), Objective-C and Objective-C++ (.m, .mm), C# (also `.csx`), PHP (also `#`, except `#[Attribute]`), Groovy (including `Jenkinsfile`), Zig, Solidity, SCSS, Less, F#, GLSL, HLSL, WGSL, Metal, Protobuf, Prisma, Bicep |
+| `//` | JavaScript, TypeScript, Java, Kotlin, Scala, Go, Rust, Swift, Dart, C, C++ (also `.ipp`, `.tpp`, `.inl`, `.cppm`, `.ixx`, `.c++`, `.h++`, `.ino`), Objective-C and Objective-C++ (.m, .mm), C# (also `.csx`), PHP (also `#`, except `#[Attribute]`, and `{{-- --}}` in `.blade.php`), Groovy (including `Jenkinsfile`), Zig, Solidity, SCSS, Less, F#, GLSL, HLSL, WGSL, Metal, Protobuf, Prisma, Bicep |
 | `/* */` | CSS |
 | `<!-- -->`, plus `<script>` and `<style>` blocks | HTML, Vue, Svelte, Astro |
 | `#` | Python (also `.pyw` and `.pyi`), Ruby (including the build files below), Shell (sh, bash, zsh, ksh, `.bashrc`, `.zshrc`, `.zshenv`), PowerShell (`.ps1`, `.psm1`, `.psd1`), YAML, TOML, Terraform and HCL (also `//` and `/* */`), R, Perl, Elixir, Julia, Dockerfile, Containerfile, Makefile (.mk), Nim, Crystal, GDScript, fish, GraphQL, CMake, Bazel and Starlark (`BUILD`, `WORKSPACE`, `.bazel`, `.bzl`, `.star`) |
 | `--` | SQL (also `/* */`, except `/*+ */` hints), Lua, Haskell |
+| Extensionless scripts | Files without an extension whose first line is a `#!` shebang for `sh`, `bash`, `zsh`, `node`, `python`, `python3`, `ruby`, `perl`, `fish` or `pwsh` (with or without `env`) |
 | Text | Markdown (`.md`, `.markdown`), MDX and plain text (buzzwords, chat citations (`chat-citation`) and sandbox paths (`sandbox-path`), plus template placeholders and chat replies (`chat-reply-markdown`) in Markdown) |
 | Code cells | Jupyter notebooks (`.ipynb`) |
 
@@ -332,7 +335,7 @@ also why AI credit lines in commits are off by default: many teams require them.
 
 ## Config
 
-Optional `.slopcheckrc.json` in the repo root. Command line flags win over it. A broken config (bad JSON, a non-object, an invalid `baseline`, `maxScore` or `failOn`, or a missing, invalid, out-of-repo or looping `extends` file) is a usage error: slop-check exits `2` instead of running with defaults. Unknown keys, unknown rule names, and a wrong type for `rules`, `ignore` or `overrides` only give a warning.
+Optional `.slopcheckrc.json` in the repo root. Command line flags win over it. A broken config (bad JSON, a non-object, an invalid `base`, `baseline`, `maxScore` or `failOn`, or a missing, invalid, out-of-repo or looping `extends` file) is a usage error: slop-check exits `2` instead of running with defaults. Unknown keys, unknown rule names, and a wrong type for `rules`, `ignore` or `overrides` only give a warning.
 
 Run `slop-check --init` to create a starter file in the repository root. It never replaces an existing one.
 
@@ -352,6 +355,11 @@ Run `slop-check --init` to create a starter file in the repository root. It neve
 
 The `$schema` line is optional. It gives completion and typo warnings in editors that read JSON
 Schema, and it works from v1.6.0 on.
+
+`base` names the branch to compare with when no base or range is given on the command line, for a team
+that does not merge into `main`: `"base": "develop"`. When there is no local `develop`, `origin/develop`
+is used. A name that does not exist exits `2`. In the Action, a pull request keeps its own base. `base`
+needs v1.12.0 or later.
 
 Each rule in `rules` or `overrides` accepts `"on"`, `"off"` or `"warn"`. Setting a rule to
 `"warn"` keeps it running and reports its findings (marked `[warn]` in text, `"level": "warn"` in
@@ -848,9 +856,10 @@ Needs v1.10.0 or later.
 
 `--format gitlab` prints a [Code Quality](https://docs.gitlab.com/ee/ci/testing/code_quality.html) report: one
 entry per file finding, with `description`, `check_name` (the rule id), `fingerprint` (a SHA-256 of rule,
-file, line and message), `severity` (`major` for weight 5 and above, `minor` for 2 and above, else `info`)
-and `location.path` with `location.lines.begin`. The fingerprint includes the line number, so a finding
-that moves to another line gets a new fingerprint.
+file and trimmed line text, with a counter when the same line appears more than once in a file), `severity`
+(`major` for weight 5 and above, `minor` for 2 and above, else `info`) and `location.path` with
+`location.lines.begin`. Moving a finding to another line keeps the same fingerprint; older reports used the
+line number, so fingerprints change once after upgrading.
 
 ```yaml
 slop-check:

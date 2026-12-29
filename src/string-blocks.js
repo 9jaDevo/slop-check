@@ -330,7 +330,7 @@ export function readStringBlocks(lines, extension) {
   const blanked = lines.map((line, index) => {
     if (line.number !== lines[index - 1]?.number + 1) {
       // A hunk that starts below the first line of a PHP file is most likely PHP code.
-      state = { findEnd: null, depth: 0, quote: null, inPhp: line.number > 1 };
+      state = { findEnd: null, depth: 0, quote: null, inPhp: line.number > 1 && extension !== 'blade.php' };
     }
     // A Zig string line holds its own opener, and the line is string text from its start.
     const inString = Boolean(state.findEnd) || (extension === 'zig' && line.text.trimStart().startsWith('\\\\'));

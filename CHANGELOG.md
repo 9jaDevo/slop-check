@@ -7,6 +7,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- Scripts without a file extension are checked when they start with a `#!` line for `sh`, `bash`, `zsh`, `node`,
+  `python`, `ruby`, `perl`, `fish` or `pwsh`, so a score can go up
+  ([#795](https://github.com/tisankanj/slop-check/pull/795), [@omerdeb](https://github.com/omerdeb)).
+- Blade comments `{{-- --}}` in `.blade.php` files are read as comments, so a score can go up
+  ([#792](https://github.com/tisankanj/slop-check/pull/792), [@j-w-i](https://github.com/j-w-i),
+  [#794](https://github.com/tisankanj/slop-check/pull/794), [@omerdeb](https://github.com/omerdeb)).
+- New config key `base` names the branch that branch mode compares with when no base is given. It also tries
+  `origin/<base>`, and a base on the command line still wins
+  ([#787](https://github.com/tisankanj/slop-check/pull/787), [@omerdeb](https://github.com/omerdeb)).
 - `secret-fallback` reads `env()`, `env.str()` and `config()` calls with `default=` in Python files (`django-environ` and
   `python-decouple`), so a score can go up
   ([#786](https://github.com/tisankanj/slop-check/pull/786), [@omerdeb](https://github.com/omerdeb)).
@@ -50,6 +59,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- The Action fails with exit 2 on a first push or force push to the default branch when the start commit is missing.
+  It used to pass with nothing checked. Set `scope: all` to check every file
+  ([#790](https://github.com/tisankanj/slop-check/pull/790), [@j-w-i](https://github.com/j-w-i)).
+- `--format gitlab` keeps the fingerprint of a finding that only moves to another line. All fingerprints change once
+  after this upgrade
+  ([#789](https://github.com/tisankanj/slop-check/pull/789), [@omerdeb](https://github.com/omerdeb)).
 - `placeholder-value` flags the plain YAML values `changeme` and `<your-token>`, also with a comment after them, so a
   score can go up
   ([#805](https://github.com/tisankanj/slop-check/pull/805), [@Hiue259](https://github.com/Hiue259)).

@@ -7,7 +7,7 @@ import { ignoredRulesForFile, markerContext, ruleRunsOn } from './check.js';
 import { DEFAULT_IGNORE, findIgnorePattern, ruleSettings } from './config.js';
 import { isGeneratedFile } from './generated.js';
 import { isGitIgnored, isOverSizeLimit, linguistIgnoredPaths, readSourceLines, SlopCheckError } from './git.js';
-import { getExtension, getLanguage, getRuleExtension } from './languages.js';
+import { getExtension, getLanguage, getRuleExtension, isExtensionlessPath } from './languages.js';
 import { readNotebook } from './notebooks.js';
 import { RULES } from './rules.js';
 
@@ -53,12 +53,12 @@ function isInOtherRepository(root, path) {
   return folders.some((_, index) => statOf(root, [...folders.slice(0, index + 1), '.git'].join('/')) !== undefined);
 }
 
-function pathReason(path, config) {
+function pathReason(path, config, firstLine = '') {
   const ignoredBy = findIgnorePattern(path, config);
   if (ignoredBy !== -1) {
     return ignoreSource(ignoredBy, config);
   }
-  if (getLanguage(path) === null && getExtension(path) !== 'ipynb') {
+  if (getLanguage(path, firstLine) === null && getExtension(path) !== 'ipynb') {
     return 'slop-check does not read this type of file';
   }
   return null;
@@ -89,7 +89,7 @@ function contentReason(root, path, lines) {
 }
 
 // `rulePath` names the language of a notebook's cells. The settings match the path of the notebook.
-function ruleRows(path, rulePath, config, ignoredByMarker) {
+function ruleRows(path, rulePath, config, ignoredByMarker, firstLine = '') {
   const settings = ruleSettings(config, path);
   return RULES.map((rule) => {
     const { value, from } = settings.get(rule.id);
@@ -98,7 +98,7 @@ function ruleRows(path, rulePath, config, ignoredByMarker) {
       notes.push('slop-check-ignore-file in the file hides it');
     } else if (value !== 'off' && rule.scope === 'commit') {
       notes.push('reads commit messages only');
-    } else if (value !== 'off' && !ruleRunsOn(rule, rulePath)) {
+    } else if (value !== 'off' && !ruleRunsOn(rule, rulePath, firstLine)) {
       notes.push('does not run on this kind of file');
     }
     return `${value.padEnd(5)}${rule.id.padEnd(24)}${notes.filter(Boolean).join('; ')}`.trimEnd();
@@ -113,11 +113,28 @@ export function describeFile(root, path, config) {
     throw new SlopCheckError(`--print-config "${path}" is a folder. Give it a file.`);
   }
   const notChecked = (reason) => `${path} is not checked: ${reason}\n`;
-  let reason = pathReason(path, config);
+  const checkShebang = exists && isExtensionlessPath(path);
+  let lines = null;
+  let firstLine = '';
+  if (checkShebang) {
+    const ignoredBy = findIgnorePattern(path, config);
+    if (ignoredBy !== -1) {
+      return notChecked(ignoreSource(ignoredBy, config));
+    }
+    lines = readSourceLines(root, path);
+    const diskErr = diskReason(root, path, lines);
+    if (diskErr) {
+      return notChecked(diskErr);
+    }
+    firstLine = lines[0]?.text ?? '';
+  }
+  let reason = pathReason(path, config, firstLine);
   if (reason) {
     return notChecked(reason);
   }
-  const lines = exists ? readSourceLines(root, path) : [];
+  if (lines === null) {
+    lines = exists ? readSourceLines(root, path) : [];
+  }
   reason = diskReason(root, path, lines) || contentReason(root, path, lines);
   if (reason) {
     return notChecked(reason);
@@ -142,6 +159,6 @@ export function describeFile(root, path, config) {
   if (parts.length === 0) {
     return notChecked('the notebook has no code cells');
   }
-  const heading = `${path} is checked as ${getRuleExtension(cellPath) || 'dockerfile'}${exists ? '' : ' (there is no such file, so only its path was read)'}`;
-  return `${[heading, ...ruleRows(path, cellPath, config, ignored)].join('\n')}\n`;
+  const heading = `${path} is checked as ${getRuleExtension(cellPath, firstLine) || 'dockerfile'}${exists ? '' : ' (there is no such file, so only its path was read)'}`;
+  return `${[heading, ...ruleRows(path, cellPath, config, ignored, firstLine)].join('\n')}\n`;
 }

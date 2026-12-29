@@ -724,3 +724,21 @@ test('config accepts "warn" in rules and overrides without warnings (#283)', (t)
   assert.equal(enabledRules(config, 'docs/a.md').has('em-dash'), false);
   assert.deepEqual([...warnRules(config, 'docs/a.md')], ['empty-catch']);
 });
+
+test('config accepts "base", merges extends overrides, and rejects invalid values (#758)', (t) => {
+  const dir = dirWithConfig(t, JSON.stringify({ base: 'develop' }));
+  const config = loadConfig(dir);
+  assert.deepEqual(config.warnings, []);
+  assert.deepEqual(config.errors, []);
+  assert.equal(config.base, 'develop');
+
+  const extended = makeTempDir(t, 'slop-check-base-');
+  writeFileSync(join(extended, 'base.json'), JSON.stringify({ base: 'release' }));
+  writeFileSync(join(extended, '.slopcheckrc.json'), JSON.stringify({ extends: './base.json', base: 'develop' }));
+  assert.equal(loadConfig(extended).base, 'develop');
+
+  for (const bad of ['', '   ', 42, '-flag']) {
+    const badDir = dirWithConfig(t, JSON.stringify({ base: bad }));
+    assert.ok(loadConfig(badDir).errors.length > 0, `expected error for ${JSON.stringify(bad)}`);
+  }
+});

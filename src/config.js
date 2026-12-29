@@ -8,7 +8,7 @@ import { RULES } from './rules.js';
 
 export const CONFIG_FILE = '.slopcheckrc.json';
 
-export const KNOWN_KEYS = ['extends', 'rules', 'ignore', 'overrides', 'maxScore', 'failOn', 'baseline'];
+export const KNOWN_KEYS = ['extends', 'rules', 'ignore', 'overrides', 'maxScore', 'failOn', 'baseline', 'base'];
 // Allowed so a config can point at schema/slopcheckrc.schema.json for editor completion.
 export const ALLOWED_KEYS = ['$schema'];
 const OVERRIDE_KEYS = ['files', 'rules'];
@@ -311,6 +311,9 @@ function mergeConfigs(configs) {
     if (part.failOn !== null) {
       merged.failOn = part.failOn;
     }
+    if (part.base !== undefined) {
+      merged.base = part.base;
+    }
     if (part.baseline !== undefined) {
       merged.baseline = part.baseline;
     }
@@ -477,6 +480,14 @@ function readConfigFile(path, name) {
       config.baseline = raw.baseline;
     } else {
       config.errors.push(`"baseline" in ${name} must be a relative path inside the repository`);
+    }
+  }
+
+  if (raw.base !== undefined) {
+    if (typeof raw.base === 'string' && raw.base.trim() !== '' && !raw.base.trim().startsWith('-')) {
+      config.base = raw.base.trim();
+    } else {
+      config.errors.push(`"base" in ${name} must be a non-empty git ref name`);
     }
   }
 

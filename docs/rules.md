@@ -19,6 +19,11 @@ text inside HTML `<blockquote>` tags that are closed. It still checks the author
 and trailers. For example, `revert the supercharge flag` still triggers
 `buzzword`.
 
+In Laravel Blade templates (`*.blade.php`), `{{-- ... --}}` blocks are read as comments in addition
+to PHP comments, both inline and across lines, so comment rules such as `placeholder-code` apply to
+them. Blade output expressions such as `{{ $name }}` stay markup, and ordinary `.php` files do not
+change.
+
 ---
 
 ## empty-catch

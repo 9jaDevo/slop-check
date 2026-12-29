@@ -25,6 +25,48 @@ const RUBY_FILES = [
   'Rakefile', 'Gemfile', 'Vagrantfile', 'Podfile', 'Fastfile', 'Appfile', 'Brewfile', 'Guardfile',
 ];
 
+const SHEBANG_EXTENSIONS = {
+  sh: 'sh',
+  bash: 'sh',
+  zsh: 'sh',
+  node: 'js',
+  python: 'py',
+  python3: 'py',
+  ruby: 'rb',
+  perl: 'pl',
+  fish: 'fish',
+  pwsh: 'ps1',
+};
+
+export function shebangExtension(firstLine = '') {
+  if (typeof firstLine !== 'string') return '';
+  const line = firstLine.replace(/\r$/, '');
+  if (!line.startsWith('#!')) return '';
+  const tokens = line.slice(2).trim().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return '';
+  let cmd = baseName(tokens[0]);
+  if (cmd === 'env') {
+    let i = 1;
+    while (i < tokens.length && (tokens[i].startsWith('-') || /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[i]))) {
+      i += 1;
+    }
+    if (i >= tokens.length) return '';
+    cmd = baseName(tokens[i]);
+  }
+  const lower = cmd.toLowerCase();
+  if (Object.hasOwn(SHEBANG_EXTENSIONS, lower)) {
+    return SHEBANG_EXTENSIONS[lower];
+  }
+  if (/^python3\.\d+$/.test(lower)) {
+    return 'py';
+  }
+  return '';
+}
+
+export function isExtensionlessPath(path) {
+  return getExtension(path) === '' && getLanguage(path) === null;
+}
+
 function baseName(path) {
   return path.split('/').pop();
 }
@@ -35,7 +77,7 @@ export function getExtension(path) {
   return dot === -1 ? '' : name.slice(dot + 1).toLowerCase();
 }
 
-export function getRuleExtension(path) {
+export function getRuleExtension(path, firstLine = '') {
   const name = baseName(path);
   const extension = getExtension(path);
   if (name === 'GNUmakefile' || name === 'Makefile' || name === 'makefile') {
@@ -71,15 +113,22 @@ export function getRuleExtension(path) {
   if (['ksh', 'bashrc', 'zshrc', 'zshenv'].includes(extension)) {
     return 'sh';
   }
-  return extension === 'phtml' ? 'php' : extension;
+  if (extension === 'phtml') {
+    return 'php';
+  }
+  return extension || shebangExtension(firstLine);
 }
 
-export function getLanguage(path) {
+export function isBladeFile(path) {
+  return baseName(path).toLowerCase().endsWith('.blade.php');
+}
+
+export function getLanguage(path, firstLine = '') {
   const name = baseName(path);
   if (/^(?:Dockerfile|Containerfile)(?:\.|$)/.test(name)) {
     return { style: 'hash' };
   }
-  const extension = getRuleExtension(path);
+  const extension = getRuleExtension(path, firstLine);
   for (const style of Object.keys(STYLE_BY_EXTENSION)) {
     if (STYLE_BY_EXTENSION[style].includes(extension)) {
       return { style };

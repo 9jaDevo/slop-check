@@ -2112,3 +2112,44 @@ test('--no-commits skips commit messages without affecting file findings (#762)'
   assert.equal(conflict.code, 2);
   assert.match(conflict.stderr, /cannot be used with --commit-msg/);
 });
+
+test('checks extensionless scripts by shebang across --all, --staged, branch and --print-config (#742)', (t) => {
+  const dir = makeRepo(t);
+  mkdirSync(join(dir, 'bin'), { recursive: true });
+  commitFile(dir, 'bin/deploy', '#!/usr/bin/env bash\necho ok\n', 'add deploy');
+  commitFile(dir, 'bin/release', '#!/usr/bin/env node\nconsole.log("ok");\n', 'add release');
+  commitFile(dir, 'bin/deploy.sh', '#!/usr/bin/env bash\n# Updated to use the new cache API\n', 'add deploy.sh');
+  commitFile(dir, 'LICENSE', 'MIT License\n', 'add license');
+
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  commitFile(dir, 'bin/deploy', '#!/usr/bin/env bash\necho ok\n# Updated to use the new cache API\n', 'edit deploy');
+  commitFile(dir, 'bin/release', '#!/usr/bin/env node\nconsole.log("ok");\n// Updated to use the new cache API\n', 'edit release');
+
+  const branchRes = JSON.parse(run(dir, ['--json']).stdout);
+  assert.deepEqual(
+    branchRes.findings.filter((f) => f.file).map((f) => f.file).sort(),
+    ['bin/deploy', 'bin/release']
+  );
+
+  const allRes = JSON.parse(run(dir, ['--all', '--json']).stdout);
+  assert.deepEqual(
+    allRes.findings.filter((f) => f.file).map((f) => f.file).sort(),
+    ['bin/deploy', 'bin/deploy.sh', 'bin/release']
+  );
+
+  writeFileSync(join(dir, 'bin/staged-tool'), '#!/usr/bin/env python3\n# Updated to use the new cache API\n');
+  git(dir, 'add', 'bin/staged-tool');
+  const stagedRes = JSON.parse(run(dir, ['--staged', '--json']).stdout);
+  assert.deepEqual(
+    stagedRes.findings.filter((f) => f.file).map((f) => f.file),
+    ['bin/staged-tool']
+  );
+
+  const printDeploy = run(dir, ['--print-config', 'bin/deploy']);
+  assert.equal(printDeploy.code, 0);
+  assert.match(printDeploy.stdout, /bin\/deploy is checked as sh/);
+
+  const printLicense = run(dir, ['--print-config', 'LICENSE']);
+  assert.equal(printLicense.code, 0);
+  assert.match(printLicense.stdout, /LICENSE is not checked: slop-check does not read this type of file/);
+});
