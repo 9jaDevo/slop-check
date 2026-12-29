@@ -138,16 +138,17 @@ export function globMatches(pattern, path) {
 
 export function matchGlob(pattern, path) {
   const normalizedPattern = pattern.replace(/^\.?\//, '');
+  const anchored = normalizedPattern !== pattern;
 
   // A trailing slash names a folder: `tests/` at any depth, `/tests/` and `./tests/` only at the root.
   if (normalizedPattern.endsWith('/')) {
     const folder = normalizedPattern.slice(0, -1);
-    const anyDepth = !folder.includes('/') && normalizedPattern === pattern;
+    const anyDepth = !folder.includes('/') && !anchored;
     return globMatches(anyDepth ? `**/${folder}/**` : `${folder}/**`, path);
   }
 
-  // A plain name should match both files and folders at any depth.
-  if (!normalizedPattern.includes('/')) {
+  // A plain name should match both files and folders at any depth, unless anchored with `/` or `./`.
+  if (!normalizedPattern.includes('/') && !anchored) {
     const filePattern = `**/${normalizedPattern}`;
     const matchesFile = globMatches(filePattern, path);
 
@@ -158,7 +159,7 @@ export function matchGlob(pattern, path) {
     return matchesFile || matchesFolder;
   }
 
-  // A folder path such as `src/legacy` or `src/*` also matches every file under it.
+  // A folder path such as `src/legacy` or `src/*`, or a root-anchored name, also matches every file under it.
   return globMatches(normalizedPattern, path) || globMatches(`${normalizedPattern}/**`, path);
 }
 

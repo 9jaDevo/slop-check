@@ -16,6 +16,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- A leading `/` or `./` ties a plain file or folder name such as `/index.js` to the root of the repository, in
+  `ignore`, `--ignore` and `overrides`. It used to match at any depth, so more files can be checked now
+  ([#697](https://github.com/tisankanj/slop-check/pull/697), [@omerdeb](https://github.com/omerdeb)).
 - An apostrophe in a plain YAML or Makefile value, such as `Don't skip tests`, no longer hides the comment after it
   ([#690](https://github.com/tisankanj/slop-check/pull/690), [@omerdeb](https://github.com/omerdeb)).
 - Dart raw strings such as `r'C:\'` read a backslash as plain text, so the comment after one is no longer lost
