@@ -1041,11 +1041,11 @@ function readsCode(rule, lines) {
 }
 
 // What the rules know about a file, for `appliesTo`.
-function fileInfo(path) {
+function fileInfo(path, firstLine = '') {
   return {
     path,
-    style: getLanguage(path).style,
-    extension: getRuleExtension(path),
+    style: getLanguage(path, firstLine).style,
+    extension: getRuleExtension(path, firstLine),
     isTest: isTestFile(path),
     isFixture: isFixtureFile(path),
     isExample: isExampleFile(path),
@@ -1054,14 +1054,15 @@ function fileInfo(path) {
 
 // True when a rule can find something in a file with this path. Rust keeps tests beside the code, so
 // a rule for tests can run in any Rust file.
-export function ruleRunsOn(rule, path) {
-  const info = fileInfo(path);
+export function ruleRunsOn(rule, path, firstLine = '') {
+  const info = fileInfo(path, firstLine);
   if (rule.scope !== 'line') return false;
   return rule.appliesTo(info) || (info.extension === 'rs' && rule.appliesTo({ ...info, isTest: true }));
 }
 
 export function checkFile(file, allEnabled, baseline, path = file.path, stats = null) {
-  if (!getLanguage(file.path)) {
+  const firstLine = file.firstLine ?? (file.lines[0]?.number === 1 ? file.lines[0].text : '');
+  if (!getLanguage(file.path, firstLine)) {
     return [];
   }
 
@@ -1078,7 +1079,7 @@ export function checkFile(file, allEnabled, baseline, path = file.path, stats = 
   const blocks = findIgnoredBlocks(ignoreLines);
   const nextLine = findNextLineIgnored(ignoreLines);
 
-  const info = fileInfo(file.path);
+  const info = fileInfo(file.path, firstLine);
   const docInfo = { ...info, style: 'text' };
   const rules = RULES.filter((rule) => rule.scope === 'line' && allEnabled.has(rule.id) && rule.appliesTo(info));
   const docRules = rules.filter((rule) => rule.appliesTo(docInfo));
