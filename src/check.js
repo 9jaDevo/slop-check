@@ -1018,10 +1018,12 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
       activeRules = testRules;
     }
     // The line right above in the whole file, when the caller has it. A rule that reads a
-    // header (a Python `def test_...:`) needs it; unlike `next` it carries no comment data.
+    // header (a Python `def test_...:`) needs it; of the comment data it only says if the line is a comment.
     const contextIndex = contextIndexByNumber ? contextIndexByNumber.get(line.number) : i;
     const contextLine = contextIndex === undefined ? null : contextLines[contextIndex - 1];
-    const above = contextLine && contextLine.number === line.number - 1 ? { number: contextLine.number, text: contextLine.text } : null;
+    const above = contextLine && contextLine.number === line.number - 1
+      ? { number: contextLine.number, text: contextLine.text, isCommentLine: contextComments[contextIndex - 1].isCommentLine }
+      : null;
     const lookahead = contextIndex === undefined
       ? readLookahead(file.lines, comments, i)
       : readLookahead(contextLines, contextComments, contextIndex);

@@ -97,7 +97,8 @@ function isPlaceholderPythonTest(ctx) {
   if (!header || indentOf(ctx.text) <= header[1].length) {
     return false;
   }
-  const below = ctx.lookahead.find((line) => line.text.trim() !== '');
+  // A comment at the margin does not end the test, so the line after it decides.
+  const below = ctx.lookahead.find((line) => line.text.trim() !== '' && !(line.isCommentLine && indentOf(line.text) <= header[1].length));
   return !below || indentOf(below.text) <= header[1].length;
 }
 
@@ -890,7 +891,7 @@ function isEmptyCatch(ctx) {
   if (ctx.file.extension === 'rb') {
     return isEmptyRubyRescue(ctx, code);
   }
-  if (JAVASCRIPT_EXTENSIONS.includes(ctx.file.extension) && !ctx.previousIsComment && !JS_COMMENT_MARKER.test(code) &&
+  if (JAVASCRIPT_EXTENSIONS.includes(ctx.file.extension) && !ctx.previousIsComment && !ctx.previous?.isCommentLine && !JS_COMMENT_MARKER.test(code) &&
       !promiseResultIsUsed(code)) {
     if (EMPTY_PROMISE_CATCH.test(code) || (PROMISE_CATCH_OPENS_BLOCK.test(code) &&
         PROMISE_CATCH_CLOSES_BLOCK.test(nextLine) && !JS_COMMENT_MARKER.test(withoutStrings(nextLine)))) {
