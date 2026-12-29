@@ -16,6 +16,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `placeholder-code` no longer flags a sentence that starts with `...`, such as
+  `// ... other props are passed through`
+  ([#704](https://github.com/tisankanj/slop-check/pull/704), [@omerdeb](https://github.com/omerdeb)).
 - `empty-catch` accepts a comment right after the closing brace, such as `// ignore: empty_catches`, like a comment
   inside the block
   ([#701](https://github.com/tisankanj/slop-check/pull/701), [@omerdeb](https://github.com/omerdeb)).

@@ -102,6 +102,16 @@ describe('placeholder-code', () => {
     assertClean('placeholder-code', 'a.js', 'const rest = code.slice(1)');
     assertClean('placeholder-code', 'a.js', '// rest of the list is sorted below');
     assertClean('placeholder-code', 'a.js', '// The rest of the code runs after login.');
+    assertClean('placeholder-code', 'a.js', '// ... other props are passed through');
+    assertClean('placeholder-code', 'a.js', '// ... existing users are migrated later');
+    assertClean('placeholder-code', 'a.js', '// ... previous value is kept');
+    assertClean('placeholder-code', 'a.js', '// ... existing code paths are kept for old clients');
+    assertFlags('placeholder-code', 'a.js', '// ... other methods');
+    for (const stub of ['unchanged ...', '(unchanged)', 'existing code here', 'existing code remains the same', 'existing code, unchanged',
+      'other methods remain unchanged', 'existing user code ...', 'other fields and methods ...']) {
+      assertFlags('placeholder-code', 'a.js', `// ... ${stub}`);
+    }
+    assertFlags('placeholder-code', 'a.js', '// ... (rest of the code)');
     assertClean('placeholder-code', 'a.js', '// keep the rest of the queue as is for retries');
     assertClean('placeholder-code', 'a.js', '// [existing users] are migrated in step 2');
     assertClean('placeholder-code', 'a.js', '// Rest of the request stays the same size, see #12');

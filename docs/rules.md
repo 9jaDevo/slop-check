@@ -153,7 +153,8 @@ people write those on purpose for methods that must never run.
 Also flags notes like `// error handling omitted for brevity`, `// imports elided
 for clarity`, `// (code unchanged)`, `// implementation same as above` and
 `// ... same as before ...`. These phrases are fine in documentation examples.
-A sentence like `// The order is the same as before the sort` stays quiet.
+A sentence like `// The order is the same as before the sort`, or a prose
+continuation like `// ... other props are passed through`, stays quiet.
 
 Why: these come from pasting a chat answer that only showed part of the file, or
 leaving an IDE-generated stub that compiles and fails at run time.
