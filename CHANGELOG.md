@@ -7,7 +7,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
-- `placeholder-code` no longer flags prose continuations starting with `...` (such as `// ... other props are passed through` or `// ... existing users are migrated later`) (#672).
+- `placeholder-code` no longer flags prose continuations starting with `...` (such as `// ... other props are passed through` or `// ... existing users are migrated later`) ([#704](https://github.com/tisankanj/slop-check/pull/704), [@omerdeb](https://github.com/omerdeb)).
 
 ## [1.11.0] - 2026-12-29
 
