@@ -2123,3 +2123,59 @@ test('pull-request-text skips quotes and reverted titles, and reads on after an 
   }
   assert.doesNotMatch(await summaryFor('fix: read marks', 'Done.\n<!-- a note\n\nThis is a game-changer.'), /buzzword/);
 });
+
+function notebook(...sources) {
+  return JSON.stringify({ cells: sources.map((source) => ({ cell_type: 'code', source })), metadata: {} }, null, 1);
+}
+
+const PY_EMPTY_EXCEPT = 'try:\n    run()\nexcept Exception:\n    pass';
+
+test('the Action checks changed notebook cells and gives them no line anywhere (#308)', async (t) => {
+  const { repo, env } = setup(t, { inputs: { 'INPUT_SARIF-FILE': 'slop.sarif', 'INPUT_FAIL-ON': 'high' } });
+  git(repo, 'checkout', '-q', 'main');
+  commitFile(repo, 'old.ipynb', notebook(PY_EMPTY_EXCEPT, 'x = 1'), 'add old notebook');
+  git(repo, 'checkout', '-q', 'feature');
+  git(repo, 'merge', '-q', '--no-edit', 'main');
+  commitFile(repo, 'old.ipynb', notebook(PY_EMPTY_EXCEPT, PY_EMPTY_EXCEPT.replace('run', 'walk')), 'change one cell');
+  writeFileSync(env.GITHUB_EVENT_PATH,
+    JSON.stringify({ pull_request: { number: 7, base: { sha: git(repo, 'rev-parse', 'main').trim() } } }));
+  const { calls, fetchFn } = fakeFetch([{ status: 200, json: [] }, { status: 201, json: {} }]);
+  const { result, output } = await captureStdout(() => runAction({ env, fetchFn, cwd: repo }));
+  assert.equal(result.failed, true);
+  assert.match(output, /cell 2, line 3 {2}empty-catch/);
+  assert.doesNotMatch(output, /cell 1,/);
+  assert.doesNotMatch(output, /file=old\.ipynb/);
+  assert.match(output, /Annotated 1 of 2 file findings\. See the job summary for the rest\./);
+  const link = /\[old\.ipynb cell 2, line 3\]\(https:\/\/github\.com\/someone\/app\/blob\/[0-9a-f]+\/old\.ipynb\)/;
+  assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), link);
+  assert.match(calls.at(-1).body.body, link);
+  assert.match(readFileSync(env.GITHUB_OUTPUT, 'utf8'), /findings=2\n/);
+  const sarif = JSON.parse(readFileSync(join(repo, 'slop.sarif'), 'utf8'));
+  assert.deepEqual(sarif.runs[0].results.map((row) => row.locations[0].physicalLocation.artifactLocation.uri), ['b.js']);
+});
+
+test('scope all checks every notebook cell and a baseline hides its findings (#308)', async (t) => {
+  const { repo, env } = setupMergedSchedule(t, 'all');
+  commitFile(repo, 'a.ipynb', notebook(PY_EMPTY_EXCEPT), 'add notebook');
+  const run = () => captureStdout(() => runAction({ env, cwd: repo, fetchFn: fakeFetch([]).fetchFn }));
+  const before = await run();
+  assert.match(before.output, /a\.ipynb\n {2}cell 1, line 3 {2}empty-catch/);
+  runCheck({ cwd: repo, mode: 'all', updateBaseline: 'known.json', notebooks: true });
+  env.INPUT_BASELINE = 'known.json';
+  const after = await run();
+  assert.deepEqual(after.result, { score: 0, failed: false });
+  assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /Baseline hid 2 findings\./);
+});
+
+test('a broken or large notebook warns or is counted and does not fail the Action (#308)', async (t) => {
+  for (const scope of ['diff', 'all']) {
+    const { repo, env } = setup(t, { inputs: { INPUT_SCOPE: scope, INPUT_COMMENT: 'false' } });
+    commitFile(repo, 'bad%.ipynb', '{', 'add broken notebook');
+    commitFile(repo, 'odd.ipynb', '{"cells":[null,{"cell_type":"code","source":5}],"metadata":null}', 'add odd notebook');
+    commitFile(repo, 'big.ipynb', notebook(PY_EMPTY_EXCEPT, 'x'.repeat(1024 * 1024)), 'add large notebook');
+    const { result, output } = await captureStdout(() => runAction({ env, cwd: repo, fetchFn: fakeFetch([]).fetchFn }));
+    assert.equal(result.failed, false);
+    assert.ok(output.includes('::warning::slop-check: bad%25.ipynb: not valid notebook JSON\n'), output);
+    assert.ok(output.includes('1 file skipped: over 1 MiB.'), output);
+  }
+});

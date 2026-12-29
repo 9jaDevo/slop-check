@@ -139,9 +139,9 @@ on the [GitHub Marketplace](https://github.com/marketplace/actions/slop-check).
 | `fail-on` | empty | Fail the job when any finding is at or above this severity: `high`, `medium` or `low`, whatever the score. An empty input uses `failOn` from `.slopcheckrc.json` if set. Any other value fails the job. |
 | `working-directory` | empty | Folder inside the workspace that holds the repository to check, for a repository checked out with `actions/checkout` `path:`. It does not narrow the check to part of a repository: the whole repository that holds the folder is checked. A path outside the workspace fails the job. |
 | `config` | empty | Path inside the repository to a config file to read instead of `.slopcheckrc.json`, with the same meaning as `--config`. Relative paths are read from `working-directory`. A missing file or a path outside the repository fails the job. Needs v1.11.0 or later. |
-| `sarif-file` | empty | Write the results as a SARIF report to this path, for [code scanning](#github-code-scanning-sarif). The path is relative to the workspace, not to `working-directory`, and its folder must exist. A path outside the workspace fails the job. Needs v1.8.0 or later. |
+| `sarif-file` | empty | Write the results as a SARIF report to this path, for [code scanning](#github-code-scanning-sarif). The path is relative to the workspace, not to `working-directory`, and its folder must exist. A path outside the workspace fails the job. Notebook findings are not in the report. Needs v1.8.0 or later. |
 | `comment` | `true` | Post one PR comment and update it on every push. Use `on-findings` to skip creating a comment on clean PRs while updating earlier reports, or `false` to disable comments. Takes `true`, `false` or `on-findings`, in any case; any other value fails the job. |
-| `annotations` | `true` | Show up to 8 high findings as errors, 10 medium as warnings and 10 low as notices on the diff. The log reports any truncation. Only `max-score` and `fail-on` can fail the step for findings. Takes `true` or `false`, in any case; any other value fails the job. |
+| `annotations` | `true` | Show up to 8 high findings as errors, 10 medium as warnings and 10 low as notices on the diff. Notebook findings get no annotation. The log reports any truncation. Only `max-score` and `fail-on` can fail the step for findings. Takes `true` or `false`, in any case; any other value fails the job. |
 | `pull-request-text` | `false` | Check the pull request title and description with the commit message rules. Lines inside code fences and HTML comments are skipped. `paths` does not limit it. Takes `true` or `false`, in any case; any other value fails the job. Needs v1.11.0 or later. |
 | `github-token` | `github.token` | Token used for the comment. |
 
@@ -256,7 +256,7 @@ slop-check checks these languages and file types:
 | `#` | Python, Ruby (including the build files below), Shell (sh, bash, zsh), PowerShell, YAML, TOML, Terraform and HCL (also `//` and `/* */`), R, Perl, Elixir, Julia, Dockerfile, Containerfile, Makefile (.mk), Nim, Crystal, GDScript, fish, GraphQL, CMake |
 | `--` | SQL (also `/* */`, except `/*+ */` hints), Lua, Haskell |
 | Text | Markdown, MDX and plain text (buzzwords and chat citations (`chat-citation`), plus template placeholders and chat replies (`chat-reply-markdown`) in Markdown) |
-| Code cells | Jupyter notebooks (`.ipynb`, CLI only) |
+| Code cells | Jupyter notebooks (`.ipynb`) |
 
 In HTML, Vue and Svelte files, a `<script>` block is read as JavaScript (TypeScript with
 `lang="ts"`) and a `<style>` block as CSS (SCSS or Less with `lang="scss"` or `lang="less"`).
@@ -281,13 +281,16 @@ files, and PHP checks also cover `.phtml` templates. Files in other languages
 are skipped.
 
 For Jupyter notebooks (`.ipynb`), the CLI checks every code cell with `--all` or `--staged`, and only
-the code cells whose source changed when it checks a branch or a range. A notebook that was renamed and
+the code cells whose source changed when it checks a branch or a range. The GitHub Action does the same:
+every code cell with `scope: all`, and the changed ones with `scope: diff`. A notebook that was renamed and
 run again in the same change can count as new. `--path` works in all of them.
 It uses the kernel language, defaulting to Python if none is recorded. Text, Markdown and `--json`
 reports use one-based cell and cell-local line numbers. `slop-check-ignore-file` in any code cell counts
 for the whole notebook. Markdown, cell output, and notebook metadata are not linted, and no cell is
 executed. The same 1 MiB source-file limit applies to notebooks.
-Stdin diffs, the GitHub Action, and SARIF and GitLab reports do not check notebooks.
+Stdin diffs and the `github`, `sarif` and `gitlab` formats do not check notebooks. The Action lists
+notebook findings in the job log, the job summary and the PR comment, and counts them in the score. It
+gives them no annotation and no SARIF result, because a cell line is not a line of the `.ipynb` file.
 
 ## Quiet on human code
 

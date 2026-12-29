@@ -440,3 +440,18 @@ test('linked Markdown shows underscores and stars in a file name as they are (#3
   assert.ok(md.includes('- [src/\\_\\_init\\_\\_.py:57](https://github.com/owner/repo/blob/abc123/src/__init__.py#L57)'));
   assert.ok(md.includes('- [a \\*b\\* \\~\\~c\\~\\~.js:57]('));
 });
+
+test('notebook findings get no annotation, SARIF result or line link (#308)', () => {
+  const findings = [
+    { ...RESULT.findings[0], file: 'n.ipynb', cell: 2, line: 3 },
+    { ...RESULT.findings[0], file: 'src/user.js', line: 57 },
+  ];
+  const annotations = formatAnnotations(findings);
+  assert.equal(annotations.length, 2);
+  assert.match(annotations[0], /file=src\/user\.js,line=57,/);
+  assert.match(annotations[1], /Annotated 1 of 2 file findings\./);
+  const sarif = JSON.parse(formatSarif({ ...RESULT, findings }));
+  assert.deepEqual(sarif.runs[0].results.map((row) => row.locations[0].physicalLocation.region.startLine), [57]);
+  const md = formatMarkdown({ ...RESULT, findings }, { linkBase: 'https://github.com/owner/repo/blob/abc123/' });
+  assert.ok(md.includes('- [n.ipynb cell 2, line 3](https://github.com/owner/repo/blob/abc123/n.ipynb) empty-catch:'), md);
+});

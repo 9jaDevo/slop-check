@@ -7,6 +7,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- The Action checks Jupyter notebooks, with `scope: diff` and `scope: all`. Notebook findings are in
+  the log, job summary, PR comment, score and outputs, so the score of a pull request can change. They
+  get no annotation and no SARIF result, and their links have no line
+  ([#633](https://github.com/tisankanj/slop-check/pull/633), [@tisankanj](https://github.com/tisankanj)).
 - `type-escape` also flags `@ts-nocheck`, `as unknown as T` and `any` as a type argument, such as
   `Promise<any>`, so a score can go up
   ([#632](https://github.com/tisankanj/slop-check/pull/632), [@tisankanj](https://github.com/tisankanj)).
