@@ -2113,3 +2113,12 @@ test('restating-comment skips Ruby declaration docs but checks statements', () =
   }
   assert.ok(flags('# Save the user', 'user.save'));
 });
+
+test('restating-comment leaves Python Sphinx attribute documentation alone (#651)', () => {
+  const flags = (file, ...lines) => ruleIds(file, lines).includes('restating-comment');
+  assert.ok(!flags('a.py', '#: The default timeout.', 'DEFAULT_TIMEOUT = 10'));
+  assert.ok(!flags('a.py', '    #: line number color', '    line_number_color = None'));
+  assert.ok(flags('a.py', '# default timeout', 'DEFAULT_TIMEOUT = 10'));
+  assert.ok(flags('a.py', '# : default timeout', 'DEFAULT_TIMEOUT = 10'));
+  assert.ok(flags('a.rb', '#: default timeout', 'DEFAULT_TIMEOUT = 10'));
+});

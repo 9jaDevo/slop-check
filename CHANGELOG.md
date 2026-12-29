@@ -62,6 +62,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `restating-comment` skips Sphinx attribute documentation comments starting with `#:` in Python.
+
 - A Haskell comment after a name such as `foldl'` or a promoted constructor such as `'Just` is read, so a score can
   go up
   ([#815](https://github.com/tisankanj/slop-check/pull/815), [@MarkCNathan](https://github.com/MarkCNathan)).
