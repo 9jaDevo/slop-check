@@ -53,6 +53,21 @@ export function getRuleExtension(path) {
   if (extension === 'pyw' || extension === 'pyi') {
     return 'py';
   }
+  if (['ipp', 'tpp', 'inl', 'cppm', 'ixx', 'c++', 'h++', 'ino'].includes(extension)) {
+    return 'cpp';
+  }
+  if (extension === 'csx') {
+    return 'cs';
+  }
+  if (extension === 'psd1') {
+    return 'ps1';
+  }
+  if (extension === 'markdown') {
+    return 'md';
+  }
+  if (['ksh', 'bashrc', 'zshrc', 'zshenv'].includes(extension)) {
+    return 'sh';
+  }
   return extension === 'phtml' ? 'php' : extension;
 }
 
