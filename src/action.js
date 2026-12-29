@@ -4,8 +4,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { appendFileSync, constants, lstatSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, normalize, relative, resolve, sep } from 'node:path';
-import { loadConfig, loadConfigFile } from './config.js';
-import { commitExists, findRepoRoot, headContains, isShallowRepository, SlopCheckError } from './git.js';
+import { CONFIG_FILE, loadConfig, loadConfigFile } from './config.js';
+import { changedPaths, commitExists, findBaseFromSha, findRepoRoot, headContains, isShallowRepository, SlopCheckError } from './git.js';
 import { codeFence, countSeverities, docsUrl, escapeMessage, formatAnnotations, formatMarkdown, formatSarif, formatText } from './report.js';
 import { runCheck } from './run.js';
 
@@ -514,7 +514,7 @@ function loadActionConfig(root, workdir, configPath) {
   if (!statSync(real).isFile()) {
     throw new SlopCheckError(`config "${configPath}" is not a file`);
   }
-  return loadConfigFile(target, configPath, workspace);
+  return loadConfigFile(target, inside.split(sep).join('/'), workspace);
 }
 
 function writeSarif(cwd, file, result) {
@@ -551,6 +551,8 @@ export async function runAction({ env, fetchFn, cwd, sleep = defaultSleep }) {
   let config;
   let folder;
   let sarifFile;
+  let base = null;
+  let configChanged = false;
   try {
     const validMaxScore = Number.isInteger(inputs.maxScore) && inputs.maxScore >= 0 && inputs.maxScore <= 100;
     if (inputs.maxScore !== null && !validMaxScore) {
@@ -606,12 +608,27 @@ export async function runAction({ env, fetchFn, cwd, sleep = defaultSleep }) {
     }
     requirePullRequestHead(env.GITHUB_EVENT_NAME, event, root);
     if (inputs.baseline) config.baseline = inputs.baseline;
-    result = inputs.scope === 'all'
-      ? runCheck({ cwd: workdir, mode: 'all', config, paths: inputs.paths })
-      : runCheck({
-        cwd: workdir, mode: 'branch', ...pickBase(env.GITHUB_EVENT_NAME, event, root), config, paths: inputs.paths,
-        committedOnly: true,
+    if (inputs.scope === 'all') {
+      result = runCheck({ cwd: workdir, mode: 'all', config, paths: inputs.paths });
+    } else {
+      base = pickBase(env.GITHUB_EVENT_NAME, event, root);
+      result = runCheck({
+        cwd: workdir, mode: 'branch', ...base, config, paths: inputs.paths, committedOnly: true,
       });
+    }
+    if (event.pull_request) {
+      const baseSha = event.pull_request.base.sha;
+      try {
+        const { sha } = findBaseFromSha(root, baseSha, event.pull_request.head?.sha);
+        const changed = new Set(changedPaths(root, sha));
+        // A deleted .slopcheckrc.json is not in the list of files that were read.
+        const used = inputs.config ? config.files : [CONFIG_FILE, ...config.files];
+        configChanged = used.some((path) => changed.has(path));
+      } catch (error) {
+        if (inputs.scope !== 'all' || !(error instanceof SlopCheckError)) throw error;
+        process.stdout.write('::warning::slop-check: Cannot determine PR config changes without its base history.\n');
+      }
+    }
     // A shallow single-branch checkout has no default base ref, so events without a base
     // SHA (new-branch pushes, workflow_dispatch) would otherwise check nothing and pass (#121).
     if (result.baseMissing && isShallowRepository(root)) {
@@ -637,6 +654,9 @@ export async function runAction({ env, fetchFn, cwd, sleep = defaultSleep }) {
     process.stdout.write('slop-check: paths selected no files to check\n');
   }
   writeLog(formatText(result, { color: false, allHint: false }));
+  if (configChanged) {
+    process.stdout.write('::warning::slop-check: This pull request changes the slop-check config.\n');
+  }
   if (inputs.annotations) {
     writeAnnotations(result.findings);
   }
@@ -657,7 +677,7 @@ export async function runAction({ env, fetchFn, cwd, sleep = defaultSleep }) {
   const marker = commentMarker(folder, inputs.paths, inputs.config);
   const reportOptions = {
     marker, docsUrl: docsUrl(), fullReport: 'in the job log',
-    maxScore, scoreLimitHit, failOn, failOnHit,
+    maxScore, scoreLimitHit, failOn, failOnHit, configChanged,
   };
   if (env.GITHUB_STEP_SUMMARY) {
     appendFileSync(env.GITHUB_STEP_SUMMARY, formatMarkdown(result, { ...reportOptions, maxBytes: MAX_STEP_SUMMARY_BYTES }));
@@ -668,7 +688,7 @@ export async function runAction({ env, fetchFn, cwd, sleep = defaultSleep }) {
     const report = formatMarkdown(result, reportOptions);
     let failure;
     try {
-      const createIfMissing = inputs.comment === true || result.findings.length > 0;
+      const createIfMissing = inputs.comment === true || result.findings.length > 0 || configChanged;
       failure = await upsertComment(env, inputs, prNumber, report, fetchFn, createIfMissing, marker, sleep);
     } catch (error) {
       failure = commentRequestFailure(error, inputs.token);

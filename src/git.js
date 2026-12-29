@@ -209,6 +209,10 @@ export function getDiffText(cwd, options) {
   return git(['diff', ...revisions, ...DIFF_OPTIONS], cwd);
 }
 
+export function changedPaths(cwd, base, head = 'HEAD') {
+  return git(['diff', '--name-only', '--no-renames', '-z', base, head], cwd).split('\0').filter(Boolean);
+}
+
 export function getCommits(cwd, base, head = 'HEAD') {
   if (!base) {
     return [];

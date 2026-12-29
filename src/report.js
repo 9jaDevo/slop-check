@@ -521,6 +521,7 @@ function renderMarkdown(result, text, options, fence = codeFence(text)) {
   if (options.scoreLimitHit) failed.push(`\`max-score ${options.maxScore}\``);
   if (options.failOnHit) failed.push(`\`fail-on ${options.failOn}\``);
   if (failed.length) lines.push(`Failed ${failed.join(' and ')}.`, '');
+  if (options.configChanged) lines.push('This pull request changes the slop-check config.', '');
   lines.push(
     `${fence}text`,
     text.trimEnd(),

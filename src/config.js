@@ -269,7 +269,7 @@ function readOverrides(rawOverrides, knownIds, warnings, name) {
 }
 
 function defaultConfig() {
-  return { rules: {}, ignore: [], overrides: [], maxScore: null, failOn: null, warnings: [], errors: [] };
+  return { rules: {}, ignore: [], overrides: [], maxScore: null, failOn: null, warnings: [], errors: [], files: [] };
 }
 
 function isWithinRoot(rootPath, targetPath) {
@@ -312,6 +312,7 @@ function mergeConfigs(configs) {
     }
     merged.warnings = merged.warnings.concat(part.warnings);
     merged.errors = merged.errors.concat(part.errors);
+    merged.files = merged.files.concat(part.files);
   }
   return merged;
 }
@@ -405,6 +406,7 @@ function findBaseFile(entry, folder, name, root, errors) {
 // Reads and checks one file. The paths in its `extends` are returned, not followed.
 function readConfigFile(path, name) {
   const config = defaultConfig();
+  config.files = [name];
   let raw;
   try {
     const content = readFileSync(path, 'utf8');

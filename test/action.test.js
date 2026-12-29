@@ -850,6 +850,113 @@ test('max-score input takes precedence over the config input (#470)', async (t) 
   assert.deepEqual(result, { score: 25, failed: false });
 });
 
+test('a pull request that changes .slopcheckrc.json warns in the log, comment and summary (#486)', async (t) => {
+  const { repo, env } = setup(t);
+  commitFile(repo, '.slopcheckrc.json', '{ "maxScore": 100 }');
+  const { calls, fetchFn } = fakeFetch([{ status: 200, json: [] }, { status: 201, json: {} }]);
+  const { result, output } = await captureStdout(() => runAction({ env, fetchFn, cwd: repo }));
+  assert.deepEqual(result, { score: 25, failed: false });
+  assert.match(output, /::warning::.*This pull request changes the slop-check config\./);
+  const comment = calls.find((call) => call.method === 'POST').body.body;
+  const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
+  assert.match(comment, /^This pull request changes the slop-check config\.$/m);
+  assert.match(summary, /^This pull request changes the slop-check config\.$/m);
+});
+
+test('a pull request that changes a file the config extends warns (#486)', async (t) => {
+  const { repo, env } = setup(t);
+  git(repo, 'checkout', '-q', 'main');
+  mkdirSync(join(repo, 'ci'));
+  commitFile(repo, '.slopcheckrc.json', '{ "extends": "./ci/base.json" }');
+  commitFile(repo, 'ci/base.json', '{ "maxScore": 100 }');
+  git(repo, 'checkout', '-q', 'feature');
+  git(repo, 'merge', '--no-edit', 'main');
+  const baseSha = git(repo, 'rev-parse', 'main').trim();
+  writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({ pull_request: { number: 7, base: { sha: baseSha } } }));
+  commitFile(repo, 'ci/base.json', '{ "maxScore": 90 }');
+  const { calls, fetchFn } = fakeFetch([{ status: 200, json: [] }, { status: 201, json: {} }]);
+  const { output } = await captureStdout(() => runAction({ env, fetchFn, cwd: repo }));
+  assert.match(output, /::warning::.*This pull request changes the slop-check config\./);
+  const comment = calls.find((call) => call.method === 'POST').body.body;
+  assert.match(comment, /^This pull request changes the slop-check config\.$/m);
+});
+
+test('scope all warns when a pull request changes the config', async (t) => {
+  const { repo, env } = setup(t, { inputs: { INPUT_SCOPE: 'all', INPUT_COMMENT: 'false' } });
+  commitFile(repo, '.slopcheckrc.json', '{ "maxScore": 100 }');
+  const { output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.match(output, /::warning::.*This pull request changes the slop-check config\./);
+  assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /^This pull request changes the slop-check config\.$/m);
+});
+
+test('a config change only on the updated base branch is not a PR change', async (t) => {
+  const { repo, env } = setup(t, { inputs: { INPUT_COMMENT: 'false' } });
+  git(repo, 'checkout', '-q', 'main');
+  commitFile(repo, '.slopcheckrc.json', '{ "maxScore": 100 }');
+  const baseSha = git(repo, 'rev-parse', 'main').trim();
+  git(repo, 'checkout', '-q', 'feature');
+  writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({ pull_request: { number: 7, base: { sha: baseSha } } }));
+  const { output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.doesNotMatch(output, /changes the slop-check config/);
+  assert.doesNotMatch(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /changes the slop-check config/);
+});
+
+test('no config warning when the pull request does not change the config (#486)', async (t) => {
+  const { repo, env } = setup(t);
+  const { calls, fetchFn } = fakeFetch([{ status: 200, json: [] }, { status: 201, json: {} }]);
+  const { output } = await captureStdout(() => runAction({ env, fetchFn, cwd: repo }));
+  assert.doesNotMatch(output, /changes the slop-check config/);
+  const comment = calls.find((call) => call.method === 'POST').body.body;
+  assert.doesNotMatch(comment, /changes the slop-check config/);
+  assert.doesNotMatch(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /changes the slop-check config/);
+});
+
+test('a pull request that deletes .slopcheckrc.json warns (#486)', async (t) => {
+  const { repo, env } = setup(t);
+  git(repo, 'checkout', '-q', 'main');
+  commitFile(repo, '.slopcheckrc.json', '{ "maxScore": 100 }');
+  git(repo, 'checkout', '-q', 'feature');
+  git(repo, 'merge', '--no-edit', 'main');
+  const baseSha = git(repo, 'rev-parse', 'main').trim();
+  writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({ pull_request: { number: 7, base: { sha: baseSha } } }));
+  git(repo, 'rm', '-q', '.slopcheckrc.json');
+  git(repo, 'commit', '-q', '-m', 'chore: remove config');
+  const { output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.match(output, /::warning::.*This pull request changes the slop-check config\./);
+});
+
+test('a pull request that renames .slopcheckrc.json warns (#486)', async (t) => {
+  const { repo, env } = setup(t);
+  git(repo, 'checkout', '-q', 'main');
+  commitFile(repo, '.slopcheckrc.json', '{ "maxScore": 100 }');
+  git(repo, 'checkout', '-q', 'feature');
+  git(repo, 'merge', '--no-edit', 'main');
+  const baseSha = git(repo, 'rev-parse', 'main').trim();
+  writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({ pull_request: { number: 7, base: { sha: baseSha } } }));
+  git(repo, 'mv', '.slopcheckrc.json', 'slop.json');
+  git(repo, 'commit', '-q', '-m', 'chore: rename config');
+  const { output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.match(output, /::warning::.*This pull request changes the slop-check config\./);
+});
+
+test('on-findings creates a comment when the config changed even with no findings (#486)', async (t) => {
+  const { repo, env } = setup(t, { inputs: { INPUT_COMMENT: 'on-findings' } });
+  commitFile(repo, '.slopcheckrc.json', '{ "ignore": ["**/*.js"], "maxScore": 0 }');
+  const { calls, fetchFn } = fakeFetch([{ status: 200, json: [] }, { status: 201, json: {} }]);
+  const { result } = await captureStdout(() => runAction({ env, fetchFn, cwd: repo }));
+  assert.deepEqual(result, { score: 0, failed: false });
+  assert.deepEqual(calls.map((call) => call.method), ['GET', 'POST']);
+  assert.match(calls[1].body.body, /^This pull request changes the slop-check config\.$/m);
+});
+
+test('a config change still warns in the summary when comments are off (#486)', async (t) => {
+  const { repo, env } = setup(t, { inputs: { INPUT_COMMENT: 'false' } });
+  commitFile(repo, '.slopcheckrc.json', '{ "maxScore": 100 }');
+  const { output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.match(output, /::warning::.*This pull request changes the slop-check config\./);
+  assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /^This pull request changes the slop-check config\.$/m);
+});
+
 test('a broken .slopcheckrc.json fails with exit code 2 and an error annotation', async (t) => {
   const { repo, env } = setup(t, { inputs: { INPUT_COMMENT: 'false' } });
   commitFile(repo, '.slopcheckrc.json', '{ "maxScore": "0" }');
@@ -1761,4 +1868,22 @@ test('an error updates the comment of its own config input (#467, #470)', async 
   await captureStdout(() => runAction({ env, fetchFn, cwd: repo }));
   assert.deepEqual(calls.map(({ method }) => method), ['GET']);
   assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /^<!-- slop-check: config [0-9a-f]{12} -->/);
+});
+
+test('a config change that others merged into the base branch gives no warning (#448, #486)', async (t) => {
+  const { repo, env, baseSha } = setup(t, { inputs: { INPUT_COMMENT: 'false' } });
+  const headSha = git(repo, 'rev-parse', 'HEAD').trim();
+  git(repo, 'checkout', '-q', 'main');
+  commitFile(repo, '.slopcheckrc.json', '{ "maxScore": 100 }');
+  git(repo, 'merge', '-q', '--no-ff', '-m', 'merge feature', 'feature');
+  writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({ pull_request: { number: 7, base: { sha: baseSha }, head: { sha: headSha } } }));
+  const { output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.doesNotMatch(output, /changes the slop-check config/);
+});
+
+test('a pull request that changes the file in the config input warns (#470, #486)', async (t) => {
+  const { repo, env } = setup(t, { inputs: { INPUT_CONFIG: './strict.json', INPUT_COMMENT: 'false' } });
+  commitFile(repo, 'strict.json', '{ "maxScore": 100 }');
+  const { output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.match(output, /::warning::.*This pull request changes the slop-check config\./);
 });
