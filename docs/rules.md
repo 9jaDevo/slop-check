@@ -110,8 +110,9 @@ explaining why the error is ignored. These are usually deliberate choices.
 High. On by default.
 
 Catches `describe.only()`, `it.only()`, `test.only()`, `context.only()`,
-`suite.only()`, `test.describe.only()`, `fit()` and `fdescribe()` in JavaScript
-and TypeScript test files.
+`suite.only()`, `test.describe.only()`, `fit()`, `fdescribe()`, and the
+`{ only: true }` test option on `it`, `test`, `describe`, `suite` and
+`Deno.test` in JavaScript and TypeScript test files.
 
 In Ruby test files, the rule catches RSpec blocks starting with `fit`, `fdescribe`,
 `fcontext`, `fspecify` or `fexample`. It also catches `:focus` and `focus: true`

@@ -282,6 +282,27 @@ describe('sandbox-path', () => {
 });
 
 describe('focused-test', () => {
+  test('flags the { only: true } option on JS/TS and Deno test calls (#766)', () => {
+    for (const [path, line] of [
+      ['a.test.js', "test('adds', { only: true }, () => {});"],
+      ['a.test.ts', "it('adds', { only: true }, () => {});"],
+      ['a.test.ts', "describe('math', { only: true }, () => {});"],
+      ['a.test.ts', "suite('math', { only: true }, () => {});"],
+      ['cart.test.ts', "Deno.test({ name: 'adds', only: true, fn() {} });"],
+      ['a.test.js', "test('adds', { skip: true, only: true }, () => {});"],
+    ]) {
+      assertFlags('focused-test', path, line);
+    }
+    for (const line of [
+      "test('adds', () => { const opt = { only: true }; });",
+      "test('adds', function () { const opt = { only: true }; });",
+      "test('adds', { only: false }, () => {});",
+      "otherFn({ only: true });",
+      "Deno.test({ name: 'adds', fn() { const opt = { only: true }; } });",
+    ]) {
+      assertClean('focused-test', 'a.test.ts', line);
+    }
+  });
   test('flags focused RSpec blocks and metadata', () => {
     for (const line of [
       "fit 'adds an item' do", '  fdescribe Cart do', "fcontext('empty') {", 'fspecify do', 'fexample { add }',
