@@ -275,6 +275,36 @@ test('baseline count survives a shortened Markdown report', () => {
   assert.match(md, /2000 high, 0 medium, 0 low\./);
 });
 
+test('shortened Markdown keeps the scope, counts and skipped files (#677)', () => {
+  const result = {
+    ...RESULT, mode: 'all', files: 900, addedLines: 900, skippedLarge: 1,
+    baselined: 3, suppressed: 2, suppressedFiles: 1,
+    findings: Array.from({ length: 900 }, (_, i) => ({ ...RESULT.findings[0], file: `src/界${i}.js` })),
+  };
+  const cli = formatMarkdown(result);
+  const linked = { ...result, mode: 'branch', base: '<dev>&[x]' };
+  const options = { linkBase: 'https://example.org/blob/main/' };
+  const comment = formatMarkdown(linked, options);
+  const summary = formatMarkdown(linked, { ...options, maxBytes: 1000 });
+  for (const report of [cli, comment, summary]) {
+    assert.match(report, /report cut short/);
+    assert.ok(report.includes('1 file skipped: over 1 MiB.'));
+    assert.match(report, /900 high, 0 medium, 0 low\./);
+    assert.match(report, /Baseline hid 3 findings\.\nMarkers hid 2 findings\.\n1 file skipped by file markers\./);
+  }
+  assert.match(cli, /slop-check  all tracked files  900 files, 900 lines/);
+  for (const report of [comment, summary]) {
+    assert.ok(report.includes('slop-check  changes since &lt;dev&gt;&amp;&#91;x&#93;  900 files, 900 added lines'));
+  }
+  for (const report of [cli, comment]) {
+    const body = /slop-check  .*in the text output\./s.exec(report)[0];
+    assert.ok(body.length <= 60000);
+  }
+  assert.ok(Buffer.byteLength(summary) <= 1000);
+  const shown = summary.match(/^- \[/gm).length;
+  assert.ok(summary.includes(`${900 - shown} findings not shown`));
+});
+
 test('failed limits survive both ways of shortening Markdown', () => {
   const result = { ...RESULT, findings: Array(2000).fill(RESULT.findings[0]) };
   const limits = { maxScore: 0, scoreLimitHit: true, failOn: 'medium', failOnHit: true };
