@@ -9,7 +9,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 - Extensionless script files with a `#!` shebang (`sh`, `bash`, `zsh`, `node`, `python`, `python3`, `ruby`, `perl`,
   `fish` or `pwsh`, with or without `env`) are checked across `--all`, `--staged`, branch mode and `--print-config`,
-  so a score can go up. Files without a shebang, such as `LICENSE`, stay skipped.
+  so a score can go up. Files without a shebang, such as `LICENSE`, stay skipped
+  ([#795](https://github.com/tisankanj/slop-check/pull/795), [@omerdeb](https://github.com/omerdeb)).
 
 - New option `--no-commits` skips commit messages in branch and range mode. File findings stay the same
   ([#784](https://github.com/tisankanj/slop-check/pull/784), [@omerdeb](https://github.com/omerdeb)).
