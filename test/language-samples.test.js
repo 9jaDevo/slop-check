@@ -11,14 +11,16 @@ function flaggedLines(extension, texts) {
 
 for (const sample of SAMPLES) {
   for (const extension of sample.extensions) {
-    test(`.${extension}: a comment below \`${sample.lines[0]}\` is found`, () => {
-      const last = sample.lines.length + 1;
-      const found = flaggedLines(extension, [...sample.lines, sample.comment]);
-      assert.equal(found.at(-1), last, 'the sample hides the comment below it');
+    test(`.${extension}: comments around \`${sample.lines[0]}\` are found`, () => {
+      const texts = [...sample.lines, sample.comment];
+      const comments = texts.flatMap((text, index) => (text.endsWith(sample.comment) ? [index + 1] : []));
+      const found = flaggedLines(extension, texts);
+      const wrong = found.filter((line) => !comments.includes(line));
+      assert.deepEqual(found.filter((line) => comments.includes(line)), comments, 'the sample hides a comment');
       if (sample.gap) {
-        assert.ok(found.length > 1, 'this gap is closed, so remove `gap: true` from the sample');
+        assert.notDeepEqual(wrong, [], 'this gap is closed, so remove `gap: true` from the sample');
       } else {
-        assert.deepEqual(found, [last], 'text inside a string is read as a comment');
+        assert.deepEqual(wrong, [], 'text inside a string is read as a comment');
       }
     });
   }

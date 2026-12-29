@@ -27,7 +27,7 @@ function writeFiles(dir) {
     for (const name of readdirSync(folder).filter((file) => file.endsWith('.js'))) {
       const text = readFileSync(join(folder, name), 'utf8');
       for (let copy = 0; copy < COPIES; copy += 1) {
-        writeFileSync(join(dir, `${folder}-${copy}-${name.replace('.test.', '.')}`), text);
+        writeFileSync(join(dir, `${folder}-${copy}-${name.replace('.test.', '.checks.')}`), text);
       }
     }
   }
