@@ -74,8 +74,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 - `disclaimer-comment` also flags `In a production app, you should ...` and `In a production environment, you would ...`,
   so a score can go up
   ([#797](https://github.com/tisankanj/slop-check/pull/797), [@jay23606](https://github.com/jay23606)).
-- `chat-citation` flags citations with `cite`, `filecite` or `navlist` glued to them, such as `citeturn0search1`, so a
-  score can go up
+- `chat-citation` flags citation markers with `cite`, `filecite` or `navlist` glued in front of them, so a score can
+  go up
   ([#791](https://github.com/tisankanj/slop-check/pull/791), [@omerdeb](https://github.com/omerdeb)).
 - Notebooks with a C#, F#, PowerShell or C++ kernel are checked, including C++11, C++14, C++17 and C++20, so a score
   can go up
