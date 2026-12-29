@@ -5,6 +5,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ## [Unreleased]
 
+### Fixed
+
+- Leading `/` or `./` now anchors plain file and folder names (such as `/index.js` or `./index.js`) to the repository root in `ignore`, `--ignore`, and `overrides` (#676).
+
 ## [1.11.0] - 2026-12-29
 
 ### Added
