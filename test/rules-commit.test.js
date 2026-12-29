@@ -175,3 +175,21 @@ test('pull request fences close only on a valid matching delimiter', () => {
     assert.deepEqual(findings.map(f => f.rule), ['buzzword']);
   }
 });
+
+test('commit messages skip closed code fences but keep unclosed fences and trailers (#749)', () => {
+  const message = [
+    'docs: show the new error text',
+    '',
+    'The model answer was:',
+    '',
+    '```',
+    'I hope this helps!',
+    '```',
+    '',
+    'Co-Authored-By: Claude <noreply@anthropic.com>',
+  ].join('\n');
+  assert.deepEqual(ruleIds(message, ALL_RULES), ['ai-attribution']);
+  assert.deepEqual(ruleIds('docs: show text\n\nI hope this helps!', DEFAULT_RULES), ['chat-reply-commit']);
+  assert.deepEqual(ruleIds('docs: show text\n\n```\nI hope this helps!', DEFAULT_RULES), ['chat-reply-commit']);
+  assert.deepEqual(ruleIds('docs: show text\n\n~~~text\na game-changer\n~~~\n\nsupercharge retries', DEFAULT_RULES), ['buzzword']);
+});

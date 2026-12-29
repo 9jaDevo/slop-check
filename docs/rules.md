@@ -13,7 +13,8 @@ This file is full of bad examples on purpose, so the repo's own config ignores i
 
 In commit messages, the checker skips a subject copied by Git, such as
 `Revert "feat: supercharge the cache"`, `Reapply "..."`, or the title after
-`fixup!`, `squash!` or `amend!`. It also skips lines starting with `>` and
+`fixup!`, `squash!` or `amend!`. It also skips lines starting with `>`,
+text inside closed code fences (```` ``` ```` or `~~~`), and
 text inside HTML `<blockquote>` tags that are closed. It still checks the author's own words
 and trailers. For example, `revert the supercharge flag` still triggers
 `buzzword`.

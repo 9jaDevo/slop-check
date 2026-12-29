@@ -1235,11 +1235,40 @@ function withoutBlockquotes(message) {
   return text + message.slice(at);
 }
 
+function closedFenceLines(lines) {
+  const inside = new Set();
+  let open = null;
+  let pending = [];
+  for (const line of lines) {
+    const match = MARKDOWN_FENCE.exec(line.text);
+    const isClosing = open !== null && match !== null && match[1][0] === open[0]
+      && match[1].length >= open.length && match[2].trim() === '';
+    if (open === null) {
+      if (match && !(match[1][0] === '`' && match[2].includes('`'))) {
+        open = match[1];
+        pending = [line.number];
+      }
+      continue;
+    }
+    pending.push(line.number);
+    if (isClosing) {
+      for (const number of pending) inside.add(number);
+      pending = [];
+      open = null;
+    }
+  }
+  return inside;
+}
+
 function readAuthoredLines(message) {
   const [subject, ...body] = withoutBlockquotes(message).split(/\r?\n/);
   // Only the subject can be a title copied by Git.
   const ownSubject = /^(?:fixup|squash|amend)! /.test(subject) ? '' : subject.replace(/^(?:Revert|Reapply) ".*"/, '');
-  return [ownSubject, ...body].filter((line) => !line.trimStart().startsWith('>'));
+  const numbered = [ownSubject, ...body].map((text, index) => ({ number: index + 1, text }));
+  const fenced = closedFenceLines(numbered);
+  return numbered
+    .filter((line) => !fenced.has(line.number) && !line.text.trimStart().startsWith('>'))
+    .map((line) => line.text);
 }
 
 function commitRules(enabled) {
