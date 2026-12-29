@@ -898,7 +898,7 @@ function emptyBroadCatch(ctx, code, pattern) {
 }
 
 function isEmptyCatch(ctx) {
-  if (ctx.isCommentLine) {
+  if (ctx.isCommentLine || ctx.isStringLine) {
     return false;
   }
   const code = withoutStrings(ctx.text);
@@ -943,7 +943,7 @@ function isEmptyCatch(ctx) {
 }
 
 function isCatchRethrow(ctx) {
-  if (ctx.isCommentLine) {
+  if (ctx.isCommentLine || ctx.isStringLine) {
     return false;
   }
   const code = withoutStrings(ctx.text);
@@ -1407,7 +1407,7 @@ export const RULES = [
     // An example prints to show its output, so its `console.log` is the point (#73).
     appliesTo: (file) => hasCatchAndDebugRules(file) && !file.isTest && !file.isExample && !isScriptFile(file),
     check: (ctx) => {
-      if (ctx.isCommentLine) {
+      if (ctx.isCommentLine || ctx.isStringLine) {
         return false;
       }
       if (matchesAny(ctx.text, DEBUG_OUTPUT_TEXT)) {

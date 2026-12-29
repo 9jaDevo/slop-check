@@ -3,6 +3,7 @@
 import { BLOCK_LINE_STAR, PHP_EXTENSIONS, consumeHeredocLine, findHtmlCommentEnd, getBlockCommentSyntax, getComment, readBlockLine, readHtmlComments, readSlashComments, readTestCode, scanSlashBlock, trackAfterBlock, tracksMultilineStrings } from './comments.js';
 import { getLanguage, getRuleExtension, isExampleFile, isFixtureFile, isTestFile } from './languages.js';
 import { RULES, isMarkdownFile, withoutJsxTextLines } from './rules.js';
+import { readStringBlocks } from './string-blocks.js';
 
 // Very long lines are almost always minified or generated code.
 export const MAX_LINE_LENGTH = 1000;
@@ -439,7 +440,8 @@ function htmlCommentGoesOn(lines, index, wasInComment) {
 // code examples inside doc comments are not read as code. For Perl files, also
 // marks POD blocks (=word ... =cut) and lines at/after __END__ or __DATA__ as
 // documentation so code rules skip them. For Python, reads docstrings as comments.
-function readComments(lines, style, extension = '') {
+function readComments(fileLines, style, extension = '') {
+  const { lines, startsInString, stringLines } = readStringBlocks(fileLines, extension);
   const result = [];
   const isPerl = PERL_EXTENSIONS.has(extension);
   const docstring = extension === 'py' ? pythonDocstrings() : null;
@@ -473,7 +475,7 @@ function readComments(lines, style, extension = '') {
       continue;
     }
 
-    const inString = Boolean(stringState?.quote);
+    const inString = startsInString[index] || Boolean(stringState?.quote);
     const docstringLine = docstring && docstring(line, contiguous, trimmed, inString);
     if (docstringLine) {
       result.push(docstringLine);
@@ -506,6 +508,12 @@ function readComments(lines, style, extension = '') {
 
     if (block) {
       result.push({ ...readBlockLine(line.text, extension, stringState), startsInString: inString });
+      continue;
+    }
+
+    // Kept apart from `startsInString`, so code rules can skip the line also when it looks like code.
+    if (stringLines[index]) {
+      result.push({ comment: null, isCommentLine: false, isDoc: false, startsInString: true, isStringLine: true });
       continue;
     }
 
@@ -965,7 +973,7 @@ function readAddedLineData(file, info, needsCode) {
   // Unchanged lines supply lexical context, but are not passed to the rules.
   const data = readComments(lines, info.style, info.extension);
   if (needsCode) {
-    const code = readTestCode(lines, info.extension);
+    const code = readTestCode(readStringBlocks(lines, info.extension).lines, info.extension);
     const jsxCode = withoutJsxTextLines(code, info.extension);
     for (let i = 0; i < lines.length; i += 1) {
       data[i].code = code[i];

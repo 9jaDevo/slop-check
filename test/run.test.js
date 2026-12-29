@@ -389,6 +389,27 @@ test('diff modes read heredoc openers on unchanged lines', (t) => {
   }
 });
 
+test('diff modes read multi-line string openers on unchanged lines', (t) => {
+  const dir = makeRepo(t);
+  const files = [
+    ['notes.dart', "var s = '''", "''';", '//'],
+    ['notes.cpp', 'auto s = R"(', ')";', '//'],
+    ['notes.php', '<?php $s = <<<TEXT', 'TEXT;', '//'],
+    ['notes.ex', 's = """', '"""', '#'],
+  ];
+  for (const [path, open, close] of files) {
+    commitFile(dir, path, `${open}\nWelcome\n${close}\n`);
+  }
+  for (const [path, open, close, marker] of files) {
+    writeFileSync(join(dir, path), `${open}\n${marker} Let me add this for you\n${close}\n`);
+    git(dir, 'add', path);
+  }
+
+  const result = runCheck({ cwd: dir, mode: 'staged' });
+  assert.deepEqual(result.findings, []);
+  assert.equal(result.addedLines, 4);
+});
+
 // A root user can read any file, so the test cannot make one unreadable there.
 const canDenyRead = process.platform !== 'win32' && process.getuid?.() !== 0;
 
@@ -1123,10 +1144,10 @@ test('a block marker on an unchanged line skips an added line in a language with
 
 test('a marker does not change how other rules read comments in a language without string tracking (#49)', (t) => {
   const dir = makeRepo(t);
-  commitFile(dir, 'a.dart', '/*\nnotes\n*/\nclass A {}\n');
+  commitFile(dir, 'a.c', '/*\nnotes\n*/\nint a;\n');
   git(dir, 'checkout', '-q', '-b', 'feature');
-  writeFileSync(join(dir, 'a.dart'), '/*\nnotes\ndebugger;\n*/\nclass A {}\n');
-  git(dir, 'add', 'a.dart');
+  writeFileSync(join(dir, 'a.c'), '/*\nnotes\ndebugger;\n*/\nint a;\n');
+  git(dir, 'add', 'a.c');
 
   assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'branch' })), ['debug-leftover']);
   assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'staged' })), ['debug-leftover']);

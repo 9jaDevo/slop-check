@@ -307,6 +307,8 @@ In Java, Go, C#, Kotlin, Ruby, Rust and PHP it flags plain print calls
 `Console.WriteLine`, `println`, `puts`, `p`, `println!`, `eprintln!`, `echo`,
 `error_log` and similar) whose first string matches the same rule.
 For example, replace `let size = dbg!(items.len());` with `let size = items.len();`.
+Lines inside a multi-line string in Dart, C++, PHP, Elixir and Zig are text, so
+they are not flagged. `empty-catch` and `catch-rethrow` skip them too.
 
 Why: debug output in a pull request means the change was not cleaned up.
 
