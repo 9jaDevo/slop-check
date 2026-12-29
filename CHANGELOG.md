@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- The Action writes `suppressed`, `suppressed-files` and `baselined` outputs, so a workflow can tell when a pull
+  request silenced findings
+  ([#757](https://github.com/tisankanj/slop-check/pull/757), [@cxi09l](https://github.com/cxi09l)).
 - `debug-leftover` flags debugger calls in C#, Go, Dart and PowerShell, such as `Debugger.Break();` and
   `Wait-Debugger`, so a score can go up
   ([#706](https://github.com/tisankanj/slop-check/pull/706), [@binaryguru101](https://github.com/binaryguru101)).

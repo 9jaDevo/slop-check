@@ -151,7 +151,9 @@ To check an edited title or description, add `edited` to the workflow's `pull_re
 Outputs: `score`, `findings` (the number of findings), `label` (for example
 `Mostly human`) and, when `sarif-file` is set, `sarif-file` (the absolute path of the report).
 Since v1.9.0: `high`, `medium` and `low` (the number of findings of each level, without `"warn"` rules) and `passed`
-(`true` or `false`, after `max-score` and `fail-on`). Give the step an `id`, such as `id: slop`, to
+(`true` or `false`, after `max-score` and `fail-on`). Since v1.12.0: `suppressed` (findings that `slop-check-ignore`
+markers hid), `suppressed-files` (files that a `slop-check-ignore-file` marker skipped) and `baselined` (findings that
+the baseline hid, empty without a baseline). Give the step an `id`, such as `id: slop`, to
 read them in later steps as `${{ steps.slop.outputs.score }}`. A later step runs after a failed check only
 with a condition such as `if: always() && steps.slop.outputs.high > 0`. After a usage or Git error the outputs
 are empty. Pull requests from forks get a read-only token, so they get the job summary but no comment.
