@@ -53,6 +53,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- On a pull request, the Action compares a merge commit with its first parent, so commits others
+  merged into the base branch are no longer scored as part of the pull request
+  ([#580](https://github.com/tisankanj/slop-check/pull/580), [@shiwng](https://github.com/shiwng)).
 - `catch-rethrow` no longer flags a new re-raise handler when a later handler of the same `try`
   follows, even when that handler is unchanged or sits below comments
   ([#579](https://github.com/tisankanj/slop-check/pull/579), [@shiwng](https://github.com/shiwng)).

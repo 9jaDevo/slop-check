@@ -196,7 +196,7 @@ export function runCheck(options) {
     // A range names both ends, so it also works on a new branch without commits.
     if (!range) requireCommits(root);
     if (options.baseSha) {
-      base = findBaseFromSha(root, options.baseSha);
+      base = findBaseFromSha(root, options.baseSha, options.headSha);
     } else if (range) {
       base = findBase(root, range.base, range.head);
       head = commitSha(root, range.head);
