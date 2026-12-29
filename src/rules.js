@@ -446,14 +446,17 @@ const QUOTED_SECRET_NAME = `\\s*['"]${SECRET_NAME}['"]\\s*`;
 // A string that starts with an interpolation, such as `${config.secret}`, is not written in the code.
 const NON_EMPTY_STRING = '(?:\'[^\']|"(?!#\\{)[^"]|`(?!\\$\\{)[^`])';
 const PYTHON_NON_EMPTY_STRING = `(?:[bB][rR]?|[rR][bB]?|[uU])?${NON_EMPTY_STRING}`;
-const JS_ENV_SECRET = `\\bprocess\\.env(?:\\??\\.${SECRET_NAME}|(?:\\?\\.)?\\[${QUOTED_SECRET_NAME}\\])!?`;
+const NON_VITE_SECRET_NAME = `(?!VITE_)${SECRET_NAME}`;
+const JS_ENV_SECRET = `(?:\\b(?:process|Bun)\\.env(?:\\??\\.${SECRET_NAME}|(?:\\?\\.)?\\[${QUOTED_SECRET_NAME}\\])|\\bimport\\.meta\\.env(?:\\??\\.${NON_VITE_SECRET_NAME}|(?:\\?\\.)?\\[\\s*['"]${NON_VITE_SECRET_NAME}['"]\\s*\\]))!?`;
 const SECRET_FALLBACKS = [
-  // JavaScript / TypeScript: process.env.NAME || 'x', process.env.NAME as string || 'x'
+  // JavaScript / TypeScript: process.env.NAME || 'x', Bun.env.NAME || 'x', import.meta.env.NAME || 'x'
   new RegExp(`${JS_ENV_SECRET}(?:\\s+(?:as|[|&])\\s*[^\\s,|&;()]+)*\\s*(?:\\|\\||\\?\\?)=?\\s*${NON_EMPTY_STRING}`, 'g'),
   // Parenthesized TypeScript cast: (process.env.NAME as string) || 'x', (<string>process.env.NAME) || 'x'
   new RegExp(`(?<![\\w$.\\])]|[^=]>)\\(\\s*(?:<[^<>()\\n]+>\\s*)?${JS_ENV_SECRET}(?:\\s+as\\s+[^()\\n]+)?\\)!?\\s*(?:\\|\\||\\?\\?)=?\\s*${NON_EMPTY_STRING}`, 'g'),
   // Unparenthesized TypeScript prefix cast: <string>process.env.NAME || 'x'
   new RegExp(`(?<![\\w$.])<[^<>()\\n]+>\\s*${JS_ENV_SECRET}\\s*(?:\\|\\||\\?\\?)=?\\s*${NON_EMPTY_STRING}`, 'g'),
+  // Deno: Deno.env.get('NAME') ?? 'x'
+  new RegExp(`\\bDeno\\.env\\.get\\(${QUOTED_SECRET_NAME}\\)\\s*(?:\\|\\||\\?\\?)\\s*${NON_EMPTY_STRING}`, 'g'),
   // Python: os.getenv('NAME', 'x'), os.getenv('NAME', b'x'), os.environ.get('NAME') or 'x'
   new RegExp(`\\b(?:environ\\.get|getenv)\\(${QUOTED_SECRET_NAME}(?:,\\s*(?:default\\s*=\\s*)?|\\)\\s*or\\s+)${PYTHON_NON_EMPTY_STRING}`, 'g'),
   // Ruby: ENV.fetch('NAME', 'x'), ENV.fetch('NAME') { 'x' }, ENV['NAME'] || 'x'
@@ -466,7 +469,7 @@ const DESTRUCTURED_SECRET_BINDING = new RegExp(
   `^(?:${SECRET_NAME}|\\[${QUOTED_SECRET_NAME}\\])(?:\\s*:\\s*[A-Za-z_$][\\w$]*)?\\s*=\\s*${NON_EMPTY_STRING}`,
 );
 // Most lines do not read the environment. This check first keeps the rule fast.
-const READS_ENVIRONMENT = /process\??\.env|environ|getenv|ENV/;
+const READS_ENVIRONMENT = /(?:process|Bun|import\.meta|Deno)\??\.env|environ|getenv|ENV/;
 const SECRET_FALLBACK_EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'vue', 'svelte', 'astro', 'py', 'rb'];
 
 // False when `index` is in a comment or in the text of a string, so a message that only names the

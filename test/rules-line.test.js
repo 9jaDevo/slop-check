@@ -1917,6 +1917,16 @@ describe('secret-fallback', () => {
     assertClean('secret-fallback', 'd.py', "k = os.getenv('SECRET_KEY', b'')");
     assertClean('secret-fallback', 'd.py', "k = os.getenv('PASSWORD_MIN_LENGTH', b'8')");
   });
+  test('flags Deno.env.get, Bun.env and non-VITE import.meta.env fallbacks (#760)', () => {
+    assertFlags('secret-fallback', 'a.ts', 'const a = Deno.env.get("JWT_SECRET") ?? "dev-secret";');
+    assertFlags('secret-fallback', 'a.ts', 'const b = Bun.env.JWT_SECRET || "dev-secret";');
+    assertFlags('secret-fallback', 'a.ts', 'const c = import.meta.env.JWT_SECRET || "dev-secret";');
+    assertFlags('secret-fallback', 'a.ts', 'const d = process.env.JWT_SECRET || "dev-secret";');
+    assertClean('secret-fallback', 'a.ts', 'const e = import.meta.env.VITE_API_KEY || "public-key";');
+    assertClean('secret-fallback', 'a.ts', 'const f = Deno.env.get("PORT") ?? "3000";');
+    assertClean('secret-fallback', 'a.ts', 'const g = Bun.env.NODE_ENV || "development";');
+    assertClean('secret-fallback', 'a.ts', 'const h = import.meta.env.MODE || "development";');
+  });
   test('reads a 10,000-character line quickly (#427)', () => {
     const rule = RULES.find((entry) => entry.id === 'secret-fallback');
     const file = { extension: 'ts', isTest: false, isExample: false };
