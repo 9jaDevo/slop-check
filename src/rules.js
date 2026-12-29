@@ -488,6 +488,13 @@ const DESTRUCTURED_SECRET_BINDING = new RegExp(
 );
 // Most lines do not read the environment. This check first keeps the rule fast.
 const READS_ENVIRONMENT = /(?:process|Bun|import\.meta|Deno)\??\.env|environ|getenv|ENV|\b(?:env(?:\.str)?|config)\(/;
+// A formatter can wrap a fallback onto the next line, with the operator that
+// joins them at the end of this line or at the start of the next one (#734).
+const WRAPPED_FALLBACK_OPERATOR = /(?:\|\||\?\?)=?\s*$/;
+const LEADING_FALLBACK_OPERATOR = /^\s*(?:\|\||\?\?)=?\s*/;
+const NEXT_LINE_FALLBACK = new RegExp(`^\\s*(?:(?:\\|\\||\\?\\?)=?\\s*)?${NON_EMPTY_STRING}`);
+const ENV_SECRET_ANYWHERE = new RegExp(JS_ENV_SECRET, 'g');
+const ENV_SECRET_AT_END = new RegExp(`${JS_ENV_SECRET}\\)?\\s*$`);
 const SECRET_FALLBACK_EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'vue', 'svelte', 'astro', 'py', 'rb'];
 
 // False when `index` is in a comment or in the text of a string, so a message that only names the
@@ -698,7 +705,31 @@ function hasSecretFallback(ctx) {
       }
     }
   }
-  return isJs && hasDestructuredSecretFallback(ctx.text, ctx.startsInString);
+  return (isJs && hasDestructuredSecretFallback(ctx.text, ctx.startsInString)) || isWrappedSecretFallback(ctx);
+}
+
+// isWrappedSecretFallback reports whether the fallback of a secret read from the
+// environment sits on the next added line, where a formatter put it (#734). The
+// operator ends this line, or it starts the next one.
+function isWrappedSecretFallback(ctx) {
+  if (!ctx.next || !JAVASCRIPT_EXTENSIONS.includes(ctx.file.extension)) {
+    return false;
+  }
+  const isCodeAt = createCodeReader(ctx.text, '//', ctx.startsInString);
+  let readsEnv = false;
+  for (const match of ctx.text.matchAll(ENV_SECRET_ANYWHERE)) {
+    if (isCodeAt(match.index)) {
+      readsEnv = true;
+      break;
+    }
+  }
+  if (!readsEnv) {
+    return false;
+  }
+  if (WRAPPED_FALLBACK_OPERATOR.test(ctx.text)) {
+    return NEXT_LINE_FALLBACK.test(ctx.next.text);
+  }
+  return LEADING_FALLBACK_OPERATOR.test(ctx.next.text) && ENV_SECRET_AT_END.test(ctx.text);
 }
 
 // Text symbols count only when explicitly followed by the emoji variation selector.
@@ -1811,7 +1842,15 @@ export const RULES = [
         && (ctx.isMarkup || !JAVASCRIPT_EXTENSIONS.includes(ctx.blockExtension))) {
         return false;
       }
-      return !ctx.isCommentLine && hasSecretFallback(ctx) && !isPlaceholderValue(ctx.text);
+      if (ctx.isCommentLine || !hasSecretFallback(ctx)) {
+        return false;
+      }
+      // A wrapped fallback is judged by its own line, so a wrapped placeholder
+      // stays clean (#734).
+      if (isPlaceholderValue(ctx.text)) {
+        return false;
+      }
+      return !(isWrappedSecretFallback(ctx) && isPlaceholderValue(ctx.next.text));
     },
   },
   {
