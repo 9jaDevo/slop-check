@@ -8,7 +8,7 @@ import { tracksMultilineStrings } from './comments.js';
 import { enabledRules, globMatches, isIgnored, loadConfig, warnRules } from './config.js';
 import { parseDiff } from './diff.js';
 import { hasGeneratedHeader, hasGoGeneratedHeader } from './generated.js';
-import { commitSha, defaultBaseRef, findBase, findBaseFromSha, findRepoRoot, getAllFiles, getBranchPaths, getCommentPrefix, getCommitFiles, getCommits, getDiffText, getStagedPaths, getUntrackedFiles, isOverSizeLimit, linguistIgnoredPaths, parseRange, readCommitMessage, readSourceLines, requireCommits, SlopCheckError } from './git.js';
+import { commitSha, defaultBaseRef, findBase, findBaseFromSha, findRepoRoot, getAllFiles, getBranchPaths, getCommentPrefix, getCommitFiles, getCommits, getDiffText, getStagedPaths, getUntrackedFiles, isOverSizeLimit, linguistIgnoredPaths, MAX_READ_BYTES, parseRange, readCommitMessage, readFilesAtRevision, readSourceLines, requireCommits, SlopCheckError } from './git.js';
 import { getExtension, getLanguage, getRuleExtension } from './languages.js';
 import { changedCells, readNotebook } from './notebooks.js';
 import { scoreFindings } from './score.js';
@@ -38,6 +38,19 @@ function headerLines(root, file) {
   } catch {
     return topLines(file.lines);
   }
+}
+
+function readFromDisk(root, paths, scanStats) {
+  const files = new Map();
+  for (const path of paths) {
+    const lines = readSourceLines(root, path);
+    if (lines) {
+      files.set(path, lines);
+    } else if (isOverSizeLimit(root, path)) {
+      scanStats.skippedLarge += 1;
+    }
+  }
+  return files;
 }
 
 function countScannedLines(files) {
@@ -187,14 +200,9 @@ export function runCheck(options) {
     files = parseDiff(getDiffText(root, { mode: 'staged' }))
       .filter((file) => !isNotebook(file.path) && isChecked(file.path));
     if (readsNotebooks) {
-      for (const path of getStagedPaths(root)) {
-        if (!isNotebook(path) || !isChecked(path)) continue;
-        const lines = readSourceLines(root, path, ':0');
-        if (lines) {
-          files.push({ path, lines });
-        } else if (isOverSizeLimit(root, path, ':0')) {
-          scanStats.skippedLarge += 1;
-        }
+      const paths = getStagedPaths(root).filter((path) => isNotebook(path) && isChecked(path));
+      for (const [path, lines] of readFilesAtRevision(root, ':0', paths, { stats: scanStats })) {
+        files.push({ path, lines });
       }
     }
   } else {
@@ -225,17 +233,19 @@ export function runCheck(options) {
     if (readsNotebooks) {
       const baseSha = base ? base.sha : null;
       const revision = range ? head : options.committedOnly ? 'HEAD' : null;
-      for (const { path, basePath } of getBranchPaths(root, baseSha, revision)) {
-        if (!isNotebook(path) || !isChecked(path)) continue;
-        const lines = readSourceLines(root, path, revision);
-        if (lines) {
-          // The base copy is only compared, and it can be over the limit when this change cleared its outputs.
-          const baseLines = basePath && readSourceLines(root, basePath, baseSha || 'HEAD', Infinity);
-          const baseCells = baseLines ? readNotebook(basePath, baseLines).files : null;
-          files.push({ path, lines, baseCells: baseCells || [] });
-        } else if (isOverSizeLimit(root, path, revision)) {
-          scanStats.skippedLarge += 1;
-        }
+      const notebooks = getBranchPaths(root, baseSha, revision).filter(({ path }) => isNotebook(path) && isChecked(path));
+      const heads = revision
+        ? readFilesAtRevision(root, revision, notebooks.map(({ path }) => path), { stats: scanStats })
+        : readFromDisk(root, notebooks.map(({ path }) => path), scanStats);
+      const basePaths = notebooks.filter(({ path, basePath }) => basePath && heads.has(path)).map(({ basePath }) => basePath);
+      // The base copy is only compared, and it can be over the limit when this change cleared its outputs.
+      const bases = readFilesAtRevision(root, baseSha || 'HEAD', basePaths, {
+        maxBytes: MAX_READ_BYTES,
+        read: (path, lines) => readNotebook(path, lines).files,
+      });
+      for (const { path, basePath } of notebooks) {
+        if (!heads.has(path)) continue;
+        files.push({ path, lines: heads.get(path), baseCells: bases.get(basePath) || [] });
       }
     }
     // A branch run reads the diff, so a file that was never added was not checked at all.
@@ -252,8 +262,7 @@ export function runCheck(options) {
   }
 
   // A staged check scores the index and the Action or a range scores commits, so those copies
-  // are read and not the files on disk. That is one git call per file, and both the header
-  // check and the rules need the text, so it is kept.
+  // are read and not the files on disk. Both the header check and the rules need the text.
   let revision = null;
   if (options.mode === 'staged') {
     revision = ':0';
@@ -264,13 +273,8 @@ export function runCheck(options) {
   }
   const marked = isStdin || isStdinFile ? new Set() : linguistIgnoredPaths(root, files.map(file => file.path), revision);
   files = files.filter(file => !marked.has(file.path));
-  const sources = new Map();
-  const readAtRevision = (path) => {
-    if (!sources.has(path)) {
-      sources.set(path, readSourceLines(root, path, revision));
-    }
-    return sources.get(path);
-  };
+  const sourcePaths = files.map((file) => file.path).filter((path) => !isNotebook(path));
+  const sources = revision ? readFilesAtRevision(root, revision, sourcePaths) : new Map();
 
   // Many generated files are named by a comment line, not by their path, so the skip comes after
   // the paths are known and the header has been read (#152, #262).
@@ -282,7 +286,7 @@ export function runCheck(options) {
     }
     let lines = topLines(file.lines);
     if (revision) {
-      lines = (readAtRevision(file.path) || lines).slice(0, HEADER_LINES);
+      lines = (sources.get(file.path) || lines).slice(0, HEADER_LINES);
     } else if (options.mode !== 'all' && !isStdin && !isStdinFile) {
       lines = headerLines(root, file);
     }
@@ -341,7 +345,8 @@ export function runCheck(options) {
     if (isStdinFile) {
       wholeFile = file.lines;
     } else if (options.mode !== 'all' && !isStdin) {
-      wholeFile = revision ? readAtRevision(file.path) : readSourceLines(root, file.path);
+      // Only context for the changed lines: without it they are read on their own.
+      wholeFile = revision ? sources.get(file.path) ?? null : readSourceLines(root, file.path);
     }
     if (unusedIgnores) collectUnusedIgnores(file.path, [{ ...file, fenceKnown: true }]);
     // Without the whole file (--stdin) a fence opened above the diff is unseen, so Markdown fences are unknown.
