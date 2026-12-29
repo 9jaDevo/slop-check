@@ -25,6 +25,9 @@ function describeScope(result) {
   if (result.mode === 'stdin') {
     return 'diff from stdin';
   }
+  if (result.mode === 'stdin-file') {
+    return 'file from stdin';
+  }
   if (result.mode === 'commit-msg') {
     return 'commit message';
   }
@@ -164,11 +167,12 @@ export function formatText(result, options) {
   const counts = result.mode === 'commit-msg'
     ? `${result.addedLines} ${lineWord}`
     : `${result.files} ${fileWord}, ${result.addedLines} ${lineWord}`;
-  const out = [`slop-check  ${describeScope(result)}  ${counts}`, ''];
+  const scope = options.rowFor ? escapeLinkText(describeScope(result)) : describeScope(result);
+  const out = [`slop-check  ${scope}  ${counts}`, ''];
 
   if (result.addedLines === 0 && result.findings.length === 0) {
     // The Action, --stdin and --commit-msg have no --all mode to suggest (#91, #193, #45).
-    const showAllHint = options.allHint !== false && result.mode !== 'stdin' && result.mode !== 'commit-msg';
+    const showAllHint = options.allHint !== false && result.mode !== 'stdin' && result.mode !== 'stdin-file' && result.mode !== 'commit-msg';
     out.push(showAllHint ? 'Nothing to check. Use --all to check every tracked file.' : 'Nothing to check.');
     out.push(...baselineNote(result));
     if (result.ignoredFiles > 0) {
@@ -188,6 +192,8 @@ export function formatText(result, options) {
   if (result.findings.length > 0) {
     if (options.stats) {
       out.push(...formatStats(result.findings));
+    } else if (options.rowFor) {
+      out.push(...linkedFindingLines(result.findings, options.rowFor));
     } else {
       appendFindings(out, result.findings, useColor);
     }
@@ -233,13 +239,14 @@ function appendFindings(out, findings, useColor) {
   }
 
   let currentCommit = null;
-  for (const finding of findings.filter((item) => item.commit)) {
-    if (finding.commit !== currentCommit) {
+  for (const finding of findings.filter((item) => item.commit || item.heading)) {
+    const heading = finding.heading || `commit ${finding.commit}`;
+    if (heading !== currentCommit) {
       if (currentFile !== null || currentCommit !== null) {
         out.push('');
       }
-      out.push(paint(`commit ${finding.commit}`, 'bold', useColor));
-      currentCommit = finding.commit;
+      out.push(paint(heading, 'bold', useColor));
+      currentCommit = heading;
     }
     out.push(findingRow('    ', finding, useColor));
   }
@@ -405,6 +412,51 @@ export function formatSarif(result, options = {}) {
   return `${JSON.stringify(log, null, 2)}\n`;
 }
 
+function xmlEscape(value) {
+  return String(value)
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\uD800-\uDFFF\uFFFE\uFFFF]/gu, '\uFFFD')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+// One test case per file with findings and one per commit with findings. A file
+// with several findings holds one <failure> for each, so CI servers show every rule.
+// A `"warn"` finding never fails a run, so it goes in <system-out>.
+export function formatJunit(result) {
+  const files = new Map();
+  const commits = new Map();
+  for (const finding of result.findings) {
+    const groups = finding.file ? files : commits;
+    const key = finding.file ?? finding.commit;
+    if (!key) continue;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(finding);
+  }
+  const cases = [];
+  let failed = 0;
+  for (const [name, findings] of [...files, ...[...commits].map(([commit, found]) => [`commit ${commit}`, found])]) {
+    const failures = [];
+    const warnings = [];
+    for (const finding of findings) {
+      const cell = finding.cell ? `:${finding.cell}` : '';
+      const where = finding.file ? `${finding.file}${cell}:${finding.line ?? 1} ` : `${name}: `;
+      const text = xmlEscape(`${where}${finding.rule}: ${finding.message}`);
+      if (finding.level === 'warn') {
+        warnings.push(text);
+      } else {
+        failures.push(`<failure type="${xmlEscape(finding.rule)}" message="${xmlEscape(finding.message)}">${text}</failure>`);
+      }
+    }
+    failed += failures.length > 0 ? 1 : 0;
+    const output = warnings.length > 0 ? `<system-out>${warnings.join('\n')}</system-out>` : '';
+    cases.push(`<testcase name="${xmlEscape(name)}" classname="slop-check">${failures.join('')}${output}</testcase>`);
+  }
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="slop-check" tests="${cases.length}" failures="${failed}">${cases.join('')}</testsuite>\n`;
+}
+
 export function formatJson(result, options = {}) {
   const maxScore = options.maxScore ?? null;
   const failOn = options.failOn ?? null;
@@ -435,7 +487,7 @@ export function formatJson(result, options = {}) {
 const MAX_REPORT_LENGTH = 60000;
 
 // A fence longer than any backtick run in the text, so file names cannot close it.
-function codeFence(text) {
+export function codeFence(text) {
   let longest = 0;
   for (const run of text.match(/`+/g) || []) {
     longest = Math.max(longest, run.length);
@@ -443,8 +495,15 @@ function codeFence(text) {
   return '`'.repeat(Math.max(3, longest + 1));
 }
 
+function defaultFindingRow(finding) {
+  const place = finding.cell ? ` cell ${finding.cell}, line ${finding.line}` : `:${finding.line}`;
+  const location = finding.file ? `${finding.file}${place}` : (finding.heading || `commit ${finding.commit}`);
+  const prefix = finding.level === 'warn' ? '[warn] ' : '';
+  return `${location}  ${finding.rule}  ${prefix}${finding.message}`;
+}
+
 function shortenReport(result, fullReport, {
-  limit = MAX_REPORT_LENGTH, size = (text) => text.length, countOmitted = false,
+  limit = MAX_REPORT_LENGTH, size = (text) => text.length, countOmitted = false, rowFor = null,
 } = {}) {
   const { findings } = result;
   function footer(shown) {
@@ -457,10 +516,7 @@ function shortenReport(result, fullReport, {
   let remaining = limit - size(lines.join('\n')) - 1 - footerSize;
   let shown = 0;
   for (const finding of [...findings].sort((a, b) => (a.level === 'warn') - (b.level === 'warn') || b.weight - a.weight)) {
-    const place = finding.cell ? ` cell ${finding.cell}, line ${finding.line}` : `:${finding.line}`;
-    const location = finding.file ? `${finding.file}${place}` : `commit ${finding.commit}`;
-    const prefix = finding.level === 'warn' ? '[warn] ' : '';
-    const row = `${location}  ${finding.rule}  ${prefix}${finding.message}`;
+    const row = rowFor ? rowFor(finding) : defaultFindingRow(finding);
     const rowSize = size(row) + 1;
     if (rowSize > remaining) {
       break;
@@ -469,8 +525,53 @@ function shortenReport(result, fullReport, {
     remaining -= rowSize;
     shown += 1;
   }
+  if (rowFor) {
+    lines.push('');
+  }
   lines.push(footer(shown));
   return lines.join('\n');
+}
+
+function escapeLinkText(value) {
+  return String(value)
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/`/g, '&#96;')
+    .replace(/\[/g, '&#91;')
+    .replace(/\]/g, '&#93;')
+    .replace(/[\\*_~]/g, '\\$&');
+}
+
+function findingLink(linkBase, finding) {
+  const base = linkBase.endsWith('/') ? linkBase : `${linkBase}/`;
+  const path = finding.file
+    .split('/')
+    .map((part) => encodeURIComponent(part).replace(/[()]/g, (ch) => (ch === '(' ? '%28' : '%29')))
+    .join('/');
+  const line = finding.line ?? 1;
+  const plain = /\.(?:md|markdown|mdx)$/i.test(finding.file) ? '?plain=1' : '';
+  return `${base}${path}${plain}#L${line}`;
+}
+
+function linkedFindingRow(finding, linkBase) {
+  const warn = finding.level === 'warn' ? '[warn] ' : '';
+  if (!finding.file) {
+    return `- ${finding.heading || `commit ${finding.commit}`}: ${finding.rule}: ${warn}${finding.message}`;
+  }
+  const place = finding.cell ? ` cell ${finding.cell}, line ${finding.line}` : `:${finding.line}`;
+  return `- [${escapeLinkText(`${finding.file}${place}`)}](${findingLink(linkBase, finding)}) ${finding.rule}: ${warn}${finding.message}`;
+}
+
+function linkedFindingLines(findings, rowFor) {
+  const fileFindings = findings.filter((finding) => finding.file);
+  fileFindings.sort(byFileThenLine);
+  const lines = fileFindings.map(rowFor);
+  for (const finding of findings.filter((item) => item.commit || item.heading)) {
+    lines.push(rowFor(finding));
+  }
+  return lines;
 }
 
 function ruleDocLinks(findings, docsUrl) {
@@ -478,21 +579,31 @@ function ruleDocLinks(findings, docsUrl) {
   return rules.map((rule) => `[\`${rule}\`](${docsUrl}#${encodeURIComponent(rule)})`).join(', ');
 }
 
-function renderMarkdown(result, text, options, fence = codeFence(text)) {
+function renderMarkdown(result, text, options, fence) {
   const version = options.version;
   const docsUrl = options.docsUrl ?? (version ? `${REPO_URL}/blob/v${version}/docs/rules.md` : `${REPO_URL}/blob/main/docs/rules.md`);
   const lines = [];
   if (options.marker) {
     lines.push(options.marker);
+    if (options.scoreMarker) {
+      lines.push(options.scoreMarker);
+    }
   }
-  lines.push(
-    `### Slop score: ${result.score}/100 (${result.label})`,
-    '',
-    `${fence}text`,
-    text.trimEnd(),
-    fence,
-    '',
-  );
+  const previous = options.previousScore;
+  const was = Number.isInteger(previous) && previous >= 0 && previous <= 100 && previous !== result.score
+    ? `, was ${previous}`
+    : '';
+  lines.push(`### Slop score: ${result.score}/100 (${result.label})${was}`, '');
+  const failed = [];
+  if (options.scoreLimitHit) failed.push(`\`max-score ${options.maxScore}\``);
+  if (options.failOnHit) failed.push(`\`fail-on ${options.failOn}\``);
+  if (failed.length) lines.push(`Failed ${failed.join(' and ')}.`, '');
+  if (options.configChanged) lines.push('This pull request changes the slop-check config.', '');
+  if (fence) {
+    lines.push(`${fence}text`, text.trimEnd(), fence, '');
+  } else {
+    lines.push(text.trimEnd(), '');
+  }
   if (result.findings.length > 0) {
     lines.push(`Rules: ${ruleDocLinks(result.findings, docsUrl)}`, '');
   }
@@ -503,20 +614,25 @@ function renderMarkdown(result, text, options, fence = codeFence(text)) {
 // The PR comment and `--format markdown` keep their character limit. The
 // Action's job summary instead has a byte limit for the whole Markdown report.
 export function formatMarkdown(result, options = {}) {
-  const fullText = formatText(result, { color: false, allHint: false, badgeHint: false });
   const fullReport = options.fullReport ?? 'in the text output';
+  // Links do not work inside a code block, so a report with links has no fence.
+  const rowFor = options.linkBase && result.findings.length > 0
+    ? (finding) => linkedFindingRow(finding, options.linkBase)
+    : null;
+  const fullText = formatText(result, { color: false, allHint: false, badgeHint: false, rowFor });
+  const render = (text, fenceText = text) => renderMarkdown(result, text, options, rowFor ? '' : codeFence(fenceText));
   if (options.maxBytes !== undefined) {
-    const full = renderMarkdown(result, fullText, options);
+    const full = render(fullText);
     if (Buffer.byteLength(full) <= options.maxBytes) return full;
     // The fence for the full text is at least as long as the shortened one.
     // Reserve its size and the other Markdown parts before selecting rows.
-    const overhead = Buffer.byteLength(renderMarkdown(result, '', options, codeFence(fullText)));
+    const overhead = Buffer.byteLength(render('', fullText));
     const text = shortenReport(result, fullReport, {
-      limit: options.maxBytes - overhead, size: Buffer.byteLength, countOmitted: true,
+      limit: options.maxBytes - overhead, size: Buffer.byteLength, countOmitted: true, rowFor,
     });
-    return renderMarkdown(result, text, options);
+    return render(text);
   }
 
-  const text = fullText.length > MAX_REPORT_LENGTH ? shortenReport(result, fullReport) : fullText;
-  return renderMarkdown(result, text, options);
+  const text = fullText.length > MAX_REPORT_LENGTH ? shortenReport(result, fullReport, { rowFor }) : fullText;
+  return render(text);
 }

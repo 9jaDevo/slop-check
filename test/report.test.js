@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatAnnotations, formatText, formatJson, formatGitlab, formatMarkdown, formatSarif } from '../src/report.js';
+import { formatAnnotations, formatText, formatJson, formatGitlab, formatJunit, formatMarkdown, formatSarif } from '../src/report.js';
 
 const RESULT = {
   base: 'origin/main',
@@ -17,6 +17,46 @@ const RESULT = {
     { rule: 'buzzword', weight: 1, message: 'Marketing words where plain words would do.', file: 'README.md', line: 3 },
   ],
 };
+
+test('JUnit report has one test case per file and commit with one failure per finding (#375)', () => {
+  const xml = formatJunit(RESULT);
+  assert.match(xml, /^<\?xml version="1.0" encoding="UTF-8"\?>\n<testsuite name="slop-check" tests="3" failures="3">/);
+  assert.match(xml, /<testcase name="src\/user\.js" classname="slop-check"><failure type="empty-catch" message="Error swallowed\. Log it, handle it, or let it throw\.">src\/user\.js:57 empty-catch: Error swallowed\. Log it, handle it, or let it throw\.<\/failure><failure type="restating-comment"/);
+  assert.match(xml, /<testcase name="README\.md" classname="slop-check"><failure type="buzzword"/);
+  assert.match(xml, /<testcase name="commit abc1234" classname="slop-check"><failure type="em-dash"/);
+});
+
+test('JUnit report escapes XML characters and control characters (#375)', () => {
+  const xml = formatJunit({
+    ...RESULT,
+    findings: [{ rule: 'empty-catch', weight: 5, message: 'a & <b> "c" \u0001', file: 'a&<b>.js', line: 2 }],
+  });
+  assert.match(xml, /name="a&amp;&lt;b&gt;\.js"/);
+  assert.match(xml, /message="a &amp; &lt;b&gt; &quot;c&quot; \uFFFD"/);
+  assert.doesNotMatch(xml, /\u0001/);
+});
+
+test('JUnit report replaces invalid XML characters without losing supplementary Unicode', () => {
+  const xml = formatJunit({
+    ...RESULT,
+    findings: [{ rule: 'debug-leftover', file: 'a\uFFFE\uFFFF\u{1F642}.js', line: 1, message: 'x\uD800y' }],
+  });
+  assert.match(xml, /name="a\uFFFD\uFFFD\u{1F642}\.js"/u);
+  assert.match(xml, /message="x\uFFFDy"/);
+  assert.doesNotMatch(xml, /[\uD800-\uDFFF\uFFFE\uFFFF]/u);
+});
+
+test('JUnit report does not fail a test case for warnings (#375)', () => {
+  const warning = { ...RESULT.findings[2], level: 'warn' };
+  const xml = formatJunit({ ...RESULT, findings: [RESULT.findings[0], warning, { ...warning, file: 'src/new.js' }] });
+  assert.match(xml, /tests="2" failures="1">/);
+  assert.match(xml, /<testcase name="src\/new\.js" classname="slop-check"><system-out>src\/new\.js:42 restating-comment: [^<]+<\/system-out><\/testcase>/);
+});
+
+test('JUnit report with no findings is a valid empty suite (#375)', () => {
+  const xml = formatJunit({ ...RESULT, findings: [] });
+  assert.match(xml, /<testsuite name="slop-check" tests="0" failures="0"><\/testsuite>/);
+});
 
 test('text report lists files in path order, lines in order, then commits', () => {
   const text = formatText(RESULT, { color: false });
@@ -235,6 +275,18 @@ test('baseline count survives a shortened Markdown report', () => {
   assert.match(md, /2000 high, 0 medium, 0 low\./);
 });
 
+test('failed limits survive both ways of shortening Markdown', () => {
+  const result = { ...RESULT, findings: Array(2000).fill(RESULT.findings[0]) };
+  const limits = { maxScore: 0, scoreLimitHit: true, failOn: 'medium', failOnHit: true };
+  const summary = formatMarkdown(result, { ...limits, maxBytes: 1000 });
+  assert.ok(Buffer.byteLength(summary) <= 1000);
+  for (const report of [formatMarkdown(result, limits), summary]) {
+    assert.match(report, /report cut short/);
+    assert.match(report, /max-score 0.*fail-on medium/);
+  }
+  assert.equal(formatMarkdown(RESULT, { maxScore: 7, failOn: null }), formatMarkdown(RESULT));
+});
+
 test('markdown summary preserves the complete report beyond the comment limit', () => {
   const findings = Array.from({ length: 2000 }, (_, index) => ({ ...RESULT.findings[0], line: index + 1 }));
   const md = formatMarkdown({ ...RESULT, findings }, { maxBytes: 1024 * 1024 - 1 });
@@ -329,4 +381,62 @@ test('warn findings are marked across text, JSON, GitLab, SARIF, annotations, Ma
     { rule: 'restating-comment', findings: 1, files: 1 },
   ]);
   assert.match(formatText(mixed, { color: false, stats: true }), /^empty-catch \[1 warn\]\s+1\s+1$/m);
+});
+
+test('linked Markdown points each finding at its line and encodes the path (#392)', () => {
+  const result = {
+    ...RESULT,
+    findings: [
+      { ...RESULT.findings[0], file: 'docs/a b#1.md', line: 1 },
+      { ...RESULT.findings[0], file: 'src/user.js', line: 57 },
+    ],
+  };
+  const md = formatMarkdown(result, { linkBase: 'https://github.com/owner/repo/blob/abc123/' });
+  assert.ok(md.includes('- [docs/a b#1.md:1](https://github.com/owner/repo/blob/abc123/docs/a%20b%231.md?plain=1#L1) empty-catch:'));
+  assert.ok(md.includes('- [src/user.js:57](https://github.com/owner/repo/blob/abc123/src/user.js#L57) empty-catch:'));
+  assert.doesNotMatch(md, /```text/);
+});
+
+test('linked Markdown escapes file names so they cannot add links or HTML (#392)', () => {
+  const evil = {
+    ...RESULT,
+    findings: [{ ...RESULT.findings[0], file: 'a](https://evil.test) <img src=x>.js', line: 1 }],
+  };
+  const md = formatMarkdown(evil, { linkBase: 'https://github.com/owner/repo/blob/abc123/' });
+  assert.ok(!md.includes('<img'));
+  assert.ok(!md.includes('](https://evil.test)'));
+  assert.ok(md.includes('a&#93;(https://evil.test) &lt;img src=x&gt;.js:1'));
+});
+
+test('linked Markdown stays under the byte limit and keeps high findings first (#392)', () => {
+  const findings = [
+    ...Array.from({ length: 200 }, (_, index) => ({ ...RESULT.findings[2], file: `src/low-${index}.js`, line: index + 1 })),
+    { ...RESULT.findings[0], file: 'src/high.js', line: 1 },
+  ];
+  const md = formatMarkdown({ ...RESULT, findings }, {
+    linkBase: 'https://github.com/owner/repo/blob/abc123/',
+    maxBytes: 2000,
+  });
+  assert.ok(Buffer.byteLength(md) <= 2000);
+  assert.match(md, /report cut short/);
+  assert.ok(md.includes('[src/high.js:1]'));
+  assert.ok(md.indexOf('[src/high.js:1]') < md.indexOf('[src/low-0.js:1]'));
+});
+
+test('linked Markdown keeps the previous score, the failed limits and the config line (#392)', () => {
+  const md = formatMarkdown(RESULT, {
+    linkBase: 'https://github.com/owner/repo/blob/abc123/',
+    previousScore: 30, scoreLimitHit: true, maxScore: 5, configChanged: true,
+  });
+  assert.match(md, /^### Slop score: 7\/100 \(Mostly human\), was 30$/m);
+  assert.match(md, /^Failed `max-score 5`\.$/m);
+  assert.match(md, /^This pull request changes the slop-check config\.$/m);
+  assert.match(md, /^- commit abc1234: em-dash:/m);
+});
+
+test('linked Markdown shows underscores and stars in a file name as they are (#392)', () => {
+  const findings = [{ ...RESULT.findings[0], file: 'src/__init__.py' }, { ...RESULT.findings[0], file: 'a *b* ~~c~~.js' }];
+  const md = formatMarkdown({ ...RESULT, findings }, { linkBase: 'https://github.com/owner/repo/blob/abc123/' });
+  assert.ok(md.includes('- [src/\\_\\_init\\_\\_.py:57](https://github.com/owner/repo/blob/abc123/src/__init__.py#L57)'));
+  assert.ok(md.includes('- [a \\*b\\* \\~\\~c\\~\\~.js:57]('));
 });

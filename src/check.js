@@ -596,6 +596,28 @@ function readLookahead(lines, comments, index) {
   return result;
 }
 
+// How far to look below a line for code, so a long block of comments stays cheap to read.
+const MAX_LOOKAHEAD_SCAN = 100;
+
+// The next lines that hold code, skipping blank and comment lines. A catch or
+// except handler can sit below a long comment (#447).
+function readLookaheadCode(lines, comments, index) {
+  const result = [];
+  let expected = lines[index].number + 1;
+  const end = Math.min(lines.length, index + 1 + MAX_LOOKAHEAD_SCAN);
+  for (let i = index + 1; i < end && result.length < LOOKAHEAD_LINES; i += 1) {
+    if (lines[i].number !== expected) {
+      break;
+    }
+    expected += 1;
+    if (lines[i].text.trim() === '' || comments[i]?.isCommentLine) {
+      continue;
+    }
+    result.push({ number: lines[i].number, text: lines[i].text, ...comments[i] });
+  }
+  return result;
+}
+
 const RUST_TEST_ATTR = /^#\[(?:cfg\(test\)\]|(?:[A-Za-z_][A-Za-z0-9_]*::)*test\s*(?:\(|\]))/;
 
 // Blanks Rust string and char literals and cuts a line comment, so only real braces are
@@ -743,6 +765,8 @@ function readPhpDebugWrappers(file, info, comments) {
 // are read (#48).
 const MARKUP_STYLES = new Set(['html', 'sfc']);
 const MARKUP = { style: 'html', extension: 'html', isMarkup: true };
+// One object for the whole block, since lines are read together when they share a section.
+const FRONTMATTER = { style: 'slash', extension: 'ts', isMarkup: false };
 // The `>` may sit on a later line when the attributes wrap.
 const SECTION_TAG = /<(script|style)(?=[\s>/]|$)([^>]*)(>?)/i;
 const SCRIPT_LANGS = new Set(['ts', 'tsx', 'jsx']);
@@ -751,14 +775,15 @@ const SCRIPT_LANGS = new Set(['ts', 'tsx', 'jsx']);
 const SCRIPT_TYPE = /\btype\s*=\s*["']?([\w/+.-]+)/i;
 const JAVASCRIPT_TYPES = /^(module|(text|application)\/(javascript|ecmascript|babel|typescript))$/i;
 
-function sectionFor(tag, attributes) {
+function sectionFor(tag, attributes, isAstro = false) {
   const lang = /\blang\s*=\s*["']?(\w+)/i.exec(attributes)?.[1].toLowerCase();
   if (tag.toLowerCase() === 'script') {
     const type = SCRIPT_TYPE.exec(attributes)?.[1];
     if (type && !JAVASCRIPT_TYPES.test(type)) {
       return MARKUP;
     }
-    return { style: 'slash', extension: SCRIPT_LANGS.has(lang) ? lang : 'js', isMarkup: false };
+    const extension = lang === 'js' ? 'js' : SCRIPT_LANGS.has(lang) ? lang : (isAstro ? 'ts' : 'js');
+    return { style: 'slash', extension, isMarkup: false };
   }
   if (lang === 'scss' || lang === 'less') {
     return { style: 'slash', extension: lang, isMarkup: false };
@@ -766,19 +791,43 @@ function sectionFor(tag, attributes) {
   return { style: 'css', extension: 'css', isMarkup: false };
 }
 
-function openBlock(name, attributes) {
-  return { section: sectionFor(name, attributes), close: new RegExp(`</${name}\\s*>`, 'i') };
+function openBlock(name, attributes, isAstro = false) {
+  // Astro closes `<script src="/x.js" />` and `<style is:global />` on the spot.
+  if (isAstro && /\/\s*$/.test(attributes)) {
+    return null;
+  }
+  return { section: sectionFor(name, attributes, isAstro), close: new RegExp(`</${name}\\s*>`, 'i') };
+}
+
+// Astro reads the part between the first two `---` lines at the top of the file as TypeScript.
+function astroFrontmatterEnd(lines) {
+  if (lines[0]?.number !== 1 || !/^\uFEFF?---\s*$/.test(lines[0].text)) {
+    return -1;
+  }
+  for (let i = 1; i < lines.length; i += 1) {
+    if (lines[i].number !== lines[i - 1].number + 1) return -1;
+    if (/^---\s*$/.test(lines[i].text)) {
+      return i;
+    }
+  }
+  return -1;
 }
 
 // A line that holds a `<script>` or `<style>` tag counts as markup, so a block that opens and
 // closes on one line is markup too. One line can close a block and open the next one. A tag
 // inside an HTML comment is commented out, so it opens nothing.
-function findMarkupSections(lines) {
+function findMarkupSections(lines, extension = '') {
   const sections = [];
+  const isAstro = extension === 'astro';
+  const frontmatterEnd = isAstro ? astroFrontmatterEnd(lines) : -1;
   let open = null;
   let opener = null;
   let htmlState = {};
   for (const [index, { text }] of lines.entries()) {
+    if (frontmatterEnd !== -1 && index > 0 && index < frontmatterEnd) {
+      sections.push(FRONTMATTER);
+      continue;
+    }
     const wasInComment = Boolean(htmlState.inComment);
     if (open !== null && !open.close.test(text)) {
       sections.push(open.section);
@@ -802,7 +851,7 @@ function findMarkupSections(lines) {
           break;
         }
         at = end + 1;
-        open = openBlock(opener.name, opener.attributes);
+        open = openBlock(opener.name, opener.attributes, isAstro);
         opener = null;
       } else {
         const tag = SECTION_TAG.exec(text.slice(at));
@@ -822,7 +871,7 @@ function findMarkupSections(lines) {
         htmlState = {};
         at += tag.index + tag[0].length;
         if (tag[3]) {
-          open = openBlock(tag[1], tag[2]);
+          open = openBlock(tag[1], tag[2], isAstro);
         } else {
           opener = { name: tag[1], attributes: tag[2] };
         }
@@ -835,8 +884,8 @@ function findMarkupSections(lines) {
   return sections;
 }
 
-function readMarkupLineData(lines, needsCode) {
-  const sections = findMarkupSections(lines);
+function readMarkupLineData(lines, needsCode, extension = '') {
+  const sections = findMarkupSections(lines, extension);
   const data = [];
   let start = 0;
   for (let end = 1; end <= lines.length; end += 1) {
@@ -867,7 +916,7 @@ function readAddedLineData(file, info, needsCode) {
   const useSource = source && file.lines.every(({ number, text }) => source[number - 1]?.text === text);
   const lines = useSource ? source : file.lines;
   if (MARKUP_STYLES.has(info.style)) {
-    const markupData = readMarkupLineData(lines, needsCode);
+    const markupData = readMarkupLineData(lines, needsCode, info.extension);
     return useSource ? file.lines.map(({ number }) => markupData[number - 1]) : markupData;
   }
   // Unchanged lines supply lexical context, but are not passed to the rules.
@@ -933,6 +982,13 @@ function countQuotes(text) {
   return /^[\s>]*/.exec(text)[0].split('>').length - 1;
 }
 
+// Reading the code around strings and comments takes time, so a rule can give the words that
+// have to be in the change first.
+function readsCode(rule, lines) {
+  const needs = rule.needsCode;
+  return needs instanceof RegExp ? lines.some(({ text }) => needs.test(text)) : Boolean(needs);
+}
+
 export function checkFile(file, allEnabled, baseline, path = file.path, stats = null) {
   const language = getLanguage(file.path);
   if (!language) {
@@ -963,11 +1019,24 @@ export function checkFile(file, allEnabled, baseline, path = file.path, stats = 
   const docInfo = { ...info, style: 'text' };
   const rules = RULES.filter((rule) => rule.scope === 'line' && allEnabled.has(rule.id) && rule.appliesTo(info));
   const docRules = rules.filter((rule) => rule.appliesTo(docInfo));
-  const comments = readAddedLineData(file, info, rules.some((rule) => rule.needsCode));
-  const debugWrappers = info.extension === 'php' ? readPhpDebugWrappers(file, info, comments) : null;
   const testInfo = { ...info, isTest: true };
-  const testRules = rules.filter((rule) => rule.appliesTo(testInfo));
-  const testLines = info.extension === 'rs' && !info.isTest ? findRustTestLines(file.lines, comments) : new Set();
+  const testRules = RULES.filter((rule) => rule.scope === 'line' && allEnabled.has(rule.id) && rule.appliesTo(testInfo));
+  const needsCode = rules.some((rule) => readsCode(rule, file.lines))
+    || (info.extension === 'rs' && testRules.some((rule) => readsCode(rule, file.lines)));
+  const comments = readAddedLineData(file, info, needsCode);
+  const contextLines = file.markerLines || file.lines;
+  let contextComments = comments;
+  let contextIndexByNumber = null;
+  if (contextLines !== file.lines) {
+    contextComments = MARKUP_STYLES.has(info.style)
+      ? readMarkupLineData(contextLines, false, info.extension)
+      : readComments(contextLines, info.style, info.extension);
+    contextIndexByNumber = new Map(contextLines.map((line, index) => [line.number, index]));
+  }
+  const debugWrappers = info.extension === 'php' ? readPhpDebugWrappers(file, info, comments) : null;
+  const testLines = info.extension === 'rs' && !info.isTest
+    ? new Set([...findRustTestLines(contextLines, contextComments)].map((index) => contextLines[index].number))
+    : new Set();
   const findings = [];
   const hiddenRulesByLine = new Map();
 
@@ -997,15 +1066,26 @@ export function checkFile(file, allEnabled, baseline, path = file.path, stats = 
     const previousIsComment = Boolean(previous && previous.number === line.number - 1 && comments[i - 1].isCommentLine && !belowDocstring);
     let activeInfo = comments[i].isDoc ? docInfo : info;
     let activeRules = comments[i].isDoc ? docRules : rules;
-    if (testLines.has(i)) {
+    if (testLines.has(line.number)) {
       activeInfo = testInfo;
       activeRules = testRules;
     }
-    // The line right above, when this change added it too. A rule that reads a header (a
-    // Python `def test_...:`) needs it; unlike `next` it carries no comment data.
-    const above = previous && previous.number === line.number - 1 ? { number: previous.number, text: previous.text } : null;
+    // The line right above in the whole file, when the caller has it. A rule that reads a
+    // header (a Python `def test_...:`) needs it; of the comment data it only says if the line is a comment.
+    const contextIndex = contextIndexByNumber ? contextIndexByNumber.get(line.number) : i;
+    const contextLine = contextIndex === undefined ? null : contextLines[contextIndex - 1];
+    const above = contextLine && contextLine.number === line.number - 1
+      ? { number: contextLine.number, text: contextLine.text, isCommentLine: contextComments[contextIndex - 1].isCommentLine }
+      : null;
+    const lookahead = contextIndex === undefined
+      ? readLookahead(file.lines, comments, i)
+      : readLookahead(contextLines, contextComments, contextIndex);
+    // Only a catch header asks for this, so it is read on demand.
+    const codeBelow = () => (contextIndex === undefined
+      ? readLookaheadCode(file.lines, comments, i)
+      : readLookaheadCode(contextLines, contextComments, contextIndex));
     const text = comments[i].markupText ?? line.text;
-    const baseCtx = { text, ...comments[i], previousIsComment, previous: above, next, lookahead: readLookahead(file.lines, comments, i), file: activeInfo, debugWrappers: debugWrappers ? debugWrappers[i] : null, inFence: Boolean(fenced && fenced.has(line.number)), fenceKnown: file.fenceKnown };
+    const baseCtx = { text, ...comments[i], previousIsComment, previous: above, next, lookahead, codeBelow, file: activeInfo, debugWrappers: debugWrappers ? debugWrappers[i] : null, inFence: Boolean(fenced && fenced.has(line.number)), fenceKnown: file.fenceKnown };
     const lineComments = comments[i].comments;
     const contexts = lineComments && lineComments.length > 1
       ? lineComments.map((comment) => ({ ...baseCtx, comment }))
@@ -1091,16 +1171,18 @@ function readAuthoredLines(message) {
   return [ownSubject, ...body].filter((line) => !line.trimStart().startsWith('>'));
 }
 
-export function checkCommit(commit, enabled, stats = null) {
-  const rules = RULES.filter((rule) => {
+function commitRules(enabled) {
+  return RULES.filter((rule) => {
     if (!enabled.has(rule.id)) {
       return false;
     }
     return rule.scope === 'commit' || rule.appliesTo(COMMIT_TEXT);
   });
-  const findings = [];
+}
 
-  for (const text of readAuthoredLines(commit.message)) {
+function checkMessageLines(lines, rules, makeFinding, stats = null) {
+  const findings = [];
+  for (const text of lines) {
     const ignored = ignoredRulesFor(text);
     const ctx = { text, comment: null, isCommentLine: false, previousIsComment: false, next: null, file: COMMIT_TEXT };
     for (const rule of rules) {
@@ -1111,9 +1193,34 @@ export function checkCommit(commit, enabled, stats = null) {
         if (stats) stats.suppressed += 1;
         continue;
       }
-      findings.push({ rule: rule.id, weight: rule.weight, message: rule.message, commit: commit.sha.slice(0, 7) });
+      findings.push(makeFinding(rule));
     }
   }
-
   return findings;
+}
+
+export function checkCommit(commit, enabled, stats = null) {
+  return checkMessageLines(readAuthoredLines(commit.message), commitRules(enabled), (rule) => ({
+    rule: rule.id, weight: rule.weight, message: rule.message, commit: commit.sha.slice(0, 7),
+  }), stats);
+}
+
+// Pull request titles and descriptions are checked like commit messages, so a quote and the title
+// in `Revert "..."` do not count. Lines inside code fences or HTML comments that templates use
+// are left out too (#390).
+function readPullRequestLines(text) {
+  const lines = String(text || '').split(/\r?\n/).map((text, index) => ({ number: index + 1, text }));
+  const fenced = markdownFenceLines(lines);
+  // A `<!--` right after a backtick is a word in inline code, not a comment. One that never ends
+  // hides the rest only at the start of a line, as on GitHub.
+  const written = lines.filter((line) => !fenced.has(line.number))
+    .map((line) => line.text).join('\n')
+    .replace(/(?<!`)<!--[\s\S]*?-->|^ {0,3}<!--[\s\S]*/gm, '');
+  return readAuthoredLines(written);
+}
+
+export function checkPullRequestText(text, enabled, heading, stats = null) {
+  return checkMessageLines(readPullRequestLines(text), commitRules(enabled), (rule) => ({
+    rule: rule.id, weight: rule.weight, message: rule.message, heading,
+  }), stats);
 }
