@@ -156,6 +156,10 @@ export function runCheck(options) {
   const config = options.config || loadConfig(root);
   if (!baseline && options.mode === 'all' && config.baseline) {
     baseline = openRepoBaseline(root, config.baseline);
+    if (options.output !== undefined
+        && physicalPath(resolve(options.cwd, options.output)) === physicalPath(resolve(root, config.baseline))) {
+      throw new SlopCheckError('--output and the baseline must be two different files');
+    }
   }
   const enabled = enabledRules(config);
   // A stdin diff names files relative to the repository root. Resolve `--path` from the
