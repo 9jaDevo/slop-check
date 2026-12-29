@@ -59,6 +59,13 @@ function readInputs(env) {
   };
 }
 
+// The input is split at commas, so `packages/{a,b}` arrives as `packages/{a` and `b}`. Neither
+// matches a file, and neither does a pattern starting with `!`, so the job would check nothing
+// and pass. Names such as `app/[slug]` and `{{project}}` are real folders and stay valid.
+function findUnsupportedPath(paths) {
+  return paths.find((path) => path.startsWith('!') || path.split('{').length !== path.split('}').length);
+}
+
 function readEvent(env) {
   if (!env.GITHUB_EVENT_PATH) {
     return {};
@@ -380,6 +387,13 @@ export async function runAction({ env, fetchFn, cwd }) {
     }
     if (inputs.baseline && inputs.scope !== 'all') {
       throw new SlopCheckError('baseline requires scope: all');
+    }
+    const unsupportedPath = findUnsupportedPath(inputs.paths);
+    if (unsupportedPath !== undefined) {
+      throw new SlopCheckError(
+        `paths does not support "${unsupportedPath}": brace lists such as {a,b} and a leading ! do not work here. `
+        + 'List each path on its own line.',
+      );
     }
     const workingDirectory = resolveWorkingDirectory(cwd, inputs.workingDirectory);
     const workdir = workingDirectory.dir;
