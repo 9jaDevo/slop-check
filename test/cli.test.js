@@ -1983,6 +1983,9 @@ test('--print-config lists each rule with the setting that decides it (#385)', (
 
   writeFileSync(join(dir, 'n.ipynb'), JSON.stringify({ cells: [{ cell_type: 'code', source: 'x = 1' }] }));
   assert.match(run(dir, ['--print-config', 'n.ipynb']).stdout, /^n\.ipynb is checked as py\n/);
+  // The first cell can be in another language than the notebook.
+  writeFileSync(join(dir, 'n.ipynb'), JSON.stringify({ cells: ['%%bash\nls', 'x = 1'].map((source) => ({ cell_type: 'code', source })) }));
+  assert.match(run(dir, ['--print-config', 'n.ipynb']).stdout, /^n\.ipynb is checked as py\n/);
 });
 
 test('--print-config gives a notebook the settings a run uses (#385)', (t) => {

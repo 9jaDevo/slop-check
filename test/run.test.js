@@ -39,6 +39,18 @@ test('notebook cell magics select their own language and preserve Python line ma
   assert.deepEqual(result.findings.map(({ cell }) => cell), [1, 2, 3, 5, 6, 7, 8, 9]);
 });
 
+test('Python cell magics are checked, and a %%writefile cell of a test notebook is test code', (t) => {
+  const dir = makeRepo(t);
+  const cells = ['%%timeit -n 10', '%%prun', '%%python3', '%%writefile -a "app.py"', '%%html'].map((magic) => (
+    { cell_type: 'code', source: `${magic}\nbreakpoint()\n` }
+  ));
+  commitFile(dir, 'magics.ipynb', JSON.stringify({ cells }));
+  mkdirSync(join(dir, 'tests'));
+  commitFile(dir, 'tests/magics.ipynb', JSON.stringify({ cells }));
+  const result = runCheck({ cwd: dir, mode: 'all', notebooks: true });
+  assert.deepEqual(result.findings.map(({ file, cell }) => [file, cell]), [1, 2, 3, 4].map((cell) => ['magics.ipynb', cell]));
+});
+
 function makeRepo(t) {
   const dir = makeTempDir(t, 'slop-check-run-');
   initRepo(dir);

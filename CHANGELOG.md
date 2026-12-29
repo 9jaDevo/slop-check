@@ -24,7 +24,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
   ([#726](https://github.com/tisankanj/slop-check/pull/726), [@ayushkli86](https://github.com/ayushkli86)).
 - The README workflow for GitHub code scanning uses `fetch-depth: 0`, so a pull request gets the notice about a
   changed config and no warning about missing history
-  ([#707](https://github.com/tisankanj/slop-check/pull/707), [@binaryguru101](https://github.com/binaryguru101)).
+  ([#707](https://github.com/tisankanj/slop-check/pull/707), [@binaryguru101](https://github.com/binaryguru101),
+  [#721](https://github.com/tisankanj/slop-check/pull/721), [@kathking](https://github.com/kathking)).
 - `placeholder-code` no longer flags a sentence that starts with `...`, such as
   `// ... other props are passed through`
   ([#704](https://github.com/tisankanj/slop-check/pull/704), [@omerdeb](https://github.com/omerdeb)).
