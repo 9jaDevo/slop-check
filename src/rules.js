@@ -1018,7 +1018,9 @@ function isRestatingComment(ctx) {
   }
   // A Python docstring documents the function's API, so a short one such as
   // """Set spans.""" above `self._spans = spans` is expected, not a restatement.
-  if (ctx.isDocstring) {
+  // A doc comment such as `/** The package name. */` or `/// The number of minutes.`
+  // is API documentation too, not a comment repeating the line below.
+  if (ctx.isDocstring || ctx.isDocComment) {
     return false;
   }
   if (STEP_COMMENT.test(ctx.comment) || CODE_IN_COMMENT.test(ctx.comment) || BANNER.test(ctx.comment) || isGoDocComment(ctx)) {

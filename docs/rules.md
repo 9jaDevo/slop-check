@@ -587,6 +587,7 @@ const user = getUserById(id);
 
 Not flagged: one-word section labels, banners such as `// ---- users ----`,
 commented-out code, Go doc comments that start with the name they describe,
+doc comments such as `/** ... */`, `/*! ... */`, `/// ...` and `//! ...`,
 numbered spec-step comments such as `// 4. Return headers.` and `// Step 3: ...`,
 and lines in the middle of a longer comment.
 
