@@ -227,10 +227,10 @@ slop-check checks these languages and file types:
 
 | Comment style | Languages |
 | --- | --- |
-| `//` | JavaScript, TypeScript, Java, Kotlin, Scala, Go, Rust, Swift, Dart, C, C++, Objective-C and Objective-C++ (.m, .mm), C#, PHP (also `#`, except `#[Attribute]`), Groovy (including `Jenkinsfile`), Zig, Solidity, SCSS, Less |
+| `//` | JavaScript, TypeScript, Java, Kotlin, Scala, Go, Rust, Swift, Dart, C, C++, Objective-C and Objective-C++ (.m, .mm), C#, PHP (also `#`, except `#[Attribute]`), Groovy (including `Jenkinsfile`), Zig, Solidity, SCSS, Less, F#, GLSL, HLSL |
 | `/* */` | CSS |
 | `<!-- -->`, plus `<script>` and `<style>` blocks | HTML, Vue, Svelte |
-| `#` | Python, Ruby (including the build files below), Shell (sh, bash, zsh), PowerShell, YAML, TOML, Terraform (also `//` and `/* */`), R, Perl, Elixir, Julia, Dockerfile, Containerfile, Makefile (.mk) |
+| `#` | Python, Ruby (including the build files below), Shell (sh, bash, zsh), PowerShell, YAML, TOML, Terraform (also `//` and `/* */`), R, Perl, Elixir, Julia, Dockerfile, Containerfile, Makefile (.mk), Nim, Crystal, GDScript, fish |
 | `--` | SQL (also `/* */`, except `/*+ */` hints), Lua, Haskell |
 | Text | Markdown, MDX and plain text (buzzwords, plus template placeholders and chat replies (`chat-reply-markdown`) in Markdown) |
 | Code cells | Jupyter notebooks (`.ipynb`, CLI only) |
