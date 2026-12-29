@@ -70,6 +70,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- Comments behind the closing `*/` of a multi-line block comment are now read in C, JS and CSS,
+  follow-on block comments opened after `*/` continue onto subsequent lines, and comment markers
+  inside strings after `*/` remain text (#619).
 - Block comments in Swift and Dart now nest like Rust, Kotlin and Scala, so inner `*/` markers no
   longer end the outer comment early or let text inside it open a string or trigger findings
   ([#621](https://github.com/tisankanj/slop-check/pull/621), [@omerdeb](https://github.com/omerdeb)).

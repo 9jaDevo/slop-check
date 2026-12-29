@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { getComment, readHtmlComments, readTestCode, scanSlashBlock } from '../src/comments.js';
+import { checkFile } from '../src/check.js';
+import { RULES } from '../src/rules.js';
 
 test('finds a slash comment at the start of a line', () => {
   assert.equal(getComment('// hi', 'slash'), 'hi');
@@ -688,4 +690,39 @@ test('nested block comments in Swift and Dart end only at the outer close', () =
     assert.equal(outer.depth, 0, ext);
     assert.equal(outer.closeAt, 13, ext);
   }
+});
+
+test('comments behind the closing */ of a multi-line block comment are read (#619)', () => {
+  const defaultRules = new Set(RULES.filter((rule) => rule.defaultOn).map((rule) => rule.id));
+  const check = (path, texts) =>
+    checkFile({ path, lines: texts.map((text, index) => ({ number: index + 1, text })) }, defaultRules);
+
+  const cases = [
+    ['add.c', ['/* Adds two', '   numbers. */ // Let me add this for you', 'int add(int a, int b);']],
+    ['add.js', ['/* Adds two', '   numbers. */ add(1, 2); // Let me add this for you']],
+    ['card.css', ['/* Card', '   styles */ .card { color: red; } /* Let me add this for you */']],
+  ];
+  for (const [path, texts] of cases) {
+    const findings = check(path, texts);
+    assert.equal(findings.length, 1, path);
+    assert.equal(findings[0].rule, 'narration-comment', path);
+    assert.equal(findings[0].line, 2, path);
+  }
+
+  // In C and CSS, a new block comment opening behind */ must be followed on subsequent lines.
+  for (const [path, texts] of [
+    ['follow.c', ['/* first', '   end */ /* second', '   Let me add this for you */']],
+    ['follow.css', ['/* first', '   end */ .a { color: red; } /* second', '   Let me add this for you */']],
+  ]) {
+    const findings = check(path, texts);
+    assert.equal(findings.length, 1, path);
+    assert.equal(findings[0].rule, 'narration-comment', path);
+    assert.equal(findings[0].line, 3, path);
+  }
+
+  // Comment markers inside a string behind */ stay text.
+  assert.deepEqual(
+    check('str.js', ['/* first', '*/ const s = "// Let me add this for you";']),
+    []
+  );
 });
