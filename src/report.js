@@ -86,6 +86,16 @@ function baselineNote(result) {
   return [`Baseline hid ${result.baselined} ${result.baselined === 1 ? 'finding' : 'findings'}.`];
 }
 
+function suppressedNote(result) {
+  if (!(result.suppressed > 0)) return [];
+  return [`Markers hid ${result.suppressed} ${result.suppressed === 1 ? 'finding' : 'findings'}.`];
+}
+
+function suppressedFilesNote(result) {
+  if (!(result.suppressedFiles > 0)) return [];
+  return [`${result.suppressedFiles} ${result.suppressedFiles === 1 ? 'file' : 'files'} skipped by file markers.`];
+}
+
 // The list `--report-unused-ignores` asks for. Empty when the run did not ask.
 export function formatUnusedIgnores(result) {
   if (!result.unusedIgnores) return [];
@@ -167,7 +177,10 @@ export function formatText(result, options) {
     out.push(...baselineNote(result));
     if (result.ignoredFiles > 0) {
       out.push(`${result.ignoredFiles} ${result.ignoredFiles === 1 ? 'file' : 'files'} skipped by file markers or Git attributes.`);
+    } else {
+      out.push(...suppressedFilesNote(result));
     }
+    out.push(...suppressedNote(result));
     if (result.skippedLarge > 0) {
       out.push(`${result.skippedLarge} ${result.skippedLarge === 1 ? 'file' : 'files'} skipped: over 1 MiB.`);
     }
@@ -191,6 +204,8 @@ export function formatText(result, options) {
   const badgeHint = options.badgeHint === false ? '' : '  Run with --badge to add it to your README.';
   out.push(scoreText, summary + badgeHint);
   out.push(...baselineNote(result));
+  out.push(...suppressedNote(result));
+  out.push(...suppressedFilesNote(result));
   if (result.skippedLarge > 0) {
     out.push(`${result.skippedLarge} ${result.skippedLarge === 1 ? 'file' : 'files'} skipped: over 1 MiB.`);
   }
@@ -457,7 +472,9 @@ export function formatJson(result, options = {}) {
     mode: result.mode,
     files: result.files,
     skippedLarge: result.skippedLarge ?? 0,
+    suppressedFiles: result.suppressedFiles ?? 0,
     baselined: result.baselined,
+    suppressed: result.suppressed ?? 0,
     unusedIgnores: result.unusedIgnores,
     addedLines: result.addedLines,
     findings: result.findings.map((finding) => ({ ...finding, severity: severityOf(finding) })),
@@ -494,7 +511,7 @@ function shortenReport(result, fullReport, {
     const count = countOmitted ? `${omitted} ${omitted === 1 ? 'finding' : 'findings'} not shown; ` : '';
     return `... report cut short; ${count}see the full report ${fullReport}.`;
   }
-  const lines = [countBySeverity(findings), ...baselineNote(result), ''];
+  const lines = [countBySeverity(findings), ...baselineNote(result), ...suppressedNote(result), ...suppressedFilesNote(result), ''];
   const footerSize = Math.max(size(footer(0)), size(footer(findings.length)));
   let remaining = limit - size(lines.join('\n')) - 1 - footerSize;
   let shown = 0;

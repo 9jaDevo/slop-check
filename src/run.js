@@ -68,7 +68,8 @@ function runCommitMessageCheck(options) {
   const warned = warnRules(config);
   const commentPrefix = getCommentPrefix(options.cwd);
   const message = readCommitMessage(resolve(options.cwd, options.commitMsg), options.commitMsg, commentPrefix);
-  const findings = tagWarnings(checkCommit({ sha: 'message', message }, enabled), warned);
+  const stats = { suppressed: 0 };
+  const findings = tagWarnings(checkCommit({ sha: 'message', message }, enabled, stats), warned);
   const addedLines = message.split('\n').filter((line) => line.trim() !== '').length;
   const score = scoreFindings(findings, addedLines);
   return {
@@ -78,6 +79,8 @@ function runCommitMessageCheck(options) {
     files: 0,
     addedLines,
     findings,
+    suppressed: stats.suppressed,
+    suppressedFiles: 0,
     score: score.score,
     label: score.label,
     color: score.color,
@@ -294,7 +297,9 @@ export function runCheck(options) {
   const findings = [];
   const checkedFiles = [];
   const notebookWarnings = [];
+  const stats = { suppressed: 0 };
   let ignoredFiles = marked.size;
+  let suppressedFiles = 0;
   for (const file of files) {
     if (isNotebook(file.path)) {
       const notebook = readNotebook(file.path, file.lines);
@@ -310,14 +315,14 @@ export function runCheck(options) {
       const ignored = ignoredRulesForFile(allLines);
       if (ignored === 'all') {
         ignoredFiles += 1;
+        suppressedFiles += 1;
         continue;
       }
       const cells = file.baseCells ? changedCells(notebook.files, file.baseCells) : notebook.files;
       if (file.baseCells && cells.length === 0) continue;
-      const cellEnabled = ignored ? new Set([...fileEnabled].filter((id) => !ignored.has(id))) : fileEnabled;
       checkedFiles.push({ path: file.path, lines: cells.flatMap((cell) => cell.lines) });
       for (const cell of cells) {
-        for (const finding of checkFile(cell, cellEnabled, baseline, file.path)) {
+        for (const finding of checkFile({ ...cell, fileIgnored: ignored }, fileEnabled, baseline, file.path, stats)) {
           findings.push({
             ...finding,
             file: file.path,
@@ -342,6 +347,7 @@ export function runCheck(options) {
     const markers = markerContext(file.path, wholeFile || file.lines, fenceKnown);
     if (ignoredRulesForFile(markers.lines) === 'all') {
       ignoredFiles += 1;
+      suppressedFiles += 1;
       continue;
     }
     const sourceLines = tracksMultilineStrings(getRuleExtension(file.path)) ? wholeFile : null;
@@ -349,7 +355,7 @@ export function runCheck(options) {
     const fileWarned = hasOverrides ? warnRules(config, file.path) : warned;
     checkedFiles.push(file);
     findings.push(...tagWarnings(
-      checkFile({ ...file, sourceLines, markerLines: wholeFile, markerContext: markers, fenceKnown }, fileEnabled, baseline),
+      checkFile({ ...file, sourceLines, markerLines: wholeFile, markerContext: markers, fenceKnown }, fileEnabled, baseline, file.path, stats),
       fileWarned,
     ));
   }
@@ -361,7 +367,7 @@ export function runCheck(options) {
     if (filesByCommit && !(filesByCommit.get(commit.sha) || []).some(inPaths)) {
       continue;
     }
-    findings.push(...tagWarnings(checkCommit(commit, enabled), warned));
+    findings.push(...tagWarnings(checkCommit(commit, enabled, stats), warned));
   }
 
   const addedLines = countScannedLines(checkedFiles);
@@ -374,7 +380,9 @@ export function runCheck(options) {
     mode: options.mode,
     files: checkedFiles.length,
     skippedLarge: scanStats.skippedLarge,
+    suppressedFiles,
     ...(baseline && options.updateBaseline === undefined && { baselined: baseline.hidden }),
+    suppressed: stats.suppressed,
     ...(unusedIgnores && { unusedIgnores }),
     ignoredFiles,
     notebookWarnings,

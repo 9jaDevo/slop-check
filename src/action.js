@@ -682,10 +682,12 @@ export async function runAction({ env, fetchFn, cwd, sleep = defaultSleep }) {
     }
     if (inputs.pullRequestText && event.pull_request) {
       const enabled = enabledRules(config);
+      const stats = { suppressed: 0 };
       const textFindings = [
-        ...checkPullRequestText(event.pull_request.title, enabled, 'pull request title'),
-        ...checkPullRequestText(event.pull_request.body, enabled, 'pull request description'),
+        ...checkPullRequestText(event.pull_request.title, enabled, 'pull request title', stats),
+        ...checkPullRequestText(event.pull_request.body, enabled, 'pull request description', stats),
       ];
+      result.suppressed = (result.suppressed ?? 0) + stats.suppressed;
       if (textFindings.length > 0) {
         result.findings.push(...tagWarnings(textFindings, warnRules(config)));
         const score = scoreFindings(result.findings, result.addedLines);
