@@ -1816,3 +1816,13 @@ describe('type-escape multiline template literals', () => {
     )).includes('type-escape'));
   });
 });
+
+test('empty-catch recognizes broad names in Python exception tuples', () => {
+  const flags = (...body) => ruleIds('a.py', lines(...body)).includes('empty-catch');
+  assert.ok(flags('except (KeyError, Exception): pass'));
+  assert.ok(flags('except (BaseException, pkg.Error) as err:', '    pass'));
+  assert.ok(flags('except (Exception,): pass'));
+  assert.ok(!flags('except (KeyError, ValueError): pass'));
+  assert.ok(!flags('except (MyException, pkg.Exception): pass'));
+  assert.ok(!flags('except (KeyError, Exception):', '    raise'));
+});
