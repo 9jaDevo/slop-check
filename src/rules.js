@@ -1203,6 +1203,7 @@ export const RULES = [
     weight: MEDIUM,
     defaultOn: true,
     scope: 'line',
+    needsCode: true,
     message: 'Debug output left behind.',
     // An example prints to show its output, so its `console.log` is the point (#73).
     appliesTo: (file) => isCodeFile(file) && !file.isTest && !file.isExample && !isScriptFile(file),
@@ -1216,7 +1217,7 @@ export const RULES = [
       const codeOnly = ctx.file.extension === 'py' ? DEBUG_OUTPUT_CODE_ONLY.py : (JAVASCRIPT_EXTENSIONS.includes(ctx.file.extension) ? DEBUG_OUTPUT_CODE_ONLY.js : null);
       if (codeOnly) {
         const marker = ctx.file.extension === 'py' ? '#' : '//';
-        const code = codeBeforeComment(withoutStrings(ctx.text), marker).replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '');
+        const code = codeBeforeComment(ctx.code ?? withoutStrings(ctx.text), marker).replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '');
         if (matchesAny(code, codeOnly)) {
           return true;
         }

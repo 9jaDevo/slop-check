@@ -310,6 +310,16 @@ describe('debug-leftover', () => {
     assertFlags('debug-leftover', 'a.js', 'console.debug(x)');
     assertFlags('debug-leftover', 'a.js', 'window.console.debug(x)');
   });
+  test('ignores multiline string contents but catches following debug calls', () => {
+    for (const [path, text] of [
+      ['a.js', ['const tip = `', 'console.debug(state)', '`;', 'console.debug(state)', 'const value = `${console.debug(state)}`;']],
+      ['a.py', ['tip = """', 'breakpoint()', '"""', 'breakpoint()', 'value = 1 # breakpoint()']],
+    ]) {
+      const lines = text.map((text, i) => ({ number: i + 1, text }));
+      const expected = path.endsWith('.js') ? [4, 5] : [4];
+      assert.deepEqual(checkFile({ path, lines }, new Set(['debug-leftover'])).map(f => f.line), expected);
+    }
+  });
   test('flags language-specific debugging calls only in their own files', () => {
     const cases = {
       py: ['print(f"{user=}")', 'import ipdb; ipdb.set_trace()', 'import pudb; pudb.set_trace()'],
