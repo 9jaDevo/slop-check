@@ -66,7 +66,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 ### Fixed
 
 - A shell `$'...'` string with `\'` in it no longer hides the comments after it, so a score can go up
-  ([@handcraftedbygod](https://github.com/handcraftedbygod)).
+  ([#829](https://github.com/tisankanj/slop-check/pull/829), [@handcraftedbygod](https://github.com/handcraftedbygod)).
 - `narration-comment` also flags chat text after a `Note:` label, so a score can go up. A human note after the label
   stays clean
   ([#822](https://github.com/tisankanj/slop-check/pull/822), [@jay23606](https://github.com/jay23606)).
