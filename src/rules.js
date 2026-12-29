@@ -1592,7 +1592,7 @@ export const RULES = [
     defaultOn: true,
     scope: 'line',
     message: 'Remove the Markdown code fence left in the source file.',
-    appliesTo: isCodeFile,
+    appliesTo: (file) => isCodeFile(file) && !file.isFixture,
     check: (ctx) => ctx.isFileBoundary && /^\s*`{3,}(?:[\w.+#-]+)?\s*$/.test(ctx.text),
   },
   {

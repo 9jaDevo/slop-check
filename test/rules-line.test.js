@@ -2180,5 +2180,6 @@ describe('source-code-fence', () => {
     assert.deepEqual(findings('a.py', ['def f():', '    """', '    ' + fence, '    f()', '    ' + fence, '    """']), []);
     assert.deepEqual(findings('a.ts', ['const a = 1;', fence, 'const b = 2;']), []);
     assert.deepEqual(findings('a.ts', [fence + 'ts'], undefined, false), []);
+    assert.deepEqual(findings('test/fixtures/answer.ts', [fence + 'ts', 'run();', fence]), []);
   });
 });
