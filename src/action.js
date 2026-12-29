@@ -4,10 +4,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { appendFileSync, constants, lstatSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, normalize, relative, resolve, sep } from 'node:path';
-import { loadConfig } from './config.js';
+import { enabledRules, loadConfig } from './config.js';
+import { checkPullRequestText } from './check.js';
 import { commitExists, findRepoRoot, headContains, isShallowRepository, SlopCheckError } from './git.js';
 import { countSeverities, docsUrl, escapeMessage, formatAnnotations, formatMarkdown, formatSarif, formatText } from './report.js';
 import { runCheck } from './run.js';
+import { scoreFindings } from './score.js';
 
 const MARKER = '<!-- slop-check -->';
 const ZERO_SHA = '0'.repeat(40);
@@ -38,6 +40,7 @@ function parseScopeInput(raw) {
 function readInputs(env) {
   const comment = (env.INPUT_COMMENT || '').trim().toLowerCase();
   const maxScoreText = (env['INPUT_MAX-SCORE'] || '').trim();
+  const pullRequestText = (env['INPUT_PULL-REQUEST-TEXT'] || '').trim().toLowerCase();
   return {
     // Number('0x1e') is 30 and Number('1e1') is 10, so only digits count. An
     // empty input leaves the choice of limit to the project configuration.
@@ -45,6 +48,7 @@ function readInputs(env) {
     failOn: (env['INPUT_FAIL-ON'] || '').trim().toLowerCase() || null,
     comment: comment === 'on-findings' ? comment : parseBooleanInput(comment),
     annotations: parseBooleanInput(env.INPUT_ANNOTATIONS),
+    pullRequestText: pullRequestText === '' ? false : parseBooleanInput(pullRequestText),
     workingDirectory: (env['INPUT_WORKING-DIRECTORY'] || '').trim(),
     baseline: (env.INPUT_BASELINE || '').trim(),
     sarifFile: (env['INPUT_SARIF-FILE'] || '').trim(),
@@ -375,6 +379,9 @@ export async function runAction({ env, fetchFn, cwd }) {
     if (inputs.annotations === null) {
       throw new SlopCheckError('annotations must be true or false');
     }
+    if (inputs.pullRequestText === null) {
+      throw new SlopCheckError('pull-request-text must be true or false');
+    }
     if (inputs.scope === null) {
       throw new SlopCheckError('scope must be diff or all');
     }
@@ -420,6 +427,20 @@ export async function runAction({ env, fetchFn, cwd }) {
       throw new SlopCheckError(
         'no base branch found in this shallow clone. Use actions/checkout with fetch-depth: 0, or set scope: all to check every file.',
       );
+    }
+    if (inputs.pullRequestText && event.pull_request) {
+      const enabled = enabledRules(config);
+      const textFindings = [
+        ...checkPullRequestText(event.pull_request.title, enabled, 'pull request title'),
+        ...checkPullRequestText(event.pull_request.body, enabled, 'pull request description'),
+      ];
+      if (textFindings.length > 0) {
+        result.findings.push(...textFindings);
+        const score = scoreFindings(result.findings, result.addedLines);
+        result.score = score.score;
+        result.label = score.label;
+        result.color = score.color;
+      }
     }
     if (inputs.sarifFile) {
       sarifFile = writeSarif(cwd, inputs.sarifFile, result);

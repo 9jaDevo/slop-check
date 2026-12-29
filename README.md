@@ -141,7 +141,11 @@ on the [GitHub Marketplace](https://github.com/marketplace/actions/slop-check).
 | `sarif-file` | empty | Write the results as a SARIF report to this path, for [code scanning](#github-code-scanning-sarif). The path is relative to the workspace, not to `working-directory`, and its folder must exist. A path outside the workspace fails the job. Needs v1.8.0 or later. |
 | `comment` | `true` | Post one PR comment and update it on every push. Use `on-findings` to skip creating a comment on clean PRs while updating earlier reports, or `false` to disable comments. Takes `true`, `false` or `on-findings`, in any case; any other value fails the job. |
 | `annotations` | `true` | Show up to 8 high findings as errors, 10 medium as warnings and 10 low as notices on the diff. The log reports any truncation. Only `max-score` and `fail-on` can fail the step for findings. Takes `true` or `false`, in any case; any other value fails the job. |
+| `pull-request-text` | `false` | Check the pull request title and description with the commit message rules. Lines inside code fences and HTML comments are skipped. Takes `true` or `false`, in any case; any other value fails the job. |
 | `github-token` | `github.token` | Token used for the comment. |
+
+To check an edited title or description, add `edited` to the workflow's `pull_request` types:
+`types: [opened, synchronize, reopened, edited]`.
 
 Outputs: `score`, `findings` (the number of findings), `label` (for example
 `Mostly human`) and, when `sarif-file` is set, `sarif-file` (the absolute path of the report).

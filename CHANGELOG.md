@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- The Action can check the pull request title and description with the commit message rules using
+  the `pull-request-text` input
+  ([#390](https://github.com/tisankanj/slop-check/issues/390)).
 - A rule in `.slopcheckrc.json` (`rules` and `overrides`) can now be set to `"warn"`: its findings
   are reported (`[warn]` in text, `"level": "warn"` in JSON, `note` in SARIF, `info` in GitLab,
   and `::notice` in GitHub Actions) without counting in the score, `--max-score` or `--fail-on`

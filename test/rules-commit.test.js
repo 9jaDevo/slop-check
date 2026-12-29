@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RULES } from '../src/rules.js';
-import { checkCommit } from '../src/check.js';
+import { checkCommit, checkPullRequestText } from '../src/check.js';
 
 const EM_DASH = String.fromCharCode(0x2014);
 const DEFAULT_RULES = new Set(RULES.filter((rule) => rule.defaultOn).map((rule) => rule.id));
@@ -113,4 +113,15 @@ test('ai-attribution leaves human co-authors alone', () => {
 
 test('code rules do not run on commit messages', () => {
   assert.deepEqual(ruleIds('fix: remove debugger; and console.log("debug", x)', DEFAULT_RULES), []);
+});
+
+test('pull request text findings carry their heading and skip fences and comments (#390)', () => {
+  const findings = checkPullRequestText(
+    'a game-changer\n```\na game-changer\n```\n<!-- a game-changer -->',
+    DEFAULT_RULES,
+    'pull request description',
+  );
+  assert.deepEqual(findings, [
+    { rule: 'buzzword', weight: 1, message: 'Marketing words where plain words would do.', heading: 'pull request description' },
+  ]);
 });

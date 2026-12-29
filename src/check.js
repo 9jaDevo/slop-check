@@ -1065,16 +1065,18 @@ function readAuthoredLines(message) {
   return [ownSubject, ...body].filter((line) => !line.trimStart().startsWith('>'));
 }
 
-export function checkCommit(commit, enabled) {
-  const rules = RULES.filter((rule) => {
+function commitRules(enabled) {
+  return RULES.filter((rule) => {
     if (!enabled.has(rule.id)) {
       return false;
     }
     return rule.scope === 'commit' || rule.appliesTo(COMMIT_TEXT);
   });
-  const findings = [];
+}
 
-  for (const text of readAuthoredLines(commit.message)) {
+function checkMessageLines(lines, rules, makeFinding) {
+  const findings = [];
+  for (const text of lines) {
     const ignored = ignoredRulesFor(text);
     if (ignored === 'all') {
       continue;
@@ -1085,10 +1087,45 @@ export function checkCommit(commit, enabled) {
         continue;
       }
       if (rule.check(ctx)) {
-        findings.push({ rule: rule.id, weight: rule.weight, message: rule.message, commit: commit.sha.slice(0, 7) });
+        findings.push(makeFinding(rule));
       }
     }
   }
-
   return findings;
+}
+
+export function checkCommit(commit, enabled) {
+  return checkMessageLines(readAuthoredLines(commit.message), commitRules(enabled), (rule) => ({
+    rule: rule.id, weight: rule.weight, message: rule.message, commit: commit.sha.slice(0, 7),
+  }));
+}
+
+// Pull request titles and descriptions are checked like commit messages, without the
+// lines inside code fences or HTML comments that templates use (#390).
+function readPullRequestLines(text) {
+  const withoutComments = String(text || '').replace(/<!--[\s\S]*?-->/g, '');
+  const lines = [];
+  let fence = null;
+  for (const line of withoutComments.split(/\r?\n/)) {
+    const match = /^\s*(`{3,}|~{3,})/.exec(line);
+    if (match) {
+      if (fence === null) {
+        fence = match[1][0];
+      } else if (match[1][0] === fence) {
+        fence = null;
+      }
+      continue;
+    }
+    if (fence !== null || line.trimStart().startsWith('>')) {
+      continue;
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+export function checkPullRequestText(text, enabled, heading) {
+  return checkMessageLines(readPullRequestLines(text), commitRules(enabled), (rule) => ({
+    rule: rule.id, weight: rule.weight, message: rule.message, heading,
+  }));
 }

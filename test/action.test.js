@@ -553,6 +553,77 @@ test('max-score input takes precedence over the project configuration', async (t
   assert.deepEqual(result, { score: 25, failed: false });
 });
 
+test('pull-request-text checks the title and description and skips fences and comments (#390)', async (t) => {
+  const { repo, env, baseSha } = setup(t, { inputs: { INPUT_COMMENT: 'false', 'INPUT_PULL-REQUEST-TEXT': 'true' } });
+  writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({
+    pull_request: {
+      number: 7,
+      base: { sha: baseSha },
+      title: 'feat: a game-changer',
+      body: 'This is a game-changer.\n```\n// a game-changer\n```\n<!-- a game-changer -->',
+    },
+  }));
+  await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
+  assert.match(summary, /^pull request title$/m);
+  assert.match(summary, /^pull request description$/m);
+  assert.equal((summary.match(/Marketing words where plain words would do\./g) || []).length, 2);
+});
+
+test('pull-request-text is off by default (#390)', async (t) => {
+  const { repo, env, baseSha } = setup(t, { inputs: { INPUT_COMMENT: 'false' } });
+  writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({
+    pull_request: { number: 7, base: { sha: baseSha }, title: 'feat: a game-changer', body: 'This is a game-changer.' },
+  }));
+  await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
+  assert.doesNotMatch(summary, /buzzword/);
+  assert.doesNotMatch(summary, /pull request title/);
+});
+
+test('pull-request-text skips buzzwords inside code fences and HTML comments (#390)', async (t) => {
+  const { repo, env, baseSha } = setup(t, { inputs: { INPUT_COMMENT: 'false', 'INPUT_PULL-REQUEST-TEXT': 'true' } });
+  writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({
+    pull_request: {
+      number: 7,
+      base: { sha: baseSha },
+      title: 'feat: add cache',
+      body: '```\na game-changer\n```\n<!-- a game-changer -->',
+    },
+  }));
+  await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
+  assert.doesNotMatch(summary, /buzzword/);
+  assert.doesNotMatch(summary, /pull request description/);
+});
+
+test('pull-request-text rejects values other than true or false (#390)', async (t) => {
+  const { repo, env } = setup(t, { inputs: { INPUT_COMMENT: 'false', 'INPUT_PULL-REQUEST-TEXT': 'maybe' } });
+  const { result, output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.deepEqual(result, { score: null, failed: true, exitCode: 2 });
+  assert.match(output, /pull-request-text must be true or false/);
+});
+
+test('pull-request-text does nothing without a pull request event (#390)', async (t) => {
+  const { repo, env } = setup(t, {
+    eventName: 'push',
+    event: { before: '0'.repeat(40) },
+    inputs: { INPUT_COMMENT: 'false', 'INPUT_PULL-REQUEST-TEXT': 'true' },
+  });
+  const { result } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.equal(result.score, 25);
+});
+
+test('pull-request-text does not print the pull request text (#390)', async (t) => {
+  const { repo, env, baseSha } = setup(t, { inputs: { INPUT_COMMENT: 'false', 'INPUT_PULL-REQUEST-TEXT': 'true' } });
+  writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({
+    pull_request: { number: 7, base: { sha: baseSha }, title: '::error::forged a game-changer', body: '::error::forged' },
+  }));
+  const { output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.doesNotMatch(output, /forged/);
+  assert.match(output, /buzzword/);
+});
+
 test('a broken .slopcheckrc.json fails with exit code 2 and an error annotation', async (t) => {
   const { repo, env } = setup(t, { inputs: { INPUT_COMMENT: 'false' } });
   commitFile(repo, '.slopcheckrc.json', '{ "maxScore": "0" }');

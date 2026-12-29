@@ -218,13 +218,14 @@ function appendFindings(out, findings, useColor) {
   }
 
   let currentCommit = null;
-  for (const finding of findings.filter((item) => item.commit)) {
-    if (finding.commit !== currentCommit) {
+  for (const finding of findings.filter((item) => item.commit || item.heading)) {
+    const heading = finding.heading || `commit ${finding.commit}`;
+    if (heading !== currentCommit) {
       if (currentFile !== null || currentCommit !== null) {
         out.push('');
       }
-      out.push(paint(`commit ${finding.commit}`, 'bold', useColor));
-      currentCommit = finding.commit;
+      out.push(paint(heading, 'bold', useColor));
+      currentCommit = heading;
     }
     out.push(findingRow('    ', finding, useColor));
   }
@@ -441,7 +442,7 @@ function shortenReport(result, fullReport, {
   let shown = 0;
   for (const finding of [...findings].sort((a, b) => (a.level === 'warn') - (b.level === 'warn') || b.weight - a.weight)) {
     const place = finding.cell ? ` cell ${finding.cell}, line ${finding.line}` : `:${finding.line}`;
-    const location = finding.file ? `${finding.file}${place}` : `commit ${finding.commit}`;
+    const location = finding.file ? `${finding.file}${place}` : (finding.heading || `commit ${finding.commit}`);
     const prefix = finding.level === 'warn' ? '[warn] ' : '';
     const row = `${location}  ${finding.rule}  ${prefix}${finding.message}`;
     const rowSize = size(row) + 1;
