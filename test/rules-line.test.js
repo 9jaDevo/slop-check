@@ -1231,6 +1231,31 @@ describe('placeholder-test', () => {
     assertClean('placeholder-test', 'test/cart.test.js', '/* expect(true).toBe(true); */');
   });
 
+  test('flags assertTrue(true) and similar in Java, Kotlin, C#, Go, Rust and Swift tests (#399)', () => {
+    assertFlags('placeholder-test', 'src/CartTest.java', 'assertTrue(true);');
+    assertFlags('placeholder-test', 'src/CartTest.kt', 'assertTrue(true)');
+    assertFlags('placeholder-test', 'src/CartTests.cs', 'Assert.True(true);');
+    assertFlags('placeholder-test', 'src/CartTests.cs', 'Assert.IsTrue(true);');
+    assertFlags('placeholder-test', 'src/cart_test.go', 'assert.True(t, true)');
+    assertFlags('placeholder-test', 'src/cart_test.go', 'require.True(t, true)');
+    assertFlags('placeholder-test', 'MyAppTests/CartTests.swift', 'XCTAssertTrue(true)');
+    assertFlags('placeholder-test', 'src/CartTests.swift', 'XCTAssertTrue(true)');
+    const rust = ['#[cfg(test)]', 'mod tests {', '    #[test]', '    fn it_works() {', '        assert!(true);', '    }', '}'];
+    assert.deepEqual(ruleIds('src/lib.rs', rust), ['placeholder-test']);
+    assertClean('placeholder-test', 'src/Cart.java', 'assertTrue(true);');
+    assertClean('placeholder-test', 'src/CartTest.java', 'assertTrue(true, isReady());');
+    assertClean('placeholder-test', 'src/CartTest.java', 'assertTrue(trueValue);');
+    assertClean('placeholder-test', 'src/CartTest.java', 'assertTrue(trueValue); // assertTrue(true)');
+    assertClean('placeholder-test', 'src/CartTest.java', 'String s = "assertTrue(true)";');
+    assertClean('placeholder-test', 'src/lib.rs', 'fn helper() { assert!(true); }');
+  });
+  test('distinguishes Rust assertions from raw strings in an inline test module', () => {
+    const rust = ['#[cfg(test)]', 'mod tests {', '    const EXAMPLE: &str = r#"', '        assert!(true);', '    "#;', '    #[test]', '    fn it_works() {', '        assert!(true);', '    }', '}'];
+    for (const enabled of [ALL_RULES, new Set(['placeholder-test'])]) {
+      const file = { path: 'src/lib.rs', lines: rust.map((text, i) => ({ number: i + 1, text })) };
+      assert.deepEqual(checkFile(file, enabled).filter(f => f.rule === 'placeholder-test').map(f => f.line), [8]);
+    }
+  });
   test('flags an empty test whose callback takes a parameter other than done (#487)', () => {
     assertFlags('placeholder-test', 'test/a.test.ts', 'it("saves the order", async ({ page }) => {});');
     assertFlags('placeholder-test', 'test/b.test.js', 'test("saves the order", t => {});');
@@ -1432,6 +1457,19 @@ test('debug-leftover still reads scripts in HTML and other languages, and every 
 
 test('debug-leftover finds a Python call after `//`, which divides there (#466)', () => {
   assertFlags('debug-leftover', 'a.py', 'x = 1 // 2; breakpoint()');
+});
+
+test('comments inside C# verbatim and raw strings are text (#399)', () => {
+  assert.deepEqual(ruleIds('A.cs', ['var s = @"', '// TODO: implement', 'C:\\";', '// TODO: implement']), ['placeholder-code']);
+  assert.deepEqual(ruleIds('A.cs', ['var s = $@"', '// TODO: implement', '""x""', '";']), []);
+  assert.deepEqual(ruleIds('A.cs', ['var s = @"a ""b', '// TODO: implement', '";', '// TODO: implement']), ['placeholder-code']);
+  assert.deepEqual(ruleIds('A.cs', ['var s = @"""a""', '// TODO: implement', '";']), []);
+  assert.deepEqual(ruleIds('A.cs', ['var s = """', '// TODO: implement', '""";', '// TODO: implement']), ['placeholder-code']);
+  assertFlags('placeholder-code', 'A.cs', 'Run(@class, "x\\"y"); // TODO: implement');
+});
+
+test('a C# raw string ends at as many quotes as it starts with (#399)', () => {
+  assert.deepEqual(ruleIds('A.cs', ['var s = """"', '    a """ b // TODO: implement', '    """";', '// TODO: implement']), ['placeholder-code']);
 });
 
 describe('secret-fallback', () => {

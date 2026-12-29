@@ -179,8 +179,8 @@ public Cart Load()
 
 ## placeholder-test
 
-Medium. On by default. Test files only, in JavaScript, TypeScript and Python. Sample files in a
-`fixtures`, `__fixtures__` or `testdata` folder are skipped.
+Medium. On by default. Test files only, in JavaScript, TypeScript, Python, Java, Kotlin, C#,
+Go, Rust and Swift. Sample files in a `fixtures`, `__fixtures__` or `testdata` folder are skipped.
 
 Catches a test whose body cannot fail:
 
@@ -193,6 +193,10 @@ Catches a test whose body cannot fail:
 - Python: a `def test_...` whose only line is `assert True`, or a one-line
   `def test_total(): pass`. `assert True` in a helper, a fixture string or a test
   with more lines is not flagged, and a `pass` on its own line is not read.
+- Java, Kotlin, C#, Go, Rust and Swift: `assertTrue(true)`, `Assert.True(true)`,
+  `Assert.IsTrue(true)`, `assert.True(t, true)`, `require.True(t, true)`,
+  `assert!(true)` and `XCTAssertTrue(true)`. A second argument or a value such as
+  `trueValue` is not flagged.
 
 Why: when an agent cannot make a test pass, it sometimes replaces the check with
 one that cannot fail, or empties the test. The suite stays green and the feature

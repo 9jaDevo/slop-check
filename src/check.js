@@ -993,7 +993,11 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
   const docInfo = { ...info, style: 'text' };
   const rules = RULES.filter((rule) => rule.scope === 'line' && enabled.has(rule.id) && rule.appliesTo(info));
   const docRules = rules.filter((rule) => rule.appliesTo(docInfo));
-  const comments = readAddedLineData(file, info, rules.some((rule) => readsCode(rule, file.lines)));
+  const testInfo = { ...info, isTest: true };
+  const testRules = RULES.filter((rule) => rule.scope === 'line' && enabled.has(rule.id) && rule.appliesTo(testInfo));
+  const needsCode = rules.some((rule) => readsCode(rule, file.lines))
+    || (info.extension === 'rs' && testRules.some((rule) => readsCode(rule, file.lines)));
+  const comments = readAddedLineData(file, info, needsCode);
   const contextLines = file.markerLines || file.lines;
   let contextComments = comments;
   let contextIndexByNumber = null;
@@ -1004,9 +1008,9 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
     contextIndexByNumber = new Map(contextLines.map((line, index) => [line.number, index]));
   }
   const debugWrappers = info.extension === 'php' ? readPhpDebugWrappers(file, info, comments) : null;
-  const testInfo = { ...info, isTest: true };
-  const testRules = rules.filter((rule) => rule.appliesTo(testInfo));
-  const testLines = info.extension === 'rs' && !info.isTest ? findRustTestLines(file.lines, comments) : new Set();
+  const testLines = info.extension === 'rs' && !info.isTest
+    ? new Set([...findRustTestLines(contextLines, contextComments)].map((index) => contextLines[index].number))
+    : new Set();
   const findings = [];
 
   for (let i = 0; i < file.lines.length; i += 1) {
@@ -1035,7 +1039,7 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
     const previousIsComment = Boolean(previous && previous.number === line.number - 1 && comments[i - 1].isCommentLine && !belowDocstring);
     let activeInfo = comments[i].isDoc ? docInfo : info;
     let activeRules = comments[i].isDoc ? docRules : rules;
-    if (testLines.has(i)) {
+    if (testLines.has(line.number)) {
       activeInfo = testInfo;
       activeRules = testRules;
     }

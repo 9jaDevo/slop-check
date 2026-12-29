@@ -22,6 +22,11 @@ const PLACEHOLDER_TEST_ASSERTIONS = [
   // variable named `tru`, which can be false (codex P2 on #199).
   /\b(?:expect|assert)\s*\(\s*true\s*\)\.(?:toBe|toEqual|toBeTruthy)\s*\(\s*true\s*\)/,
   /\bexpect\s*\(\s*true\s*\)\.toBeTruthy\s*\(\s*\)/,
+  /\bassertTrue\s*\(\s*true\s*\)/,
+  /\bAssert\.(?:True|IsTrue)\s*\(\s*true\s*\)/,
+  /\b(?:assert|require)\.True\s*\(\s*[A-Za-z_$][\w$]*\s*,\s*true\s*\)/,
+  /\bassert!\s*\(\s*true\s*\)/,
+  /\bXCTAssertTrue\s*\(\s*true\s*\)/,
 ];
 
 // The tracked code view replaces string titles with `""`; a template title with `${...}`
@@ -1198,7 +1203,8 @@ export const RULES = [
     scope: 'line',
     needsCode: true,
     message: 'This test cannot fail, so it checks nothing.',
-    appliesTo: (file) => file.isTest && !file.isFixture && (JAVASCRIPT_EXTENSIONS.includes(file.extension) || file.extension === 'py'),
+    appliesTo: (file) => file.isTest && !file.isFixture
+      && (JAVASCRIPT_EXTENSIONS.includes(file.extension) || ['py', 'java', 'kt', 'kts', 'cs', 'go', 'rs', 'swift'].includes(file.extension)),
     check: (ctx) => {
       if (ctx.isCommentLine && !JAVASCRIPT_EXTENSIONS.includes(ctx.file.extension)) {
         return false;
@@ -1218,7 +1224,7 @@ export const RULES = [
       if (matchesAny(withoutStrings(code), PLACEHOLDER_TEST_ASSERTIONS)) {
         return true;
       }
-      return hasPlaceholderTestCall(code);
+      return JAVASCRIPT_EXTENSIONS.includes(ctx.file.extension) && hasPlaceholderTestCall(code);
     },
   },
   {
