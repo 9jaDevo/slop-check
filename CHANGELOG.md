@@ -28,6 +28,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- The Action writes the error to the job summary and updates an existing comment when a run stops
+  with exit 2, instead of leaving the last passing report
+  ([#467](https://github.com/tisankanj/slop-check/issues/467)).
 - Bumping a submodule no longer scores files inside it when Git's `diff.submodule` is set to `diff`
   ([#547](https://github.com/tisankanj/slop-check/pull/547), [@Pybsama](https://github.com/Pybsama)).
 - The GitLab Code Quality recipe in the README compares a merge request with its target branch, not always the

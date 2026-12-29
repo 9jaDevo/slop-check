@@ -192,7 +192,10 @@ slop-check only reads files and never runs the PR's code. Do not add steps to th
 build, test or run anything from the PR, because that code would run with a token that can write.
 
 The Action exits 1 when the score exceeds the configured limit and 2 for
-invalid inputs, Git errors, or a broken `.slopcheckrc.json`.
+invalid inputs, Git errors, or a broken `.slopcheckrc.json`. When a run stops with exit 2, the job
+summary shows the error. If a slop-check comment already exists for the same folder and paths, it is
+updated to say the run could not check the change; no new comment is created, and `comment: false`
+posts nothing.
 
 ## Rules: what slop-check flags
 

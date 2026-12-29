@@ -6,7 +6,7 @@ import { appendFileSync, constants, lstatSync, readFileSync, realpathSync, statS
 import { basename, dirname, isAbsolute, normalize, relative, resolve, sep } from 'node:path';
 import { loadConfig } from './config.js';
 import { commitExists, findRepoRoot, headContains, isShallowRepository, SlopCheckError } from './git.js';
-import { countSeverities, docsUrl, escapeMessage, formatAnnotations, formatMarkdown, formatSarif, formatText } from './report.js';
+import { codeFence, countSeverities, docsUrl, escapeMessage, formatAnnotations, formatMarkdown, formatSarif, formatText } from './report.js';
 import { runCheck } from './run.js';
 
 const MARKER = '<!-- slop-check -->';
@@ -184,6 +184,31 @@ function commentMarker(folder, paths = []) {
 
 function buildReport(result, marker = MARKER, maxBytes) {
   return formatMarkdown(result, { marker, docsUrl: docsUrl(), fullReport: 'in the job log', maxBytes });
+}
+
+function errorReport(message, marker = MARKER) {
+  const fence = codeFence(message);
+  return `${marker}\n### slop-check could not check this change\n\n${fence}text\n${message.trimEnd()}\n${fence}\n`;
+}
+
+async function reportError(env, inputs, event, folder, message, fetchFn) {
+  const marker = folder === undefined ? MARKER : commentMarker(folder, inputs.paths);
+  if (env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(env.GITHUB_STEP_SUMMARY, errorReport(message, marker));
+  }
+  const prNumber = event.pull_request ? event.pull_request.number : null;
+  if (folder === undefined || !inputs.comment || !prNumber || !inputs.token) {
+    return;
+  }
+  let failure;
+  try {
+    failure = await upsertComment(env, inputs, prNumber, errorReport(message, marker), fetchFn, false, marker);
+  } catch (error) {
+    failure = commentRequestFailure(error, inputs.token);
+  }
+  if (failure) {
+    process.stdout.write(`::warning::slop-check could not post the PR comment (${escapeMessage(failure)}). The job summary has the report.\n`);
+  }
 }
 
 // Only a personal access token can read /user. GITHUB_TOKEN is refused, and it posts as a bot.
@@ -404,6 +429,7 @@ export async function runAction({ env, fetchFn, cwd }) {
       for (const error of config.errors) {
         process.stdout.write(`::error::slop-check: ${escapeMessage(error)}\n`);
       }
+      await reportError(env, inputs, event, folder, config.errors.join('\n'), fetchFn);
       return { score: null, failed: true, exitCode: 2 };
     }
     requirePullRequestHead(env.GITHUB_EVENT_NAME, event, root);
@@ -429,6 +455,7 @@ export async function runAction({ env, fetchFn, cwd }) {
       throw error;
     }
     process.stdout.write(`::error::slop-check: ${escapeMessage(error.message)}\n`);
+    await reportError(env, inputs, event, folder, error.message, fetchFn);
     return { score: null, failed: true, exitCode: 2 };
   }
 
