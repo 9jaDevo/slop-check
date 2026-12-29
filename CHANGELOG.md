@@ -8,7 +8,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 ### Added
 
 - `secret-fallback` reads `env()`, `env.str()`, and `config()` calls with `default=` in Python files
-  (`django-environ` and `python-decouple`), so a score can go up (#754).
+  (`django-environ` and `python-decouple`), so a score can go up
+  ([#786](https://github.com/tisankanj/slop-check/pull/786), [@omerdeb](https://github.com/omerdeb)).
 - `secret-fallback` reads `Deno.env.get()`, `Bun.env` and `import.meta.env`, so a score can go up. Names that start
   with `VITE_` or `PUBLIC_` are public in `import.meta.env` and stay quiet
   ([#775](https://github.com/tisankanj/slop-check/pull/775), [@omerdeb](https://github.com/omerdeb)).
