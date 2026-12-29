@@ -1515,3 +1515,12 @@ test('a real marker in a diff that starts inside a fence still works with --stdi
   const diffText = `--- a/doc.md\n+++ b/doc.md\n@@ -3,0 +4,5 @@\n${added.map((line) => `+${line}\n`).join('')}`;
   assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'stdin', diffText })), []);
 });
+
+test('branch mode reads an Astro frontmatter change when the --- lines are not in the diff (#393)', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'Card.astro', '---\nconst user = await load();\n---\n<h1>{user.name}</h1>\n');
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  commitFile(dir, 'Card.astro', '---\nconst user: any = await load();\n---\n<h1>{user.name}</h1>\n');
+  const result = runCheck({ cwd: dir, mode: 'branch', committedOnly: true });
+  assert.deepEqual(result.findings.map((f) => [f.rule, f.file, f.line]), [['type-escape', 'Card.astro', 2]]);
+});

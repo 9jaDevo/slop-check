@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- Support Astro files: frontmatter and `<script>` blocks are read as TypeScript, `<style>` as CSS,
+  and page comments as HTML
+  ([#393](https://github.com/tisankanj/slop-check/issues/393)).
 - A rule in `.slopcheckrc.json` (`rules` and `overrides`) can now be set to `"warn"`: its findings
   are reported (`[warn]` in text, `"level": "warn"` in JSON, `note` in SARIF, `info` in GitLab,
   and `::notice` in GitHub Actions) without counting in the score, `--max-score` or `--fail-on`

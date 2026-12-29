@@ -751,14 +751,15 @@ const SCRIPT_LANGS = new Set(['ts', 'tsx', 'jsx']);
 const SCRIPT_TYPE = /\btype\s*=\s*["']?([\w/+.-]+)/i;
 const JAVASCRIPT_TYPES = /^(module|(text|application)\/(javascript|ecmascript|babel|typescript))$/i;
 
-function sectionFor(tag, attributes) {
+function sectionFor(tag, attributes, isAstro = false) {
   const lang = /\blang\s*=\s*["']?(\w+)/i.exec(attributes)?.[1].toLowerCase();
   if (tag.toLowerCase() === 'script') {
     const type = SCRIPT_TYPE.exec(attributes)?.[1];
     if (type && !JAVASCRIPT_TYPES.test(type)) {
       return MARKUP;
     }
-    return { style: 'slash', extension: SCRIPT_LANGS.has(lang) ? lang : 'js', isMarkup: false };
+    const extension = lang === 'js' ? 'js' : SCRIPT_LANGS.has(lang) ? lang : (isAstro ? 'ts' : 'js');
+    return { style: 'slash', extension, isMarkup: false };
   }
   if (lang === 'scss' || lang === 'less') {
     return { style: 'slash', extension: lang, isMarkup: false };
@@ -766,19 +767,38 @@ function sectionFor(tag, attributes) {
   return { style: 'css', extension: 'css', isMarkup: false };
 }
 
-function openBlock(name, attributes) {
-  return { section: sectionFor(name, attributes), close: new RegExp(`</${name}\\s*>`, 'i') };
+function openBlock(name, attributes, isAstro = false) {
+  return { section: sectionFor(name, attributes, isAstro), close: new RegExp(`</${name}\\s*>`, 'i') };
+}
+
+// Astro reads the part between the first two `---` lines at the top of the file as TypeScript.
+function astroFrontmatterEnd(lines) {
+  if (lines.length === 0 || !/^\uFEFF?---\s*$/.test(lines[0].text)) {
+    return -1;
+  }
+  for (let i = 1; i < lines.length; i += 1) {
+    if (/^---\s*$/.test(lines[i].text)) {
+      return i;
+    }
+  }
+  return -1;
 }
 
 // A line that holds a `<script>` or `<style>` tag counts as markup, so a block that opens and
 // closes on one line is markup too. One line can close a block and open the next one. A tag
 // inside an HTML comment is commented out, so it opens nothing.
-function findMarkupSections(lines) {
+function findMarkupSections(lines, extension = '') {
   const sections = [];
+  const isAstro = extension === 'astro';
+  const frontmatterEnd = isAstro ? astroFrontmatterEnd(lines) : -1;
   let open = null;
   let opener = null;
   let htmlState = {};
   for (const [index, { text }] of lines.entries()) {
+    if (frontmatterEnd !== -1 && index > 0 && index < frontmatterEnd) {
+      sections.push({ style: 'slash', extension: 'ts', isMarkup: false });
+      continue;
+    }
     const wasInComment = Boolean(htmlState.inComment);
     if (open !== null && !open.close.test(text)) {
       sections.push(open.section);
@@ -802,7 +822,7 @@ function findMarkupSections(lines) {
           break;
         }
         at = end + 1;
-        open = openBlock(opener.name, opener.attributes);
+        open = openBlock(opener.name, opener.attributes, isAstro);
         opener = null;
       } else {
         const tag = SECTION_TAG.exec(text.slice(at));
@@ -822,7 +842,7 @@ function findMarkupSections(lines) {
         htmlState = {};
         at += tag.index + tag[0].length;
         if (tag[3]) {
-          open = openBlock(tag[1], tag[2]);
+          open = openBlock(tag[1], tag[2], isAstro);
         } else {
           opener = { name: tag[1], attributes: tag[2] };
         }
@@ -835,8 +855,8 @@ function findMarkupSections(lines) {
   return sections;
 }
 
-function readMarkupLineData(lines, needsCode) {
-  const sections = findMarkupSections(lines);
+function readMarkupLineData(lines, needsCode, extension = '') {
+  const sections = findMarkupSections(lines, extension);
   const data = [];
   let start = 0;
   for (let end = 1; end <= lines.length; end += 1) {
@@ -867,7 +887,7 @@ function readAddedLineData(file, info, needsCode) {
   const useSource = source && file.lines.every(({ number, text }) => source[number - 1]?.text === text);
   const lines = useSource ? source : file.lines;
   if (MARKUP_STYLES.has(info.style)) {
-    const markupData = readMarkupLineData(lines, needsCode);
+    const markupData = readMarkupLineData(lines, needsCode, info.extension);
     return useSource ? file.lines.map(({ number }) => markupData[number - 1]) : markupData;
   }
   // Unchanged lines supply lexical context, but are not passed to the rules.

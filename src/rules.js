@@ -10,7 +10,7 @@ const MEDIUM = 3;
 const LOW = 1;
 
 const TYPESCRIPT_EXTENSIONS = ['ts', 'tsx', 'mts', 'cts'];
-const JAVASCRIPT_EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs', ...TYPESCRIPT_EXTENSIONS, 'vue', 'svelte'];
+const JAVASCRIPT_EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs', ...TYPESCRIPT_EXTENSIONS, 'vue', 'svelte', 'astro'];
 
 // A test that cannot fail tests nothing (#186). The assertions name the literal
 // `true`; `expect(result).toBe(true)` and `assert result` compare a real value
@@ -1246,12 +1246,12 @@ export const RULES = [
     defaultOn: true,
     scope: 'line',
     message: 'The type checker was silenced instead of satisfied.',
-    appliesTo: (file) => !file.isTest && (TYPESCRIPT_EXTENSIONS.includes(file.extension) || file.extension === 'py' || file.extension === 'vue' || file.extension === 'svelte'),
+    appliesTo: (file) => !file.isTest && (TYPESCRIPT_EXTENSIONS.includes(file.extension) || file.extension === 'py' || file.extension === 'vue' || file.extension === 'svelte' || file.extension === 'astro'),
     check: (ctx) => {
       if (ctx.file.extension === 'py') {
         return hasPythonSuppression(ctx, /^type:\s*ignore$/);
       }
-      if ((ctx.file.extension === 'vue' || ctx.file.extension === 'svelte') && !TYPESCRIPT_EXTENSIONS.includes(ctx.blockExtension)) {
+      if ((ctx.file.extension === 'vue' || ctx.file.extension === 'svelte' || ctx.file.extension === 'astro') && !TYPESCRIPT_EXTENSIONS.includes(ctx.blockExtension)) {
         return false;
       }
       if (ctx.comment !== null && ctx.comment.startsWith('@ts-ignore')) {
