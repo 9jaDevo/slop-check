@@ -1515,3 +1515,82 @@ test('a real marker in a diff that starts inside a fence still works with --stdi
   const diffText = `--- a/doc.md\n+++ b/doc.md\n@@ -3,0 +4,5 @@\n${added.map((line) => `+${line}\n`).join('')}`;
   assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'stdin', diffText })), []);
 });
+
+test('placeholder-test sees an unchanged Python test header and body lines (#450)', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'test_a.py', 'def test_total():\n    assert total([1]) == 1\n');
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  writeFileSync(join(dir, 'test_a.py'), 'def test_total():\n    assert True\n');
+  git(dir, 'add', 'test_a.py');
+  const staged = runCheck({ cwd: dir, mode: 'staged' });
+  assert.deepEqual(staged.findings.map((f) => [f.rule, f.file, f.line]), [['placeholder-test', 'test_a.py', 2]]);
+  git(dir, 'commit', '-q', '-m', 'test: replace assertion');
+  const branch = runCheck({ cwd: dir, mode: 'branch', committedOnly: true });
+  assert.deepEqual(branch.findings.map((f) => [f.rule, f.file, f.line]), [['placeholder-test', 'test_a.py', 2]]);
+});
+
+test('empty-catch reads an unchanged comment above a new promise catch (#450)', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'a.js', 'export function stop() {\n  // The log can be gone already.\n}\n');
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  writeFileSync(join(dir, 'a.js'), 'export function stop() {\n  // The log can be gone already.\n  flush().catch(() => {});\n}\n');
+  git(dir, 'add', 'a.js');
+  assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'staged' })), []);
+});
+
+test('placeholder-test looks past a comment at the margin (#450)', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'test_a.py', 'def test_total():\n    x = 1\n# note\n    assert total([2]) == 2\n');
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  writeFileSync(join(dir, 'test_a.py'), 'def test_total():\n    assert True\n# note\n    assert total([2]) == 2\n');
+  git(dir, 'add', 'test_a.py');
+  assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'staged' })), []);
+});
+
+test('placeholder-test stays quiet for a helper and for unchanged statements below (#450)', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'test_helper.py', 'def helper():\n    assert total([1]) == 1\n');
+  commitFile(dir, 'test_more.py', 'def test_total():\n    assert total([1]) == 1\n    assert total([2]) == 2\n');
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  writeFileSync(join(dir, 'test_helper.py'), 'def helper():\n    assert True\n');
+  writeFileSync(join(dir, 'test_more.py'), 'def test_total():\n    assert True\n    assert total([2]) == 2\n');
+  git(dir, 'add', '.');
+  assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'staged' })), []);
+  git(dir, 'commit', '-q', '-m', 'test: simplify');
+  assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'branch', committedOnly: true })), []);
+});
+
+test('catch-rethrow sees an unchanged handler below a new rethrow (#447)', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'a.py', 'try:\n    run()\nexcept Exception:\n    log()\n');
+  commitFile(dir, 'A.cs', 'try {\n    Run();\n}\ncatch (Exception ex)\n{\n    Log(ex);\n}\n');
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  writeFileSync(join(dir, 'a.py'), 'try:\n    run()\nexcept KeyboardInterrupt:\n    raise\nexcept Exception:\n    log()\n');
+  writeFileSync(join(dir, 'A.cs'), 'try {\n    Run();\n}\ncatch (OperationCanceledException)\n{\n    throw;\n}\ncatch (Exception ex)\n{\n    Log(ex);\n}\n');
+  git(dir, 'add', '.');
+  assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'staged' })), []);
+  git(dir, 'commit', '-q', '-m', 'fix: rethrow cancellation');
+  assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'branch', committedOnly: true })), []);
+});
+
+test('catch-rethrow sees a later handler below more than four comment lines (#447)', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'a.py', 'try:\n    run()\nexcept Exception:\n    log()\n');
+  commitFile(dir, 'A.cs', 'try {\n    Run();\n}\ncatch (Exception ex)\n{\n    Log(ex);\n}\n');
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  writeFileSync(join(dir, 'a.py'), 'try:\n    run()\nexcept KeyboardInterrupt:\n    raise\n# one\n# two\n# three\n# four\n# five\nexcept Exception:\n    log()\n');
+  writeFileSync(join(dir, 'A.cs'), 'try {\n    Run();\n}\ncatch (OperationCanceledException)\n{\n    throw;\n}\n// one\n// two\n// three\n// four\n// five\ncatch (Exception ex)\n{\n    Log(ex);\n}\n');
+  git(dir, 'add', '.');
+  assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'staged' })), []);
+  git(dir, 'commit', '-q', '-m', 'fix: rethrow cancellation');
+  assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'branch', committedOnly: true })), []);
+});
+
+test('catch-rethrow still flags a lone rethrow (#447)', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'a.py', 'try:\n    run()\nexcept ValueError as e:\n    log()\n');
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  writeFileSync(join(dir, 'a.py'), 'try:\n    run()\nexcept KeyError as e:\n    raise\n');
+  git(dir, 'add', 'a.py');
+  assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'staged' })), ['catch-rethrow']);
+});
