@@ -162,8 +162,7 @@ function formatStats(findings) {
   return out;
 }
 
-export function formatText(result, options) {
-  const useColor = options.color;
+function scopeLine(result, rowFor) {
   const fileWord = result.files === 1 ? 'file' : 'files';
   let lineWord = result.addedLines === 1 ? 'line' : 'lines';
   if (result.mode !== 'all' && result.mode !== 'commit-msg') {
@@ -172,8 +171,22 @@ export function formatText(result, options) {
   const counts = result.mode === 'commit-msg'
     ? `${result.addedLines} ${lineWord}`
     : `${result.files} ${fileWord}, ${result.addedLines} ${lineWord}`;
-  const scope = options.rowFor ? escapeLinkText(describeScope(result)) : describeScope(result);
-  const out = [`slop-check  ${scope}  ${counts}`, ''];
+  const scope = rowFor ? escapeLinkText(describeScope(result)) : describeScope(result);
+  return `slop-check  ${scope}  ${counts}`;
+}
+
+function skippedLargeNote(result) {
+  if (!(result.skippedLarge > 0)) return [];
+  return [`${result.skippedLarge} ${result.skippedLarge === 1 ? 'file' : 'files'} skipped: over 1 MiB.`];
+}
+
+function reportNotes(result) {
+  return [...baselineNote(result), ...suppressedNote(result), ...suppressedFilesNote(result), ...skippedLargeNote(result)];
+}
+
+export function formatText(result, options) {
+  const useColor = options.color;
+  const out = [scopeLine(result, options.rowFor), ''];
 
   if (result.addedLines === 0 && result.findings.length === 0) {
     // The Action, --stdin and --commit-msg have no --all mode to suggest (#91, #193, #45).
@@ -186,9 +199,7 @@ export function formatText(result, options) {
       out.push(...suppressedFilesNote(result));
     }
     out.push(...suppressedNote(result));
-    if (result.skippedLarge > 0) {
-      out.push(`${result.skippedLarge} ${result.skippedLarge === 1 ? 'file' : 'files'} skipped: over 1 MiB.`);
-    }
+    out.push(...skippedLargeNote(result));
     out.push(...formatUnusedIgnores(result));
     out.push('');
     return out.join('\n');
@@ -208,12 +219,7 @@ export function formatText(result, options) {
   const summary = result.findings.length === 0 ? 'No slop found.' : countBySeverity(result.findings);
   const badgeHint = options.badgeHint === false ? '' : '  Run with --badge to add it to your README.';
   out.push(scoreText, summary + badgeHint);
-  out.push(...baselineNote(result));
-  out.push(...suppressedNote(result));
-  out.push(...suppressedFilesNote(result));
-  if (result.skippedLarge > 0) {
-    out.push(`${result.skippedLarge} ${result.skippedLarge === 1 ? 'file' : 'files'} skipped: over 1 MiB.`);
-  }
+  out.push(...reportNotes(result));
   // `passed` is false for a --fail-on hit too, and that is not a score-limit
   // failure: the caller says which one bit.
   const overLimit = options.scoreLimitHit ?? (options.maxScore != null && options.passed === false);
@@ -525,9 +531,16 @@ function shortenReport(result, fullReport, {
     const count = countOmitted ? `${omitted} ${omitted === 1 ? 'finding' : 'findings'} not shown; ` : '';
     return `... report cut short; ${count}see the full report ${fullReport}.`;
   }
-  const lines = [countBySeverity(findings), ...baselineNote(result), ...suppressedNote(result), ...suppressedFilesNote(result), ''];
+  const lines = [scopeLine(result, rowFor), '', countBySeverity(findings), ...reportNotes(result)];
+  // This list can be long too, so a shortened report only counts it.
+  const unused = result.unusedIgnores?.length ?? 0;
+  if (unused > 0) {
+    lines.push(`${unused} unused slop-check-ignore ${unused === 1 ? 'marker' : 'markers'} not shown.`);
+  }
+  lines.push('');
   const footerSize = Math.max(size(footer(0)), size(footer(findings.length)));
-  let remaining = limit - size(lines.join('\n')) - 1 - footerSize;
+  // Linked rows need a blank line before the footer to end the list.
+  let remaining = limit - size(lines.join('\n')) - (rowFor ? 2 : 1) - footerSize;
   let shown = 0;
   for (const finding of [...findings].sort((a, b) => (a.level === 'warn') - (b.level === 'warn') || b.weight - a.weight)) {
     const row = rowFor ? rowFor(finding) : defaultFindingRow(finding);
