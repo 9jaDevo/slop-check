@@ -120,7 +120,8 @@ export function parseDiff(text) {
       header = line;
       oldToken = null;
       renamedTo = null;
-    } else if (line === 'new file mode 120000' || line === 'new mode 120000' || /^index \S+ 120000$/.test(line)) {
+    } else if (/^(?:new file mode|new mode) (?:120000|160000)$/.test(line) || /^index \S+ (?:120000|160000)$/.test(line)) {
+      // A symlink target and a submodule pointer are not source lines, even when the path ends in .js.
       skipFile = true;
     } else if (line.startsWith('--- ')) {
       oldToken = readToken(line);
