@@ -10,7 +10,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 - The report says how many findings `slop-check-ignore` markers hid (`Markers hid 2 findings.`) and
   how many files whole-file markers skipped. `--json` includes `suppressed` and `suppressedFiles`;
   the score and exit code do not change
-  ([#476](https://github.com/tisankanj/slop-check/issues/476)).
+  ([#573](https://github.com/tisankanj/slop-check/pull/573), [@shiwng](https://github.com/shiwng)).
 - The Action can check the pull request title and description with the commit message rules using
   the `pull-request-text` input
   ([#586](https://github.com/tisankanj/slop-check/pull/586), [@shiwng](https://github.com/shiwng)).
