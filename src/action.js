@@ -6,7 +6,7 @@ import { appendFileSync, constants, lstatSync, readFileSync, realpathSync, statS
 import { basename, dirname, isAbsolute, normalize, relative, resolve, sep } from 'node:path';
 import { loadConfig } from './config.js';
 import { commitExists, findRepoRoot, headContains, isShallowRepository, SlopCheckError } from './git.js';
-import { countSeverities, docsUrl, escapeMessage, formatAnnotations, formatMarkdown, formatSarif, formatText } from './report.js';
+import { codeFence, countSeverities, docsUrl, escapeMessage, formatAnnotations, formatMarkdown, formatSarif, formatText } from './report.js';
 import { runCheck } from './run.js';
 
 const MARKER = '<!-- slop-check -->';
@@ -57,6 +57,13 @@ function readInputs(env) {
     scope: parseScopeInput(env.INPUT_SCOPE),
     token: env['INPUT_GITHUB-TOKEN'] || '',
   };
+}
+
+// The input is split at commas, so `packages/{a,b}` arrives as `packages/{a` and `b}`. Neither
+// matches a file, and neither does a pattern starting with `!`, so the job would check nothing
+// and pass. Names such as `app/[slug]` and `{{project}}` are real folders and stay valid.
+function findUnsupportedPath(paths) {
+  return paths.find((path) => path.startsWith('!') || path.split('{').length !== path.split('}').length);
 }
 
 function readEvent(env) {
@@ -117,7 +124,7 @@ function findDefaultBranchRef(root, defaultBranch) {
 
 function pickBase(eventName, event, root) {
   if (event.pull_request) {
-    return { baseSha: event.pull_request.base.sha };
+    return { baseSha: event.pull_request.base.sha, headSha: event.pull_request.head?.sha };
   }
   // A push to a feature branch may merge the default branch in; diffing from `before`
   // would score every line brought in from the default branch (#90). A workflow_dispatch
@@ -182,8 +189,40 @@ function commentMarker(folder, paths = []) {
   return `<!-- slop-check: ${folder ? `${encodeURIComponent(folder)} ` : ''}paths ${hash} -->`;
 }
 
-function buildReport(result, marker = MARKER, maxBytes) {
-  return formatMarkdown(result, { marker, docsUrl: docsUrl(), fullReport: 'in the job log', maxBytes });
+// A config file can put a very long name in the error, and GitHub refuses a comment over 65,536
+// characters. The job log has the whole text.
+const MAX_ERROR_LENGTH = 2000;
+
+function errorReport(message, marker = MARKER) {
+  const text = message.length > MAX_ERROR_LENGTH
+    ? `${message.slice(0, MAX_ERROR_LENGTH)}... (cut short, see the job log)`
+    : message.trimEnd();
+  const fence = codeFence(text);
+  return `${marker}\n### slop-check could not check this change\n\n${fence}text\n${text}\n${fence}\n`;
+}
+
+async function reportError(env, inputs, event, folder, message, fetchFn, sleep) {
+  const marker = folder === undefined ? MARKER : commentMarker(folder, inputs.paths);
+  if (env.GITHUB_STEP_SUMMARY) {
+    try {
+      appendFileSync(env.GITHUB_STEP_SUMMARY, errorReport(message, marker));
+    } catch {
+      process.stdout.write('::warning::slop-check could not write the job summary.\n');
+    }
+  }
+  const prNumber = event.pull_request ? event.pull_request.number : null;
+  if (folder === undefined || !inputs.comment || !prNumber || !inputs.token) {
+    return;
+  }
+  let failure;
+  try {
+    failure = await upsertComment(env, inputs, prNumber, errorReport(message, marker), fetchFn, false, marker, sleep);
+  } catch (error) {
+    failure = commentRequestFailure(error, inputs.token);
+  }
+  if (failure) {
+    process.stdout.write(`::warning::slop-check could not post the PR comment (${escapeMessage(failure)}). The job summary has the report.\n`);
+  }
 }
 
 // Only a personal access token can read /user. GITHUB_TOKEN is refused, and it posts as a bot.
@@ -490,6 +529,13 @@ export async function runAction({ env, fetchFn, cwd, sleep = defaultSleep }) {
     if (inputs.baseline && inputs.scope !== 'all') {
       throw new SlopCheckError('baseline requires scope: all');
     }
+    const unsupportedPath = findUnsupportedPath(inputs.paths);
+    if (unsupportedPath !== undefined) {
+      throw new SlopCheckError(
+        `paths does not support "${unsupportedPath}": brace lists such as {a,b} and a leading ! do not work here. `
+        + 'List each path on its own line.',
+      );
+    }
     const workingDirectory = resolveWorkingDirectory(cwd, inputs.workingDirectory);
     const workdir = workingDirectory.dir;
     folder = workingDirectory.folder;
@@ -513,6 +559,7 @@ export async function runAction({ env, fetchFn, cwd, sleep = defaultSleep }) {
       for (const error of config.errors) {
         process.stdout.write(`::error::slop-check: ${escapeMessage(error)}\n`);
       }
+      await reportError(env, inputs, event, folder, config.errors.join('\n'), fetchFn, sleep);
       return { score: null, failed: true, exitCode: 2 };
     }
     requirePullRequestHead(env.GITHUB_EVENT_NAME, event, root);
@@ -538,6 +585,7 @@ export async function runAction({ env, fetchFn, cwd, sleep = defaultSleep }) {
       throw error;
     }
     process.stdout.write(`::error::slop-check: ${escapeMessage(error.message)}\n`);
+    await reportError(env, inputs, event, folder, error.message, fetchFn, sleep);
     return { score: null, failed: true, exitCode: 2 };
   }
 
@@ -550,14 +598,32 @@ export async function runAction({ env, fetchFn, cwd, sleep = defaultSleep }) {
   if (inputs.annotations) {
     writeAnnotations(result.findings);
   }
+  const usesConfigLimit = inputs.maxScore === null;
+  const maxScore = usesConfigLimit ? config.maxScore : inputs.maxScore;
+  const scoreLimitHit = maxScore !== null && result.score > maxScore;
+  const failOn = inputs.failOn ?? config.failOn;
+  const enforced = result.findings.filter((finding) => finding.level !== 'warn');
+  const counts = countSeverities(enforced);
+  const worst = counts.high > 0 ? 'high' : counts.medium > 0 ? 'medium' : counts.low > 0 ? 'low' : null;
+  const findingsAtOrAbove = {
+    high: counts.high,
+    medium: counts.high + counts.medium,
+    low: enforced.length,
+  };
+  const failOnHit = failOn !== null && findingsAtOrAbove[failOn] > 0;
+
   const marker = commentMarker(folder, inputs.paths);
+  const reportOptions = {
+    marker, docsUrl: docsUrl(), fullReport: 'in the job log',
+    maxScore, scoreLimitHit, failOn, failOnHit,
+  };
   if (env.GITHUB_STEP_SUMMARY) {
-    appendFileSync(env.GITHUB_STEP_SUMMARY, buildReport(result, marker, MAX_STEP_SUMMARY_BYTES));
+    appendFileSync(env.GITHUB_STEP_SUMMARY, formatMarkdown(result, { ...reportOptions, maxBytes: MAX_STEP_SUMMARY_BYTES }));
   }
 
   const prNumber = event.pull_request ? event.pull_request.number : null;
   if (inputs.comment && prNumber && inputs.token) {
-    const report = buildReport(result, marker);
+    const report = formatMarkdown(result, reportOptions);
     let failure;
     try {
       const createIfMissing = inputs.comment === true || result.findings.length > 0;
@@ -571,29 +637,16 @@ export async function runAction({ env, fetchFn, cwd, sleep = defaultSleep }) {
     }
   }
 
-  const usesConfigLimit = inputs.maxScore === null;
-  const maxScore = usesConfigLimit ? config.maxScore : inputs.maxScore;
-  const scoreFailed = maxScore !== null && result.score > maxScore;
-  if (scoreFailed) {
+  if (scoreLimitHit) {
     const source = usesConfigLimit ? '.slopcheckrc.json' : 'action input';
     process.stdout.write(`::error::Slop score ${result.score} is above max-score ${maxScore} (from ${source}).\n`);
   }
 
-  const failOn = inputs.failOn ?? config.failOn;
-  const enforced = result.findings.filter((finding) => finding.level !== 'warn');
-  const counts = countSeverities(enforced);
-  const worst = counts.high > 0 ? 'high' : counts.medium > 0 ? 'medium' : counts.low > 0 ? 'low' : null;
-  const findingsAtOrAbove = {
-    high: counts.high,
-    medium: counts.high + counts.medium,
-    low: enforced.length,
-  };
-  const failOnHit = failOn !== null && findingsAtOrAbove[failOn] > 0;
   if (failOnHit) {
     process.stdout.write(`::error::A ${worst} finding is at or above fail-on ${failOn}.\n`);
   }
 
-  const passed = !scoreFailed && !failOnHit;
+  const passed = !scoreLimitHit && !failOnHit;
   if (env.GITHUB_OUTPUT) {
     const outputs = [
       `score=${result.score}`,
