@@ -1233,6 +1233,25 @@ describe('emoji-in-code', () => {
     assertClean('emoji-in-code', 'README.md', '## Done ✅');
     assertClean('emoji-in-code', 'a.js', '// Copyright © 2026');
   });
+  test('leaves plain text symbols alone in comments and logs (#680)', () => {
+    assertClean('emoji-in-code', 'a.go', '// ↔ both directions');
+    assertClean('emoji-in-code', 'a.java', '// ▶ start of the request path');
+    assertClean('emoji-in-code', 'a.dart', "print('♦ copying assets');");
+    assertClean('emoji-in-code', 'a.js', '// ⚠ plain text warning');
+    assertClean('emoji-in-code', 'a.js', '// ↙ down and left');
+    assertClean('emoji-in-code', 'a.js', '// ® registered mark');
+    assertClean('emoji-in-code', 'a.js', '// ™ trademark');
+  });
+  test('flags emoji presentation and explicit emoji variation selectors (#680)', () => {
+    assertFlags('emoji-in-code', 'a.js', '// ✅ done');
+    assertFlags('emoji-in-code', 'a.go', '// 🚀 launch');
+    assertFlags('emoji-in-code', 'a.js', '// ↔️ both directions');
+    assertFlags('emoji-in-code', 'a.java', '// ▶️ start of the request path');
+    assertFlags('emoji-in-code', 'a.dart', "print('♦️ copying assets');");
+    assertFlags('emoji-in-code', 'a.js', '// ⚠️ warning');
+    assertFlags('emoji-in-code', 'a.js', '// ©️ copyright emoji');
+    assertFlags('emoji-in-code', 'a.js', '// 1️⃣ keycap');
+  });
   test('flags emoji in Python, Rust, Go, C#, Java, Ruby and PHP log calls (#266, #492)', () => {
     assertFlags('emoji-in-code', 'app.py', 'logging.info("🚀 starting")');
     assertFlags('emoji-in-code', 'main.rs', 'println!("✅ ok");');
