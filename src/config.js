@@ -2,8 +2,9 @@
 
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { createContext, Script } from 'node:vm';
 import { isBaselinePath } from './baseline.js';
-import { findRepoRoot } from './git.js';
+import { findRepoRoot, SlopCheckError } from './git.js';
 import { codeWithoutComments, RULES } from './rules.js';
 
 export const CONFIG_FILE = '.slopcheckrc.json';
@@ -431,8 +432,9 @@ function readCustomRules(rawCustomRules, builtInIds, warnings, errors, name) {
       }
     }
 
-    if (typeof entry.message !== 'string' || entry.message.trim() === '') {
-      errors.push(`"message" in ${location} must be a non-empty string`);
+    // The message is printed in the log, where a line break could start a workflow command.
+    if (typeof entry.message !== 'string' || entry.message.trim() === '' || /\p{Cc}/u.test(entry.message)) {
+      errors.push(`"message" in ${location} must be a non-empty string on one line`);
       valid = false;
     }
 
@@ -794,6 +796,32 @@ function readConfigFile(path, name) {
 }
 
 const compiledCustomRules = new WeakMap();
+// A line this long is almost always generated. `checkFile()` skips it in files too.
+const MAX_CUSTOM_RULE_TEXT = 1000;
+const CUSTOM_RULE_TIMEOUT_MS = 1000;
+const RUN_PATTERN = new Script('regex.test(text)');
+let patternContext = null;
+
+// Without `|` and with at most one repeat, a pattern cannot take long on a line of this length.
+function isFastPattern(pattern) {
+  const withoutLiterals = pattern.replace(/\\.|\[(?:\\.|[^\]\\])*\]/g, '');
+  return !withoutLiterals.includes('|') && (withoutLiterals.match(/[*+?{]/g) || []).length <= 1;
+}
+
+// Patterns such as `(a|a)+$` or `a*a*a*a*$` have no nested repeat and can still run for hours. Only
+// a script with a timeout can stop a regular expression that has started.
+function testWithTimeLimit(regex, text, ruleId, place) {
+  patternContext ??= createContext({});
+  Object.assign(patternContext, { regex, text });
+  try {
+    return RUN_PATTERN.runInContext(patternContext, { timeout: CUSTOM_RULE_TIMEOUT_MS });
+  } catch (error) {
+    if (error.code !== 'ERR_SCRIPT_EXECUTION_TIMEOUT') {
+      throw error;
+    }
+    throw new SlopCheckError(`custom rule "${ruleId}" is too slow on a line of ${place}. Use a simpler "pattern".`);
+  }
+}
 
 function compileCustomRule(entry) {
   let compiled = compiledCustomRules.get(entry);
@@ -801,6 +829,9 @@ function compileCustomRule(entry) {
     return compiled;
   }
   const regex = new RegExp(entry.pattern);
+  const isFast = isFastPattern(entry.pattern);
+  const matches = (text, file) => text.length <= MAX_CUSTOM_RULE_TEXT
+    && (isFast ? regex.test(text) : testWithTimeLimit(regex, text, entry.id, file.path || 'a commit message or pull request text'));
   const scope = entry.in === 'commit' ? 'commit' : 'line';
   compiled = {
     id: entry.id,
@@ -813,12 +844,13 @@ function compileCustomRule(entry) {
       if (scope === 'commit') return false;
       if (file.path === '') return false;
       if (entry.in === 'code' && file.style === 'text') return false;
-      if (entry.files && !entry.files.some((pattern) => matchGlob(pattern, file.path))) return false;
-      return true;
+      // A notebook cell has the path of the notebook plus the extension of its language.
+      const path = file.path.replace(/(\.ipynb)\.[^/.]+$/i, '$1');
+      return !entry.files || entry.files.some((pattern) => matchGlob(pattern, path));
     },
     check(ctx) {
       if (entry.in === 'comment') {
-        return ctx.comment !== null && regex.test(ctx.comment);
+        return ctx.comment !== null && matches(ctx.comment, ctx.file);
       }
       if (entry.in === 'code') {
         if (ctx.isCommentLine || ctx.isDoc || ctx.isMarkup) {
@@ -827,9 +859,9 @@ function compileCustomRule(entry) {
         const code = ctx.comment === null
           ? ctx.text
           : codeWithoutComments(ctx.text, ctx.file.style, ctx.startsInString);
-        return regex.test(code);
+        return matches(code, ctx.file);
       }
-      return regex.test(ctx.text);
+      return matches(ctx.text, ctx.file);
     },
   };
   compiledCustomRules.set(entry, compiled);
@@ -854,7 +886,7 @@ export function ruleSettings(config, path) {
       settings.set(rule.id, { value: config.onlyRules.includes(rule.id) ? 'on' : 'off', from: null });
       continue;
     }
-    const value = config.rules[rule.id];
+    const value = Object.hasOwn(config.rules, rule.id) ? config.rules[rule.id] : undefined;
     settings.set(rule.id, value === undefined
       ? { value: rule.defaultOn ? 'on' : 'off', from: rule.custom ? 'customRules' : null }
       : { value, from: 'rules' });

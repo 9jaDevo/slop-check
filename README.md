@@ -412,10 +412,11 @@ matching files; `"code"` skips comments and docstrings, `"comment"` checks comme
 `slop-check-ignore` markers, `rules`, `overrides`, `--fail-on`, `--rule`, `--list-rules`,
 `--print-config`, `extends` and every report format.
 
-To prevent catastrophic backtracking from untrusted pull-request configs, slop-check validates
-every custom `pattern` when loading the config and rejects patterns with nested repeats (such as
-`(a+)+$`) with exit code `2`. A clashing or duplicate `id`, a pattern that fails to compile, or a
-missing `message` also exits `2`.
+A pull request can change the config, so a slow `pattern` must not hang the run. A pattern with nested
+repeats, such as `(a+)+$`, is refused when the config is read. Any other pattern that needs more than
+one second on one line stops the run. Both exit `2`. Custom rules skip lines over 1,000 characters.
+A clashing or duplicate `id`, a pattern that does not compile, and a `message` that is missing or has a
+line break exit `2` too. `customRules` needs v1.12.0 or later.
 
 On the command line, `--ignore <glob>` adds a pattern on top of this list. Repeat
 it to add more: `npx @tisankan/slop-check --ignore docs --ignore "**/*.generated.ts"`.

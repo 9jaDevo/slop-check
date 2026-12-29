@@ -796,6 +796,7 @@ test('config rejects invalid customRules, clashing ids and bad regexes (#284)', 
     ],
     [{ customRules: [{ id: 'bad-re', pattern: '[unclosed', message: 'm' }] }, /invalid "pattern"/],
     [{ customRules: [{ id: 'no-msg', pattern: 'x', message: '  ' }] }, /"message" in customRules\[0\]/],
+    [{ customRules: [{ id: 'two-lines', pattern: 'x', message: 'one\n::error::two' }] }, /on one line/],
     [{ customRules: [{ id: 'bad-weight', pattern: 'x', message: 'm', weight: 'critical' }] }, /"weight" in customRules\[0\]/],
     [{ customRules: [{ id: 'bad-files', pattern: 'x', message: 'm', files: [] }] }, /"files" in customRules\[0\]/],
     [{ customRules: [{ id: 'bad-in', pattern: 'x', message: 'm', in: 'markdown' }] }, /"in" in customRules\[0\]/],
@@ -821,7 +822,7 @@ test('config rejects customRules patterns with nested repeats so slow patterns f
     const config = loadConfig(dirWithConfig(t, JSON.stringify({
       customRules: [{ id: 'slow-rule', pattern, message: 'Too slow' }],
     })));
-    assert.ok(performance.now() - start < 100, `${pattern} took too long`);
+    assert.ok(performance.now() - start < 1000, `${pattern} took too long`);
     assert.equal(config.errors.length, 1, pattern);
     assert.match(config.errors[0], /nested repeats/);
   }

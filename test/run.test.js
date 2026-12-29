@@ -2106,3 +2106,35 @@ test('customRules integrate with CLI, all report formats and exit 2 on slow nest
   );
   assert.ok(performance.now() - start < 2000);
 });
+
+test('a slow custom pattern without nested repeats stops with exit 2 (#284)', (t) => {
+  const dir = makeRepo(t);
+  writeFileSync(join(dir, 'fx.js'), `${'a'.repeat(200)}!\n`);
+  git(dir, 'add', '.');
+  const check = (pattern) => {
+    writeFileSync(join(dir, '.slopcheckrc.json'), JSON.stringify({
+      customRules: [{ id: 'my-rule', pattern, message: 'Found' }],
+    }));
+    return runCheck({ cwd: dir, mode: 'all' }).findings.filter((finding) => finding.file === 'fx.js');
+  };
+  for (const pattern of ['(a|a)+$', '(aa?)+$', 'a*a*a*a*a*a*$', '(a|a)'.repeat(40) + 'b']) {
+    assert.throws(() => check(pattern), (error) => error instanceof SlopCheckError
+      && /custom rule "my-rule" is too slow on a line of fx\.js/.test(error.message), pattern);
+  }
+  assert.equal(check('(?:b|a)+!').length, 1);
+});
+
+test('customRules match the path of a notebook and any lowercase id (#284)', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, '.slopcheckrc.json', JSON.stringify({
+    customRules: [{ id: 'constructor', pattern: 'FIXME', message: 'Found', files: ['nb/*.ipynb'] }],
+  }));
+  mkdirSync(join(dir, 'nb'));
+  commitFile(dir, 'nb/a.ipynb', JSON.stringify({ cells: [{ cell_type: 'code', source: 'x = 1  # FIXME' }] }));
+  commitFile(dir, 'a.py', 'x = 1  # FIXME\n');
+  const { findings } = runCheck({ cwd: dir, mode: 'all', notebooks: true });
+  assert.deepEqual(findings.map(({ rule, file }) => [rule, file]), [['constructor', 'nb/a.ipynb']]);
+  const bin = join(fileURLToPath(new URL('..', import.meta.url)), 'bin', 'slop-check.js');
+  const shown = execFileSync(process.execPath, [bin, '--print-config', 'nb/a.ipynb'], { cwd: dir, encoding: 'utf8' });
+  assert.match(shown, /^on\s+constructor\s+customRules of \.slopcheckrc\.json$/m);
+});
