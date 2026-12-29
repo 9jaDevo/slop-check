@@ -99,7 +99,7 @@ export function scanSlashBlock(text, start, extension, depth = 1) {
 
 // Languages where a string or block can start on one line and end on a later one.
 const TRACKED_EXTENSIONS = new Set([
-  'py', 'gd', 'nim', 'fish', 'cmake', 'bicep', 'graphql', 'gql', 'toml', 'jl', 'sql', 'java', 'swift', 'rs',
+  'py', 'gd', 'nim', 'fish', 'cmake', 'lua', 'bicep', 'graphql', 'gql', 'toml', 'jl', 'sql', 'java', 'swift', 'rs',
   ...RAW_TRIPLE_QUOTE_EXTENSIONS, ...GROOVY_EXTENSIONS, ...POWERSHELL_EXTENSIONS, ...BACKTICK_EXTENSIONS,
   ...HEREDOC_EXTENSIONS, ...TERRAFORM_EXTENSIONS,
 ]);
@@ -738,7 +738,7 @@ function findInlineMarker(text, marker, extension, state, code) {
       }
     }
 
-    const bracket = state && extension === 'cmake' && char === '[' ? CMAKE_BRACKET.exec(text.slice(i)) : null;
+    const bracket = state && (extension === 'cmake' || extension === 'lua') && char === '[' ? CMAKE_BRACKET.exec(text.slice(i)) : null;
     if (bracket) {
       quote = `]${bracket[1]}]`;
       i += bracket[0].length - 1;

@@ -70,6 +70,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- Lua long bracket strings (`[[ ... ]]` and `[==[ ... ]==]`) are now tracked across lines with
+  plain backslashes, so `--` lines inside them are no longer read as comments (#617).
 - Block comments in Swift and Dart now nest like Rust, Kotlin and Scala, so inner `*/` markers no
   longer end the outer comment early or let text inside it open a string or trigger findings
   ([#621](https://github.com/tisankanj/slop-check/pull/621), [@omerdeb](https://github.com/omerdeb)).
