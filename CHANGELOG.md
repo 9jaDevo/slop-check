@@ -13,6 +13,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 - `placeholder-test` flags `assert(true)`, `assert.ok(true)`, `assert.isTrue(true)`, `toStrictEqual(true)`,
   `.to.be.true` and `.to.equal(true)` on the literal `true`, so a score can go up
   ([#776](https://github.com/tisankanj/slop-check/pull/776), [@omerdeb](https://github.com/omerdeb)).
+- `focused-test` flags the `{ only: true }` option of `it`, `test`, `describe`, `suite` and `Deno.test`, so a score
+  can go up
+  ([#777](https://github.com/tisankanj/slop-check/pull/777), [@omerdeb](https://github.com/omerdeb)).
 - `lint-escape` flags bare `# flake8: noqa` and `# ruff: noqa` comments that silence checks for an entire
   Python file, so a score can go up
   ([#769](https://github.com/tisankanj/slop-check/pull/769), [@Debykyl88](https://github.com/Debykyl88)).
