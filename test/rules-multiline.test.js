@@ -1391,6 +1391,12 @@ describe('comments inside TOML strings and Terraform and Perl heredocs (#483)', 
   });
 });
 
+test('catch-rethrow compares the whole name, with the `$` (#477)', () => {
+  assert.deepEqual(ruleIds('a.js', lines('try { run(); } catch (err) { throw $err; }')), []);
+  assert.deepEqual(ruleIds('a.js', lines('try { run(); } catch ($err) { throw $err; }')), ['catch-rethrow']);
+  assert.deepEqual(ruleIds('a.php', lines('<?php', 'try { run(); } catch (Exception $e) { throw $e; }')), ['catch-rethrow']);
+});
+
 describe('Groovy triple-quoted strings (#557)', () => {
   function findings(path, ...texts) {
     const numbered = lines(...texts).map(([number, text]) => ({ number, text }));

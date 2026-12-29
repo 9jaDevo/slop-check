@@ -956,7 +956,7 @@ function rethrowsTheSameError(ctx, code, nextLine) {
   return false;
 }
 
-// `params` is the text between the catch brackets. PHP writes the name as `$e`, so the `$` is optional.
+// `params` is the text between the catch brackets. PHP writes the name as `$e` in both places.
 function isRethrowOf(line, params) {
   if (line === 'throw;') {
     return true;
@@ -965,8 +965,8 @@ function isRethrowOf(line, params) {
   if (name === '') {
     return false;
   }
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`^throw\\s+\\$?${escaped}\\s*;?$`).test(line);
+  const thrown = /^throw\s+([$\w]+)\s*;?$/.exec(line);
+  return thrown !== null && thrown[1] === (params.includes(`$${name}`) ? `$${name}` : name);
 }
 
 function anotherCatchFollows(ctx, code) {
