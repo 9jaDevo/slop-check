@@ -74,9 +74,15 @@ test('chat-reply-commit flags pasted replies on the subject and body lines', () 
     'Here is the commit message:',
     'Here is the commit message',
     "Here's a commit message for this change:",
+    "Sure, here's a commit message for your changes:",
+    'Sure! Here is the commit message:',
     '  Here’s the updated code:',
     'Let me know if you would like me to add tests.',
     'As an AI language model, I cannot run the tests.',
+    "Sure, here's a commit message for your changes:",
+    'Sure! Here is the commit message:',
+    "sure, here's the commit message:",
+    "Sure, here's a commit message that follows the convention",
   ]) {
     assert.deepEqual(ruleIds(line, DEFAULT_RULES), ['chat-reply-commit'], line);
   }
@@ -88,9 +94,14 @@ test('chat-reply-commit leaves ordinary prose and quoted replies alone', () => {
     'I have added a regression test.',
     'Here is the commit history.',
     'Here is the commit message parser.',
+    'Sure, this is slower, but it is safe.',
+    'sure, here the lock is held',
     'The error says: Here is the commit message:',
     '> Certainly! Here is the commit message:',
     'fixup! I hope this helps!',
+    'Sure, this is slower, but it is safe.',
+    'sure, here the lock is held',
+    'Sure, here is the plan for the release.',
   ]) {
     assert.deepEqual(ruleIds(line, DEFAULT_RULES), [], line);
   }
@@ -174,4 +185,24 @@ test('pull request fences close only on a valid matching delimiter', () => {
     const findings = checkPullRequestText(text.join('\n'), DEFAULT_RULES, 'pull request description');
     assert.deepEqual(findings.map(f => f.rule), ['buzzword']);
   }
+});
+
+test('commit messages skip closed code fences but keep unclosed fences and trailers (#749)', () => {
+  const message = [
+    'docs: show the new error text',
+    '',
+    'The model answer was:',
+    '',
+    '```',
+    'I hope this helps!',
+    '```',
+    '',
+    'Co-Authored-By: Claude <noreply@anthropic.com>',
+  ].join('\n');
+  assert.deepEqual(ruleIds(message, ALL_RULES), ['ai-attribution']);
+  assert.deepEqual(ruleIds('docs: show text\n\nI hope this helps!', DEFAULT_RULES), ['chat-reply-commit']);
+  assert.deepEqual(ruleIds('docs: show text\n\n```\nI hope this helps!', DEFAULT_RULES), ['chat-reply-commit']);
+  assert.deepEqual(ruleIds('docs: show text\n\n~~~text\na game-changer\n~~~\n\nsupercharge retries', DEFAULT_RULES), ['buzzword']);
+  // The fence in the quote does not pair with the author's own fence below it.
+  assert.deepEqual(ruleIds('docs: show text\n\n> ```\n> log\n\nI hope this helps!\n\n```\nlog\n```', DEFAULT_RULES), ['chat-reply-commit']);
 });

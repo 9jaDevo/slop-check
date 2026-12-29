@@ -13,7 +13,8 @@ This file is full of bad examples on purpose, so the repo's own config ignores i
 
 In commit messages, the checker skips a subject copied by Git, such as
 `Revert "feat: supercharge the cache"`, `Reapply "..."`, or the title after
-`fixup!`, `squash!` or `amend!`. It also skips lines starting with `>` and
+`fixup!`, `squash!` or `amend!`. It also skips lines starting with `>`,
+text inside closed code fences (```` ``` ```` or `~~~`), and
 text inside HTML `<blockquote>` tags that are closed. It still checks the author's own words
 and trailers. For example, `revert the supercharge flag` still triggers
 `buzzword`.
@@ -784,7 +785,8 @@ Good: // Retry once, then wait 5s
 Medium. On by default. Reads commit messages only.
 
 Catches the same line openings as [chat-reply-markdown](#chat-reply-markdown),
-plus introductions such as `Here is the commit message` and `Here's a commit message`.
+plus introductions such as `Here is the commit message` and
+`Sure, here's a commit message`.
 
 Why: A pasted reply can bury the subject in a chat transcript. Keep the subject
 and explanation when pasting a suggested message.

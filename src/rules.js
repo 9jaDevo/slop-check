@@ -343,8 +343,9 @@ const CHAT_REPLY = new RegExp(
   'i',
 );
 
-// The words end the line or lead to a colon, so `Here is the commit message parser` is prose.
-const COMMIT_MESSAGE_INTRO = /^here(?:[’']s| is) (?:the|a) commit message(?:\s*$|\b[^.:]*:)/i;
+// After `Sure,` it is always a reply. Without it, the words have to end the line or lead to a colon,
+// so `Here is the commit message parser` is prose.
+const COMMIT_MESSAGE_INTRO = /^(?:sure[,!]\s+here(?:[’']s| is) (?:the|a) commit message\b|here(?:[’']s| is) (?:the|a) commit message(?:\s*$|\b[^.:]*:))/i;
 
 const DISCLAIMERS = [
   /\bin a real(?:[- ]world)? (?:app|application|project|scenario|system|implementation)\b/i,
