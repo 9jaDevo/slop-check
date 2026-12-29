@@ -1515,3 +1515,29 @@ test('a real marker in a diff that starts inside a fence still works with --stdi
   const diffText = `--- a/doc.md\n+++ b/doc.md\n@@ -3,0 +4,5 @@\n${added.map((line) => `+${line}\n`).join('')}`;
   assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'stdin', diffText })), []);
 });
+
+test('placeholder-test sees an unchanged Python test header and body lines (#450)', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'test_a.py', 'def test_total():\n    assert total([1]) == 1\n');
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  writeFileSync(join(dir, 'test_a.py'), 'def test_total():\n    assert True\n');
+  git(dir, 'add', 'test_a.py');
+  const staged = runCheck({ cwd: dir, mode: 'staged' });
+  assert.deepEqual(staged.findings.map((f) => [f.rule, f.file, f.line]), [['placeholder-test', 'test_a.py', 2]]);
+  git(dir, 'commit', '-q', '-m', 'test: replace assertion');
+  const branch = runCheck({ cwd: dir, mode: 'branch', committedOnly: true });
+  assert.deepEqual(branch.findings.map((f) => [f.rule, f.file, f.line]), [['placeholder-test', 'test_a.py', 2]]);
+});
+
+test('placeholder-test stays quiet for a helper and for unchanged statements below (#450)', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'test_helper.py', 'def helper():\n    assert total([1]) == 1\n');
+  commitFile(dir, 'test_more.py', 'def test_total():\n    assert total([1]) == 1\n    assert total([2]) == 2\n');
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  writeFileSync(join(dir, 'test_helper.py'), 'def helper():\n    assert True\n');
+  writeFileSync(join(dir, 'test_more.py'), 'def test_total():\n    assert True\n    assert total([2]) == 2\n');
+  git(dir, 'add', '.');
+  assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'staged' })), []);
+  git(dir, 'commit', '-q', '-m', 'test: simplify');
+  assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'branch', committedOnly: true })), []);
+});
