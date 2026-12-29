@@ -66,7 +66,7 @@ try {
   const result = `Full scan: ${Math.round(beforeMs)} ms before, ${Math.round(afterMs)} ms after (${change > 0 ? '+' : ''}${change}%).`;
   console.log(result);
   if (afterMs > beforeMs * LIMIT) {
-    console.log(`::warning title=Slower scan::${result.replace('%', '%25')} Look for work that now runs on every line.`);
+    console.log(`::warning title=Slower scan::${result.replaceAll('%', '%25')} Look for work that now runs on every line.`);
   }
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${result}\n`);
