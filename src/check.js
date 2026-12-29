@@ -773,10 +773,11 @@ function openBlock(name, attributes, isAstro = false) {
 
 // Astro reads the part between the first two `---` lines at the top of the file as TypeScript.
 function astroFrontmatterEnd(lines) {
-  if (lines.length === 0 || !/^\uFEFF?---\s*$/.test(lines[0].text)) {
+  if (lines[0]?.number !== 1 || !/^\uFEFF?---\s*$/.test(lines[0].text)) {
     return -1;
   }
   for (let i = 1; i < lines.length; i += 1) {
+    if (lines[i].number !== lines[i - 1].number + 1) return -1;
     if (/^---\s*$/.test(lines[i].text)) {
       return i;
     }
