@@ -28,6 +28,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- On a pull request, the Action compares a merge commit with its first parent, so commits others
+  merged into the base branch are no longer scored as part of the pull request
+  ([#448](https://github.com/tisankanj/slop-check/issues/448)).
 - Bumping a submodule no longer scores files inside it when Git's `diff.submodule` is set to `diff`
   ([#547](https://github.com/tisankanj/slop-check/pull/547), [@Pybsama](https://github.com/Pybsama)).
 - The GitLab Code Quality recipe in the README compares a merge request with its target branch, not always the

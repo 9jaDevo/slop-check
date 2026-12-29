@@ -117,7 +117,7 @@ function findDefaultBranchRef(root, defaultBranch) {
 
 function pickBase(eventName, event, root) {
   if (event.pull_request) {
-    return { baseSha: event.pull_request.base.sha };
+    return { baseSha: event.pull_request.base.sha, headSha: event.pull_request.head?.sha };
   }
   // A push to a feature branch may merge the default branch in; diffing from `before`
   // would score every line brought in from the default branch (#90). A workflow_dispatch

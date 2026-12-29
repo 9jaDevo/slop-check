@@ -423,6 +423,40 @@ test('push with an all-zero before falls back to the default base', async (t) =>
   assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /changes since main/);
 });
 
+test('a pull request merge commit compares with its first parent (#448)', async (t) => {
+  const { repo, env, baseSha } = setup(t, { inputs: { INPUT_COMMENT: 'false' } });
+  git(repo, 'checkout', '-q', 'feature');
+  git(repo, 'rm', '-q', 'b.js');
+  commitFile(repo, 'mine.js', 'export const mine = 1;\n', 'feat: add mine');
+  const headSha = git(repo, 'rev-parse', 'HEAD').trim();
+  git(repo, 'checkout', '-q', 'main');
+  commitFile(repo, 'teammate.js', 'try {\n  run();\n} catch (e) {}\n', 'feat: a game-changer');
+  git(repo, 'merge', '-q', '--no-ff', '-m', 'merge feature', 'feature');
+  writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({ pull_request: { number: 7, base: { sha: baseSha }, head: { sha: headSha } } }));
+  const { result } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.deepEqual(result, { score: 0, failed: false });
+  const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
+  assert.doesNotMatch(summary, /teammate\.js/);
+  assert.doesNotMatch(summary, /empty-catch/);
+  assert.doesNotMatch(summary, /buzzword/);
+  assert.match(summary, /1 file, 1 added line/);
+});
+
+test('a head commit that merges the base branch keeps the base sha rule (#448)', async (t) => {
+  const { repo, env, baseSha } = setup(t, { inputs: { INPUT_COMMENT: 'false' } });
+  git(repo, 'checkout', '-q', 'feature');
+  git(repo, 'rm', '-q', 'b.js');
+  commitFile(repo, 'mine.js', 'export const mine = 1;\n', 'feat: add mine');
+  git(repo, 'checkout', '-q', 'main');
+  commitFile(repo, 'teammate.js', 'try {\n  run();\n} catch (e) {}\n', 'feat: add teammate');
+  git(repo, 'checkout', '-q', 'feature');
+  git(repo, 'merge', '-q', '--no-ff', '-m', 'merge main', 'main');
+  const headSha = git(repo, 'rev-parse', 'HEAD').trim();
+  writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({ pull_request: { number: 7, base: { sha: baseSha }, head: { sha: headSha } } }));
+  const { result } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.deepEqual(result, { score: 25, failed: false });
+});
+
 test('a missing base commit fails with a clear error', async (t) => {
   const event = { pull_request: { number: 7, base: { sha: 'deadbeef'.repeat(5) } } };
   const { repo, env } = setup(t, { event, inputs: { INPUT_COMMENT: 'false' } });
