@@ -25,7 +25,8 @@ export const SAMPLES = [
   { ...slash('go'), lines: ['path := `C:\\`', 'text := `', `// ${TODO}`, 'it\'s "here', '`', `quote := '"' ${REAL}`, "tick := '`'"] },
   { ...slash('rs'), lines: ['let s = r#"', 'a "quote', `// ${TODO}`, '"#;', `fn name<'a>(text: &'a str) -> &'a str { text } ${REAL}`, '/* a /* b */', 'r#" */ let n = 1;', REAL, `let c = '"'; ${REAL}`] },
   { ...slash('swift'), lines: [`let s = ${TRIPLE}`, `  // ${TODO}`, `  it's "here \\${TRIPLE}`, `  // ${TODO}`, `  ${TRIPLE}`, 'let u = "https://x.test/*"', '/* a /* b */', `${TRIPLE} */ let n = 1`, REAL] },
-  { ...slash('dart'), gap: true, lines: ["var s = '''", `// ${TODO}`, 'a "quote', "''';", 'var u = "it\'s https://x.test/*";', '/* a /* b */', 'var x = 1; */ var n = 1;', REAL] },
+  { ...slash('dart'), gap: true, lines: ["var s = '''", `// ${TODO}`, 'a "quote', "''';", 'var u = "it\'s https://x.test/*";'] },
+  { ...slash('dart'), lines: ['/* a /* b */', `// ${TODO}`, 'it\'s */ var n = 1;', REAL] },
   { ...slash('c', 'h', 'cc', 'cpp', 'cxx', 'hh', 'hpp', 'hxx', 'm', 'mm'), lines: [`char q = '"'; ${REAL}`, "char t = '\\'';", 'char *u = "it\'s https://x.test/*";', "// don't stop"] },
   { ...slash('cc', 'cpp', 'cxx', 'hh', 'hpp', 'hxx'), gap: true, lines: ['auto s = R"(', `// ${TODO}`, 'a "quote', ')";', 'int n = 1\'000\'0;'] },
   {
