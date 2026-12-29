@@ -7,6 +7,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- New option `--no-commits` skips commit messages in branch and range mode. File findings stay the same
+  ([#784](https://github.com/tisankanj/slop-check/pull/784), [@omerdeb](https://github.com/omerdeb)).
 - Bazel and Starlark files are checked: `BUILD`, `WORKSPACE`, `.bazel`, `.bzl` and `.star`, so a score can go up
   ([#780](https://github.com/tisankanj/slop-check/pull/780), [@omerdeb](https://github.com/omerdeb)).
 - More files of supported languages are checked, so a score can go up: `.ipp`, `.tpp`, `.inl`, `.cppm`, `.ixx`, `.c++`,

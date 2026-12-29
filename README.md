@@ -696,6 +696,7 @@ slop-check <A>..<B>        check the commits from the merge base of A and B up t
   --update-baseline <file> with --all, save the current findings as a baseline
   --report-unused-ignores  with --all, list slop-check-ignore markers that hide nothing
   --no-untracked           skip untracked files in branch mode
+  --no-commits             skip commit messages in branch and range mode
   --stdin                  read a unified diff from standard input
   --stdin-filename <path>  check one unsaved file from standard input
   --quiet                  print nothing when there are no findings
