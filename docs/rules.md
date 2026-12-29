@@ -195,6 +195,23 @@ Bad:  <<<<<<< SEARCH
 Good: const a = 2;
 ```
 
+## chat-citation
+
+High. On by default. Skips test files and fixtures. Reads code, Markdown, text files and commit messages; in HTML, Vue and Svelte files it reads script and style blocks and comments, not the page text.
+
+Catches citation markers copied from a chat window:
+
+- `:contentReference[oaicite:`, and `oaicite` as a word of its own;
+- `【4†source】`: the bracket, a number, then the dagger;
+- `turn0search3`, `turn1view0`, `turn2file1`: the word `turn`, a number, one of `search`, `view`, `news` or `file`, a number.
+
+Why: these markers mean nothing outside the chat, no person types them, and they are easy to miss in a long README.
+
+```text
+Bad:  Node 20 is supported :contentReference[oaicite:2]{index=2}.
+Good: Node 20 is supported.
+```
+
 ## placeholder-test
 
 Medium. On by default. Test files only, in JavaScript, TypeScript, Python, Java, Kotlin, C#,

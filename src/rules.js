@@ -111,6 +111,13 @@ function isPlaceholderPythonTest(ctx) {
 // flagged: it is also a Markdown heading underline, and the other markers are enough.
 const EDIT_MARKER = /^(?:(?:<{7}|>{7}) \w|\*\*\* (?:Begin Patch|End Patch)(?:\s|$)|\*\*\* (?:Update|Add|Delete) File: )/;
 
+// Citation markers copied from a chat window. They mean nothing outside the chat.
+const CHAT_CITATIONS = [
+  /\boaicite\b/i,
+  /【\d+†/,
+  /\bturn\d+(?:search|view|news|file)\d+\b/i,
+];
+
 const PLACEHOLDER_CODE = [
   /^(?:\.{3}|…)\s*[([]?\s*(?:existing|rest of|remaining|other|previous|unchanged|keep (?:the )?rest)\b/i,
   // The same leftover worded as a sentence or a bracketed tag (#36). The sentence must end
@@ -1208,6 +1215,16 @@ export const RULES = [
     message: 'Edit or conflict marker left in the file.',
     appliesTo: (file) => isCodeFile(file) && !file.isTest && !file.isFixture,
     check: (ctx) => !ctx.isMarkup && EDIT_MARKER.test(ctx.text),
+  },
+  {
+    id: 'chat-citation',
+    weight: HIGH,
+    defaultOn: true,
+    scope: 'line',
+    message: 'Citation marker pasted from a chat.',
+    appliesTo: (file) => !file.isTest && !file.isFixture,
+    // The page text of an HTML file is content, so only its comments are read.
+    check: (ctx) => matchesAny(ctx.isMarkup ? ctx.comment ?? '' : ctx.text, CHAT_CITATIONS),
   },
   {
     id: 'placeholder-test',

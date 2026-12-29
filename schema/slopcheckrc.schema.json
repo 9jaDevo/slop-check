@@ -125,6 +125,15 @@
           ],
           "description": "Edit or conflict marker left in the file."
         },
+        "chat-citation": {
+          "type": "string",
+          "enum": [
+            "on",
+            "off",
+            "warn"
+          ],
+          "description": "Citation marker pasted from a chat."
+        },
         "placeholder-test": {
           "type": "string",
           "enum": [
