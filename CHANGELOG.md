@@ -5,6 +5,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ## [Unreleased]
 
+### Fixed
+
+- `type-escape` no longer flags `any` in trailing comments or multi-line template literal text,
+  while still catching real `any` uses including those inside `${...}` expressions
+  ([#639](https://github.com/tisankanj/slop-check/issues/639), [@volkan-creator](https://github.com/volkan-creator)).
+
 ### Added
 
 - The README shows how to run slop-check with husky, lefthook and lint-staged
