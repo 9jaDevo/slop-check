@@ -146,6 +146,11 @@ const PLACEHOLDER_STUB_BY_EXTENSION = {
   cs: /\bthrow\s+new\s+(?:(?:global::)?System\.)?NotImplementedException\s*\(/,
 };
 
+// Go stub messages an editor or coding tool leaves behind (#652). Only these two
+// narrow forms count: `panic("unimplemented")` and `panic("not implemented")` are
+// often written on purpose for methods that must never run.
+const GO_PLACEHOLDER_PANIC_MESSAGES = new Set(['implement me', 'todo: implement']);
+
 // Plain print calls whose first string starts with a debugging word. For `debug`
 // and `here`, only a string that is just the word (`"here"`, `"HERE 2"`,
 // `"debug {}"`) or the word followed by `:` or `=` (`"debug: " + user`) counts,
@@ -160,6 +165,12 @@ const DEBUG_PRINT_CALLS = {
   rb: String.raw`(?:puts|print|pp?)`,
   rs: String.raw`e?print(?:ln)?!`,
   php: String.raw`(?:echo|print|printf|error_log)`,
+  swift: String.raw`(?:print|debugPrint|NSLog)`,
+  dart: String.raw`(?:print|debugPrint)`,
+  // The string can be interpolated, as in `println(s"debug: $user")`.
+  scala: String.raw`println(?:\s*\(\s*(?:s|f|raw)(?="))?`,
+  ps1: String.raw`Write-(?:Host|Debug)`,
+  psm1: String.raw`Write-(?:Host|Debug)`,
 };
 const DEBUG_PRINT_TEXT = String.raw`[$@]*(["'` + '`' + String.raw`])\s*(?:>>>|(?:debug|here)\b(?:\s*[:=]|(?:\\.|[^A-Za-z\\"'` + '`' + String.raw`])*\1)|(?:testing|test)\b(?:\s*\d+)?[!.]*(?:\\n)?\1)`;
 const DEBUG_PRINT_BY_EXTENSION = Object.fromEntries(
@@ -1206,11 +1217,66 @@ function isPlaceholderComment(ctx) {
   return !ctx.isDocComment && !ctx.isDocstring && matchesAny(ctx.comment, OMITTED_CODE);
 }
 
+// A Go `panic("implement me")` stub (#652). The message is inside a string, so
+// this reads the line instead of stripping strings first: a panic mentioned in a
+// comment or another string is not a stub, and neither is a member call such as
+// `helper.panic("implement me")`.
+function isGoPlaceholderPanic(text) {
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    const next = text[i + 1];
+    if (ch === '/' && next === '/') {
+      return false;
+    }
+    if (ch === '/' && next === '*') {
+      const end = text.indexOf('*/', i + 2);
+      if (end === -1) return false;
+      i = end + 2;
+      continue;
+    }
+    if (ch === '"' || ch === '`' || ch === "'") {
+      i += 1;
+      while (i < text.length && text[i] !== ch) {
+        i += ch !== '`' && text[i] === '\\' ? 2 : 1;
+      }
+      i += 1;
+      continue;
+    }
+    const call = /^panic\s*\(\s*(["`])/.exec(text.slice(i));
+    if (call && !/[\w$.]/.test(text[i - 1] || '')) {
+      const quote = call[1];
+      let j = i + call[0].length;
+      let message = '';
+      while (j < text.length && text[j] !== quote) {
+        if (quote !== '`' && text[j] === '\\' && j + 1 < text.length) {
+          message += text[j + 1];
+          j += 2;
+        } else {
+          message += text[j];
+          j += 1;
+        }
+      }
+      if (text[j] === quote && /^\s*\)/.test(text.slice(j + 1))
+        && GO_PLACEHOLDER_PANIC_MESSAGES.has(message.toLowerCase())) {
+        return true;
+      }
+      i = j + 1;
+      continue;
+    }
+    i += 1;
+  }
+  return false;
+}
+
 function isPlaceholderStub(ctx) {
   // Test fakes often stub uncalled interface methods with NotImplementedException or TODO().
   // A line inside a multi-line string is text, not code.
   if (ctx.isCommentLine || ctx.startsInString || ctx.file.isTest) {
     return false;
+  }
+  if (ctx.file.extension === 'go') {
+    return isGoPlaceholderPanic(ctx.text);
   }
   const pattern = PLACEHOLDER_STUB_BY_EXTENSION[ctx.file.extension];
   if (!pattern) {
@@ -1431,7 +1497,7 @@ export const RULES = [
       } else if (matchesAny(ctx.text, DEBUG_OUTPUT_RAW)) {
         return true;
       }
-      const marker = ctx.file.extension === 'rb' ? '#' : '//';
+      const marker = ['rb', 'ps1', 'psm1'].includes(ctx.file.extension) ? '#' : '//';
       const printCall = DEBUG_PRINT_BY_EXTENSION[ctx.file.extension];
       if (printCall && printCall.test(codeBeforeComment(ctx.text, marker))) {
         return true;
@@ -1463,6 +1529,7 @@ export const RULES = [
     weight: MEDIUM,
     defaultOn: true,
     scope: 'line',
+    needsCode: /\bany\b|\bunknown\b/,
     message: 'The type checker was silenced instead of satisfied.',
     appliesTo: (file) => !file.isTest && (TYPESCRIPT_EXTENSIONS.includes(file.extension) || file.extension === 'py' || file.extension === 'vue' || file.extension === 'svelte' || file.extension === 'astro'),
     check: (ctx) => {
@@ -1475,7 +1542,7 @@ export const RULES = [
       if (ctx.comment !== null && /^@ts-(?:ignore|nocheck)\b/.test(ctx.comment)) {
         return true;
       }
-      return !ctx.isCommentLine && matchesAny(withoutStrings(ctx.text), TYPESCRIPT_ESCAPES);
+      return !ctx.isCommentLine && matchesAny(ctx.code ?? withoutStrings(ctx.text), TYPESCRIPT_ESCAPES);
     },
   },
   {
