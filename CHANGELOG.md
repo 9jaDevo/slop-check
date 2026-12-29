@@ -5,11 +5,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ## [Unreleased]
 
+### Added
+
+- `debug-leftover` flags debug prints such as `print("here")` in Swift, Dart, Scala and PowerShell too, so a score
+  can go up
+  ([#657](https://github.com/tisankanj/slop-check/pull/657), [@volkan-creator](https://github.com/volkan-creator)).
+
 ### Fixed
 
-- `debug-leftover` now flags debug print calls in Swift (`print`, `debugPrint`, `NSLog`), Dart
-  (`print`, `debugPrint`), Scala (`println`) and PowerShell (`Write-Host`, `Write-Debug`)
-  ([#640](https://github.com/tisankanj/slop-check/issues/640), [@volkan-creator](https://github.com/volkan-creator)).
+- `type-escape` no longer flags `any` in a comment after code or in the text of a multi-line template string. A real
+  `any` inside `${...}` is now found, so a score can go up
+  ([#653](https://github.com/tisankanj/slop-check/pull/653), [@volkan-creator](https://github.com/volkan-creator)).
+
+## [1.11.0] - 2026-12-29
 
 ### Added
 
@@ -1036,7 +1044,8 @@ for all three changes.
   configuration, and `slop-check-ignore` comments.
 - Published the dependency-free CLI as `@tisankan/slop-check` for Node.js 20 or later.
 
-[Unreleased]: https://github.com/tisankanj/slop-check/compare/v1.10.0...main
+[Unreleased]: https://github.com/tisankanj/slop-check/compare/v1.11.0...main
+[1.11.0]: https://github.com/tisankanj/slop-check/releases/tag/v1.11.0
 [1.10.0]: https://github.com/tisankanj/slop-check/releases/tag/v1.10.0
 [1.9.0]: https://github.com/tisankanj/slop-check/releases/tag/v1.9.0
 [1.8.0]: https://github.com/tisankanj/slop-check/releases/tag/v1.8.0

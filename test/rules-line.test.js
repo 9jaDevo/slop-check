@@ -645,6 +645,13 @@ describe('type-escape', () => {
   });
 
 
+  test('ignores trailing comments while still flagging real any annotations (#639)', () => {
+    assertClean('type-escape', 'a.ts', 'setMode(1); // default: any');
+    assertClean('type-escape', 'a.ts', 'const m = 2; /* match: any | all */');
+    assertFlags('type-escape', 'a.ts', 'const x: any = y; // note');
+    assertFlags('type-escape', 'a.ts', 'setMode(1); // @ts-ignore');
+  });
+
   test('flags silenced types', () => {
     assertFlags('type-escape', 'a.ts', 'const x = y as any;');
     assertFlags('type-escape', 'a.ts', 'const f = (a: any) => a;');
