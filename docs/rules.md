@@ -111,8 +111,9 @@ explaining why the error is ignored. These are usually deliberate choices.
 High. On by default.
 
 Catches `describe.only()`, `it.only()`, `test.only()`, `context.only()`,
-`suite.only()`, `test.describe.only()`, `fit()` and `fdescribe()` in JavaScript
-and TypeScript test files.
+`suite.only()`, `test.describe.only()`, `fit()`, `fdescribe()`, and the
+`{ only: true }` test option on `it`, `test`, `describe`, `suite` and
+`Deno.test` in JavaScript and TypeScript test files.
 
 In Ruby test files, the rule catches RSpec blocks starting with `fit`, `fdescribe`,
 `fcontext`, `fspecify` or `fexample`. It also catches `:focus` and `focus: true`
@@ -228,7 +229,10 @@ Go, Rust and Swift. Sample files in a `fixtures`, `__fixtures__` or `testdata` f
 Catches a test whose body cannot fail:
 
 - an assertion on the literal `true`: `expect(true).toBe(true)`,
-  `expect(true).toEqual(true)`, `expect(true).toBeTruthy()`;
+  `expect(true).toEqual(true)`, `expect(true).toStrictEqual(true)`,
+  `expect(true).toBeTruthy()`, `expect(true).to.be.true`,
+  `expect(true).to.equal(true)`, `assert(true)`, `assert.ok(true)` and
+  `assert.isTrue(true)`;
 - an empty test body: `it('removes an item', () => {})`,
   `test('adds', async () => {})`, or an empty callback that takes a parameter,
   such as `it('saves', async ({ page }) => {})` or `test('saves', t => {})`. A
@@ -599,7 +603,9 @@ Catches a variable whose name ends in `SECRET`, `PASSWORD`, `TOKEN`, `API_KEY`,
 `PRIVATE_KEY` or `SECRET_KEY` when a non-empty string literal is the fallback. The
 report does not print the fallback. `TOKEN_TTL` and `PASSWORD_MIN_LENGTH` do not count.
 Empty strings, `null` and `undefined` are not flagged, because the app can check for them.
-Destructuring defaults from `process.env` (`const { JWT_SECRET = 'dev' } = process.env`),
+Destructuring defaults from `process.env` (`const { JWT_SECRET = 'dev' } = process.env`)
+and `Bun.env`, `Deno.env.get('JWT_SECRET')`, `import.meta.env.JWT_SECRET` (not the public
+`VITE_` and `PUBLIC_` names),
 TypeScript casts (`(process.env.JWT_SECRET as string) || 'dev'`),
 Python `or 'x'` and bytes defaults (`os.getenv('SECRET_KEY', b'x')`), and Ruby's
 `ENV.fetch('NAME') { 'x' }` count too. Vue and Svelte templates, comments, or messages

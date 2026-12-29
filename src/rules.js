@@ -20,8 +20,11 @@ const JAVASCRIPT_EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs', ...TYPESCRIPT_EXTENSIO
 const PLACEHOLDER_TEST_ASSERTIONS = [
   // The matcher argument has to be the whole `true` literal: `true?` also matched a
   // variable named `tru`, which can be false (codex P2 on #199).
-  /\b(?:expect|assert)\s*\(\s*true\s*\)\.(?:toBe|toEqual|toBeTruthy)\s*\(\s*true\s*\)/,
+  /\b(?:expect|assert)\s*\(\s*true\s*\)\.(?:toBe|toEqual|toStrictEqual|toBeTruthy)\s*\(\s*true\s*\)/,
   /\bexpect\s*\(\s*true\s*\)\.toBeTruthy\s*\(\s*\)/,
+  /\bexpect\s*\(\s*true\s*\)\.to\.be\.true(?![\w$])/,
+  /\bexpect\s*\(\s*true\s*\)\.to\.equal\s*\(\s*true\s*\)/,
+  /\bassert(?:\.(?:ok|isTrue))?\s*\(\s*true\s*\)/,
   /\bassertTrue\s*\(\s*true\s*\)/,
   /\bAssert\.(?:True|IsTrue)\s*\(\s*true\s*\)/,
   /\b(?:assert|require)\.True\s*\(\s*[A-Za-z_$][\w$]*\s*,\s*true\s*\)/,
@@ -447,14 +450,18 @@ const QUOTED_SECRET_NAME = `\\s*['"]${SECRET_NAME}['"]\\s*`;
 // A string that starts with an interpolation, such as `${config.secret}`, is not written in the code.
 const NON_EMPTY_STRING = '(?:\'[^\']|"(?!#\\{)[^"]|`(?!\\$\\{)[^`])';
 const PYTHON_NON_EMPTY_STRING = `(?:[bB][rR]?|[rR][bB]?|[uU])?${NON_EMPTY_STRING}`;
-const JS_ENV_SECRET = `\\bprocess\\.env(?:\\??\\.${SECRET_NAME}|(?:\\?\\.)?\\[${QUOTED_SECRET_NAME}\\])!?`;
+// Vite and Astro put these names in client code, so they are public by design.
+const PRIVATE_META_NAME = `(?!(?:VITE|PUBLIC)_)${SECRET_NAME}`;
+const JS_ENV_SECRET = `(?:\\b(?:process|Bun)\\.env(?:\\??\\.${SECRET_NAME}|(?:\\?\\.)?\\[${QUOTED_SECRET_NAME}\\])|\\bimport\\.meta\\.env(?:\\??\\.${PRIVATE_META_NAME}|(?:\\?\\.)?\\[\\s*['"]${PRIVATE_META_NAME}['"]\\s*\\]))!?`;
 const SECRET_FALLBACKS = [
-  // JavaScript / TypeScript: process.env.NAME || 'x', process.env.NAME as string || 'x'
+  // JavaScript / TypeScript: process.env.NAME || 'x', Bun.env.NAME || 'x', import.meta.env.NAME || 'x'
   new RegExp(`${JS_ENV_SECRET}(?:\\s+(?:as|[|&])\\s*[^\\s,|&;()]+)*\\s*(?:\\|\\||\\?\\?)=?\\s*${NON_EMPTY_STRING}`, 'g'),
   // Parenthesized TypeScript cast: (process.env.NAME as string) || 'x', (<string>process.env.NAME) || 'x'
   new RegExp(`(?<![\\w$.\\])]|[^=]>)\\(\\s*(?:<[^<>()\\n]+>\\s*)?${JS_ENV_SECRET}(?:\\s+as\\s+[^()\\n]+)?\\)!?\\s*(?:\\|\\||\\?\\?)=?\\s*${NON_EMPTY_STRING}`, 'g'),
   // Unparenthesized TypeScript prefix cast: <string>process.env.NAME || 'x'
   new RegExp(`(?<![\\w$.])<[^<>()\\n]+>\\s*${JS_ENV_SECRET}\\s*(?:\\|\\||\\?\\?)=?\\s*${NON_EMPTY_STRING}`, 'g'),
+  // Deno: Deno.env.get('NAME') ?? 'x'
+  new RegExp(`\\bDeno\\.env\\.get\\(${QUOTED_SECRET_NAME}\\)\\s*(?:\\|\\||\\?\\?)\\s*${NON_EMPTY_STRING}`, 'g'),
   // Python: os.getenv('NAME', 'x'), os.getenv('NAME', b'x'), os.environ.get('NAME') or 'x'
   new RegExp(`\\b(?:environ\\.get|getenv)\\(${QUOTED_SECRET_NAME}(?:,\\s*(?:default\\s*=\\s*)?|\\)\\s*or\\s+)${PYTHON_NON_EMPTY_STRING}`, 'g'),
   // Ruby: ENV.fetch('NAME', 'x'), ENV.fetch('NAME') { 'x' }, ENV['NAME'] || 'x'
@@ -462,12 +469,12 @@ const SECRET_FALLBACKS = [
   new RegExp(`\\bENV\\[${QUOTED_SECRET_NAME}\\]\\s*\\|\\|=?\\s*${NON_EMPTY_STRING}`, 'g'),
 ];
 // `} = process.env`, but not a property of it, such as `} = process.env.config`.
-const ENV_DESTRUCTURE_TARGET = /\}\s*=\s*process\??\.env\b(?!\s*(?:\?\.|[.[]))/g;
+const ENV_DESTRUCTURE_TARGET = /\}\s*=\s*(?:process|Bun)\??\.env\b(?!\s*(?:\?\.|[.[]))/g;
 const DESTRUCTURED_SECRET_BINDING = new RegExp(
   `^(?:${SECRET_NAME}|\\[${QUOTED_SECRET_NAME}\\])(?:\\s*:\\s*[A-Za-z_$][\\w$]*)?\\s*=\\s*${NON_EMPTY_STRING}`,
 );
 // Most lines do not read the environment. This check first keeps the rule fast.
-const READS_ENVIRONMENT = /process\??\.env|environ|getenv|ENV/;
+const READS_ENVIRONMENT = /(?:process|Bun|import\.meta|Deno)\??\.env|environ|getenv|ENV/;
 const SECRET_FALLBACK_EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'vue', 'svelte', 'astro', 'py', 'rb'];
 
 // False when `index` is in a comment or in the text of a string, so a message that only names the
@@ -1413,6 +1420,9 @@ function isLintEscape(ctx) {
 }
 
 const FOCUSED_CALL = /(?<![\p{ID_Continue}$\u200c\u200d])(?:(?:test\s*\.\s*describe|describe|it|test|context|suite)(?:\s*\.\s*(?:concurrent|serial|parallel))*\s*\.\s*only(?:\s*\.\s*each)?|(fit|fdescribe))\s*\(/gu;
+// `{ only: true }` as the first argument or right after the name of the test, so an object in the
+// test body does not count.
+const FOCUSED_OPTION = /(?<![\p{ID_Continue}$\u200c\u200d.#])(?:Deno\s*\.\s*test|it|test|describe|suite)\s*\(\s*(?:(?:""|[\w$.]+)\s*,\s*)?\{[^{}]*\bonly\s*:\s*true\b/u;
 
 // Jasmine's fit('name', fn) is a statement that opens with a quoted name. A test of a
 // library that exports its own fit(), such as `const scale = fit(box)`, is not a focus.
@@ -1455,7 +1465,7 @@ function isFocusedTest({ code, file }) {
     }
     return true;
   }
-  return false;
+  return FOCUSED_OPTION.test(code);
 }
 
 export const RULES = [
