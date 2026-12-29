@@ -8,7 +8,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 ### Added
 
 - The Action warns when a pull request changes `.slopcheckrc.json` or a file it extends
-  ([#486](https://github.com/tisankanj/slop-check/issues/486)).
+  ([#577](https://github.com/tisankanj/slop-check/pull/577), [@shiwng](https://github.com/shiwng)).
 - The Action has a `config` input to read another config file inside the repository, like
   `--config` on the command line
   ([#576](https://github.com/tisankanj/slop-check/pull/576), [@shiwng](https://github.com/shiwng)).
