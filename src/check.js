@@ -1008,7 +1008,9 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
     contextIndexByNumber = new Map(contextLines.map((line, index) => [line.number, index]));
   }
   const debugWrappers = info.extension === 'php' ? readPhpDebugWrappers(file, info, comments) : null;
-  const testLines = info.extension === 'rs' && !info.isTest ? findRustTestLines(file.lines, comments) : new Set();
+  const testLines = info.extension === 'rs' && !info.isTest
+    ? new Set([...findRustTestLines(contextLines, contextComments)].map((index) => contextLines[index].number))
+    : new Set();
   const findings = [];
 
   for (let i = 0; i < file.lines.length; i += 1) {
@@ -1037,7 +1039,7 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
     const previousIsComment = Boolean(previous && previous.number === line.number - 1 && comments[i - 1].isCommentLine && !belowDocstring);
     let activeInfo = comments[i].isDoc ? docInfo : info;
     let activeRules = comments[i].isDoc ? docRules : rules;
-    if (testLines.has(i)) {
+    if (testLines.has(line.number)) {
       activeInfo = testInfo;
       activeRules = testRules;
     }

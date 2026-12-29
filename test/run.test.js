@@ -1111,10 +1111,10 @@ test('a block marker on an unchanged line skips an added line in a language with
 
 test('a marker does not change how other rules read comments in a language without string tracking (#49)', (t) => {
   const dir = makeRepo(t);
-  commitFile(dir, 'A.cs', '/*\nnotes\n*/\nclass A {}\n');
+  commitFile(dir, 'a.dart', '/*\nnotes\n*/\nclass A {}\n');
   git(dir, 'checkout', '-q', '-b', 'feature');
-  writeFileSync(join(dir, 'A.cs'), '/*\nnotes\nConsole.WriteLine("debug");\n*/\nclass A {}\n');
-  git(dir, 'add', 'A.cs');
+  writeFileSync(join(dir, 'a.dart'), '/*\nnotes\ndebugger;\n*/\nclass A {}\n');
+  git(dir, 'add', 'a.dart');
 
   assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'branch' })), ['debug-leftover']);
   assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'staged' })), ['debug-leftover']);
@@ -1584,6 +1584,15 @@ test('catch-rethrow sees a later handler below more than four comment lines (#44
   assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'staged' })), []);
   git(dir, 'commit', '-q', '-m', 'fix: rethrow cancellation');
   assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'branch', committedOnly: true })), []);
+});
+
+test('placeholder-test finds an unchanged Rust test module around a new assertion (#399)', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'lib.rs', '#[cfg(test)]\nmod tests {\n    #[test]\n    fn total() {\n    }\n}\n');
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  writeFileSync(join(dir, 'lib.rs'), '#[cfg(test)]\nmod tests {\n    #[test]\n    fn total() {\n        assert!(true);\n    }\n}\n');
+  git(dir, 'add', '.');
+  assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'staged' })), ['placeholder-test']);
 });
 
 test('catch-rethrow still flags a lone rethrow (#447)', (t) => {

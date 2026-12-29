@@ -1459,6 +1459,19 @@ test('debug-leftover finds a Python call after `//`, which divides there (#466)'
   assertFlags('debug-leftover', 'a.py', 'x = 1 // 2; breakpoint()');
 });
 
+test('comments inside C# verbatim and raw strings are text (#399)', () => {
+  assert.deepEqual(ruleIds('A.cs', ['var s = @"', '// TODO: implement', 'C:\\";', '// TODO: implement']), ['placeholder-code']);
+  assert.deepEqual(ruleIds('A.cs', ['var s = $@"', '// TODO: implement', '""x""', '";']), []);
+  assert.deepEqual(ruleIds('A.cs', ['var s = @"a ""b', '// TODO: implement', '";', '// TODO: implement']), ['placeholder-code']);
+  assert.deepEqual(ruleIds('A.cs', ['var s = @"""a""', '// TODO: implement', '";']), []);
+  assert.deepEqual(ruleIds('A.cs', ['var s = """', '// TODO: implement', '""";', '// TODO: implement']), ['placeholder-code']);
+  assertFlags('placeholder-code', 'A.cs', 'Run(@class, "x\\"y"); // TODO: implement');
+});
+
+test('a C# raw string ends at as many quotes as it starts with (#399)', () => {
+  assert.deepEqual(ruleIds('A.cs', ['var s = """"', '    a """ b // TODO: implement', '    """";', '// TODO: implement']), ['placeholder-code']);
+});
+
 describe('secret-fallback', () => {
   test('flags a secret read from the environment with a literal fallback', () => {
     assertFlags('secret-fallback', 'a.js', "const secret = process.env.JWT_SECRET || 'your-secret-key';");
