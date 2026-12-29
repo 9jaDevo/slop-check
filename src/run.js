@@ -1,7 +1,7 @@
 // The whole check in one call. The CLI and the GitHub Action both start here.
 
-import { readFileSync, realpathSync } from 'node:fs';
-import { isAbsolute, join, resolve, sep } from 'node:path';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { openBaseline, openRepoBaseline } from './baseline.js';
 import { checkCommit, checkFile, findUnusedIgnores, ignoredRulesForFile, markerContext, MAX_LINE_LENGTH } from './check.js';
 import { tracksMultilineStrings } from './comments.js';
@@ -98,6 +98,23 @@ function physicalPath(path) {
 // made absolute, so `--path ..` covers the checkout and a `*` in an ancestor folder, such as
 // `--path '../*/src'`, can match it. A value keeps the file it names and every file in the
 // folder it names. `*` and `**` work as in `ignore`, through the same matcher.
+// The path from the repository root, so `ignore` and `overrides` match an absolute name, `./a.js` and a
+// name typed in a subfolder. The file may not exist yet, so its folder is what gets resolved.
+function repoPathOf(name, root, cwd) {
+  const target = resolve(physicalPath(cwd), name);
+  let folder = dirname(target);
+  const missing = [];
+  while (!existsSync(folder) && dirname(folder) !== folder) {
+    missing.unshift(basename(folder));
+    folder = dirname(folder);
+  }
+  const path = relative(physicalPath(root), join(physicalPath(folder), ...missing, basename(target)));
+  if (path === '' || path === '..' || path.startsWith(`..${sep}`) || isAbsolute(path)) {
+    throw new SlopCheckError(`--stdin-filename "${name}" must be a file inside the repository`);
+  }
+  return path.split(sep).join('/');
+}
+
 export function makePathFilter(root, cwd, paths = []) {
   if (paths.length === 0) return () => true;
   const base = resolve(physicalPath(root));
@@ -149,8 +166,9 @@ export function runCheck(options) {
 
   if (isStdinFile) {
     const text = options.stdinText || '';
+    const path = repoPathOf(options.stdinFilename, scopeRoot, options.cwd);
     const lines = text.split('\n').map((line, index) => ({ number: index + 1, text: line.replace(/\r$/, '') }));
-    files = isChecked(options.stdinFilename) ? [{ path: options.stdinFilename, lines }] : [];
+    files = isChecked(path) ? [{ path, lines }] : [];
   } else if (isStdin) {
     const diffText = options.diffText || '';
     // Plain `diff -r` names a binary file on a line of its own, with no hunk.

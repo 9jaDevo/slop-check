@@ -1809,3 +1809,24 @@ test('a rule set to "warn" reports findings without counting in score or gates (
   const forced = run(dir, ['--all', '--rule', 'empty-catch', '--max-score', '0']);
   assert.equal(forced.code, 1);
 });
+
+test('--stdin-filename reads absolute, dotted and subfolder names from the repository root (#456)', (t) => {
+  const dir = makeRepo(t);
+  mkdirSync(join(dir, 'src'), { recursive: true });
+  writeFileSync(join(dir, '.slopcheckrc.json'), JSON.stringify({
+    ignore: ['src/legacy/**'],
+    overrides: [{ files: ['src/quiet/**'], rules: { 'debug-leftover': 'off' } }],
+  }));
+  const files = (cwd, name) => JSON.parse(run(cwd, ['--stdin-filename', name, '--json'], {}, 'debugger;\n').stdout);
+  for (const [cwd, name] of [
+    [dir, './src/legacy/a.js'], [dir, join(dir, 'src/legacy/a.js')], [join(dir, 'src'), 'legacy/a.js'],
+  ]) {
+    assert.equal(files(cwd, name).files, 0, name);
+  }
+  assert.deepEqual(files(dir, join(dir, 'src/quiet/a.js')).findings, []);
+  assert.equal(files(join(dir, 'src'), 'new/a.js').findings[0].file, 'src/new/a.js');
+
+  const outside = run(dir, ['--stdin-filename', '../a.js'], {}, 'debugger;\n');
+  assert.equal(outside.code, 2);
+  assert.match(outside.stderr, /--stdin-filename "\.\.\/a\.js" must be a file inside the repository/);
+});
