@@ -25,6 +25,9 @@ function describeScope(result) {
   if (result.mode === 'stdin') {
     return 'diff from stdin';
   }
+  if (result.mode === 'stdin-file') {
+    return 'file from stdin';
+  }
   if (result.mode === 'commit-msg') {
     return 'commit message';
   }
@@ -158,7 +161,7 @@ export function formatText(result, options) {
 
   if (result.addedLines === 0 && result.findings.length === 0) {
     // The Action, --stdin and --commit-msg have no --all mode to suggest (#91, #193, #45).
-    const showAllHint = options.allHint !== false && result.mode !== 'stdin' && result.mode !== 'commit-msg';
+    const showAllHint = options.allHint !== false && result.mode !== 'stdin' && result.mode !== 'stdin-file' && result.mode !== 'commit-msg';
     out.push(showAllHint ? 'Nothing to check. Use --all to check every tracked file.' : 'Nothing to check.');
     out.push(...baselineNote(result));
     if (result.ignoredFiles > 0) {
