@@ -374,7 +374,9 @@ export function saveUser(user: User) {}
 `# type: ignore[attr-defined]` is not flagged: naming the error shows it was a
 choice. `any` in a constraint such as `<T extends Schema<any>>` is not flagged
 either, since often no other type fits there. The rule reads one line, so it skips
-every type argument on a line with `extends`.
+every type argument on a line with `extends`. Trailing comments and text inside
+multi-line template literals are ignored (while `// @ts-ignore`, `// @ts-nocheck`
+and real `any` casts inside `${...}` expressions are still flagged).
 
 In Python, `# type: ignore  # noqa` triggers both `type-escape` and
 [`lint-escape`](#lint-escape), in either order. A trailing reason like

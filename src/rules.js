@@ -1455,6 +1455,7 @@ export const RULES = [
     weight: MEDIUM,
     defaultOn: true,
     scope: 'line',
+    needsCode: /\bany\b|\bunknown\b/,
     message: 'The type checker was silenced instead of satisfied.',
     appliesTo: (file) => !file.isTest && (TYPESCRIPT_EXTENSIONS.includes(file.extension) || file.extension === 'py' || file.extension === 'vue' || file.extension === 'svelte' || file.extension === 'astro'),
     check: (ctx) => {
@@ -1467,7 +1468,7 @@ export const RULES = [
       if (ctx.comment !== null && /^@ts-(?:ignore|nocheck)\b/.test(ctx.comment)) {
         return true;
       }
-      return !ctx.isCommentLine && matchesAny(withoutStrings(ctx.text), TYPESCRIPT_ESCAPES);
+      return !ctx.isCommentLine && matchesAny(ctx.code ?? withoutStrings(ctx.text), TYPESCRIPT_ESCAPES);
     },
   },
   {
