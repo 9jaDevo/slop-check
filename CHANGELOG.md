@@ -44,6 +44,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- Comments inside Laravel Blade `{{-- ... --}}` blocks in `*.blade.php` files are now read, both inline and across
+  lines, so comment rules apply to them and a score can go up. Ordinary `.php` files do not change
+  ([#792](https://github.com/tisankanj/slop-check/pull/792), [@j-w-i](https://github.com/j-w-i)).
 - A submodule whose path looks like a source file, such as `lib/highlight.js`, no longer counts as a checked file.
   A source file that replaces a submodule is still checked
   ([#771](https://github.com/tisankanj/slop-check/pull/771), [@saruk-vedant](https://github.com/saruk-vedant)).
