@@ -65,6 +65,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `secret-fallback` follows a fallback that a formatter wrapped onto the next line, with the operator at the end of
+  the line or at its start, and a wrapped placeholder stays quiet
+  ([#827](https://github.com/tisankanj/slop-check/pull/827), [@cxi09l](https://github.com/cxi09l)).
 - `narration-comment` also flags chat text after a `Note:` label, so a score can go up. A human note after the label
   stays clean
   ([#822](https://github.com/tisankanj/slop-check/pull/822), [@jay23606](https://github.com/jay23606)).
