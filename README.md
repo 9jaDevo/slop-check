@@ -425,6 +425,12 @@ copy still raises a finding. The text report shows how many findings were
 hidden, and `--json` includes that count in `baselined`. Both `--max-score`
 and `--fail-on` check the remaining findings.
 
+When a recorded finding is fixed, its entry stays in the file and would hide the
+same line if it came back. The report counts such entries (`1 baseline entry no
+longer matches.`), and `--json` has the number in `staleBaseline`. Run
+`--update-baseline` to remove them. The count does not change the score or the
+exit code. A run with `--path`, `--ignore` or `--rule` does not show it.
+
 Both flags need `--all`, since a diff cannot tell an old copy of a line from a
 new one. Use the same `--path` and `--ignore` values for both runs. Running
 `--update-baseline` again replaces the recorded list with the current findings
@@ -713,7 +719,7 @@ Use `--exit-zero` to turn exit 1 into 0 for one run. The report still shows whic
 limits failed, `passed` stays `false` in JSON, and errors still exit 2.
 
 `--json` prints `{ score, label, maxScore, failOn, passed, base, mode, files, skippedLarge, suppressedFiles, suppressed, addedLines, findings }`,
-`baselined`, the number of hidden findings, when a baseline is read, `unusedIgnores` with `--report-unused-ignores`, and `range` when you give one.
+`baselined`, the number of hidden findings, when a baseline is read, `staleBaseline`, the number of baseline entries that match nothing, `unusedIgnores` with `--report-unused-ignores`, and `range` when you give one.
 `suppressed` counts findings hidden by `slop-check-ignore` markers, and `suppressedFiles` counts files skipped by whole-file markers.
 `maxScore` is the active score limit (`number` or `null`), `failOn` is the active severity
 level (`"high"`, `"medium"`, `"low"` or `null`), and `passed` is `true` when the score does

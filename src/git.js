@@ -1,7 +1,7 @@
 // Everything slop-check asks git: where the repo is, what the base is, what changed.
 
 import { execFileSync } from 'node:child_process';
-import { lstatSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const BASE_CANDIDATES = ['origin/main', 'origin/master', 'main', 'master'];
@@ -457,6 +457,9 @@ export function getAllFiles(cwd, keep, stats = { skippedLarge: 0 }) {
       files.push({ path, lines });
     } else if (isOverSizeLimit(cwd, path)) {
       stats.skippedLarge += 1;
+    } else if (!existsSync(join(cwd, path))) {
+      // Deleted without a commit, or left out by a sparse checkout.
+      stats.missing = (stats.missing || 0) + 1;
     }
   }
   return files;

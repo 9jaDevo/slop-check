@@ -379,6 +379,10 @@ export function runCheck(options) {
 
   const addedLines = countScannedLines(checkedFiles);
   baseline?.save(checkedFiles.length);
+  const readsBaseline = baseline && options.updateBaseline === undefined;
+  // An entry for a file or a rule this run left out looks stale and is not.
+  const checksAll = !hasPaths && !options.extraIgnores && !config.onlyRules && options.notebooks
+    && !scanStats.skippedLarge && !scanStats.missing && notebookWarnings.length === 0;
   const score = scoreFindings(findings, addedLines);
   return {
     base: base ? base.name : null,
@@ -388,7 +392,8 @@ export function runCheck(options) {
     files: checkedFiles.length,
     skippedLarge: scanStats.skippedLarge,
     suppressedFiles,
-    ...(baseline && options.updateBaseline === undefined && { baselined: baseline.hidden }),
+    ...(readsBaseline && { baselined: baseline.hidden }),
+    ...(readsBaseline && checksAll && { staleBaseline: baseline.countStale() }),
     suppressed: stats.suppressed,
     ...(unusedIgnores && { unusedIgnores }),
     ignoredFiles,
