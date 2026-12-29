@@ -951,6 +951,13 @@ function countQuotes(text) {
   return /^[\s>]*/.exec(text)[0].split('>').length - 1;
 }
 
+// Reading the code around strings and comments takes time, so a rule can give the words that
+// have to be in the change first.
+function readsCode(rule, lines) {
+  const needs = rule.needsCode;
+  return needs instanceof RegExp ? lines.some(({ text }) => needs.test(text)) : Boolean(needs);
+}
+
 export function checkFile(file, allEnabled, baseline, path = file.path) {
   const language = getLanguage(file.path);
   if (!language) {
@@ -982,7 +989,7 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
   const docInfo = { ...info, style: 'text' };
   const rules = RULES.filter((rule) => rule.scope === 'line' && enabled.has(rule.id) && rule.appliesTo(info));
   const docRules = rules.filter((rule) => rule.appliesTo(docInfo));
-  const comments = readAddedLineData(file, info, rules.some((rule) => rule.needsCode));
+  const comments = readAddedLineData(file, info, rules.some((rule) => readsCode(rule, file.lines)));
   const contextLines = file.markerLines || file.lines;
   let contextComments = comments;
   let contextIndexByNumber = null;
@@ -1029,10 +1036,12 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
       activeRules = testRules;
     }
     // The line right above in the whole file, when the caller has it. A rule that reads a
-    // header (a Python `def test_...:`) needs it; unlike `next` it carries no comment data.
+    // header (a Python `def test_...:`) needs it; of the comment data it only says if the line is a comment.
     const contextIndex = contextIndexByNumber ? contextIndexByNumber.get(line.number) : i;
     const contextLine = contextIndex === undefined ? null : contextLines[contextIndex - 1];
-    const above = contextLine && contextLine.number === line.number - 1 ? { number: contextLine.number, text: contextLine.text } : null;
+    const above = contextLine && contextLine.number === line.number - 1
+      ? { number: contextLine.number, text: contextLine.text, isCommentLine: contextComments[contextIndex - 1].isCommentLine }
+      : null;
     const lookahead = contextIndex === undefined
       ? readLookahead(file.lines, comments, i)
       : readLookahead(contextLines, contextComments, contextIndex);
