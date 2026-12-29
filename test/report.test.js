@@ -305,6 +305,14 @@ test('shortened Markdown keeps the scope, counts and skipped files (#677)', () =
   assert.ok(summary.includes(`${900 - shown} findings not shown`));
 });
 
+test('shortened Markdown counts the unused markers that it does not list', () => {
+  const findings = Array(2000).fill(RESULT.findings[0]);
+  const marker = { file: 'src/a.js', line: 3, marker: 'slop-check-ignore', rules: [] };
+  assert.match(formatMarkdown({ ...RESULT, findings, unusedIgnores: [marker] }), /^1 unused slop-check-ignore marker not shown\.$/m);
+  assert.match(formatMarkdown({ ...RESULT, findings, unusedIgnores: [marker, marker] }), /^2 unused slop-check-ignore markers not shown\.$/m);
+  assert.doesNotMatch(formatMarkdown({ ...RESULT, findings, unusedIgnores: [] }), /unused/);
+});
+
 test('failed limits survive both ways of shortening Markdown', () => {
   const result = { ...RESULT, findings: Array(2000).fill(RESULT.findings[0]) };
   const limits = { maxScore: 0, scoreLimitHit: true, failOn: 'medium', failOnHit: true };

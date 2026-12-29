@@ -531,7 +531,13 @@ function shortenReport(result, fullReport, {
     const count = countOmitted ? `${omitted} ${omitted === 1 ? 'finding' : 'findings'} not shown; ` : '';
     return `... report cut short; ${count}see the full report ${fullReport}.`;
   }
-  const lines = [scopeLine(result, rowFor), '', countBySeverity(findings), ...reportNotes(result), ''];
+  const lines = [scopeLine(result, rowFor), '', countBySeverity(findings), ...reportNotes(result)];
+  // This list can be long too, so a shortened report only counts it.
+  const unused = result.unusedIgnores?.length ?? 0;
+  if (unused > 0) {
+    lines.push(`${unused} unused slop-check-ignore ${unused === 1 ? 'marker' : 'markers'} not shown.`);
+  }
+  lines.push('');
   const footerSize = Math.max(size(footer(0)), size(footer(findings.length)));
   // Linked rows need a blank line before the footer to end the list.
   let remaining = limit - size(lines.join('\n')) - (rowFor ? 2 : 1) - footerSize;
