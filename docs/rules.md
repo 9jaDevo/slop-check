@@ -260,6 +260,7 @@ punctuation, such as `"test 2"` or `"TEST!"`.
 In Rust it flags the `dbg!` macro. In Ruby it flags `binding.pry`, `binding.irb`,
 `binding.break`, `binding.b` and `byebug`. In PHP it flags calls to `var_dump`, `dd` and `dump`.
 In Python it flags `ipdb.set_trace()` and `pudb.set_trace()`.
+`breakpoint()` and `console.debug(` inside strings, comments or method names are not flagged.
 It also flags `print(f"{x=}")` and `print` calls whose first string matches
 the same rule, such as `print("here")` and `print("debug:", user)`.
 In Java, Go, C#, Kotlin, Ruby, Rust and PHP it flags plain print calls

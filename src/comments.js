@@ -1245,7 +1245,7 @@ export function readTestCode(lines, extension) {
       state.inBlock = false;
     }
     const code = state.quote ? ['""'] : [];
-    findInlineMarker(text, extension === 'rb' ? '#' : '//', extension, state, code);
+    findInlineMarker(text, extension === 'rb' || extension === 'py' ? '#' : '//', extension, state, code);
     return code.join('');
   });
 }

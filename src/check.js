@@ -933,6 +933,13 @@ function countQuotes(text) {
   return /^[\s>]*/.exec(text)[0].split('>').length - 1;
 }
 
+// Reading the code around strings and comments takes time, so a rule can give the words that
+// have to be in the change first.
+function readsCode(rule, lines) {
+  const needs = rule.needsCode;
+  return needs instanceof RegExp ? lines.some(({ text }) => needs.test(text)) : Boolean(needs);
+}
+
 export function checkFile(file, allEnabled, baseline, path = file.path) {
   const language = getLanguage(file.path);
   if (!language) {
@@ -964,7 +971,7 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
   const docInfo = { ...info, style: 'text' };
   const rules = RULES.filter((rule) => rule.scope === 'line' && enabled.has(rule.id) && rule.appliesTo(info));
   const docRules = rules.filter((rule) => rule.appliesTo(docInfo));
-  const comments = readAddedLineData(file, info, rules.some((rule) => rule.needsCode));
+  const comments = readAddedLineData(file, info, rules.some((rule) => readsCode(rule, file.lines)));
   const debugWrappers = info.extension === 'php' ? readPhpDebugWrappers(file, info, comments) : null;
   const testInfo = { ...info, isTest: true };
   const testRules = rules.filter((rule) => rule.appliesTo(testInfo));

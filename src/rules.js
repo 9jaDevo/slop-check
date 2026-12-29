@@ -160,11 +160,13 @@ const DEBUG_PYTHON_PRINT = new RegExp(
 // Both take arguments, as in `ipdb.set_trace(context=5)`.
 const PYTHON_DEBUGGER_CALL = /\b(?:ipdb|pudb)\.set_trace\(/;
 
-const DEBUG_OUTPUT = [
-  /^\s*debugger\s*;?\s*$/,
-  /\bbreakpoint\(\)/,
-  /\bpdb\.set_trace\(\)/,
-  /\bconsole\.debug\(/,
+const DEBUG_OUTPUT_CODE_ONLY = {
+  js: [/^\s*debugger\s*;?\s*$/, /\bconsole\.debug\(/],
+  py: [/(?<!\bdef\s+)(?<![\w.])(?:builtins\.)?breakpoint\(\)/, /\bpdb\.set_trace\(\)/],
+};
+// Other files, such as the script in an HTML page, have no reader for these calls yet.
+const DEBUG_OUTPUT_RAW = [...DEBUG_OUTPUT_CODE_ONLY.js, /\bbreakpoint\(\)/, /\bpdb\.set_trace\(\)/];
+const DEBUG_OUTPUT_TEXT = [
   /\bconsole\.log\(\s*(['"`])[A-Za-z]\w*:\s*\1\s*,/,
   DEBUG_CONSOLE_LOG,
 ];
@@ -1231,6 +1233,7 @@ export const RULES = [
     weight: MEDIUM,
     defaultOn: true,
     scope: 'line',
+    needsCode: /\bdebugger\b|\bbreakpoint\(|\bset_trace\(|\bconsole\.debug\(/,
     message: 'Debug output left behind.',
     // An example prints to show its output, so its `console.log` is the point (#73).
     appliesTo: (file) => isCodeFile(file) && !file.isTest && !file.isExample && !isScriptFile(file),
@@ -1238,7 +1241,17 @@ export const RULES = [
       if (ctx.isCommentLine) {
         return false;
       }
-      if (matchesAny(ctx.text, DEBUG_OUTPUT)) {
+      if (matchesAny(ctx.text, DEBUG_OUTPUT_TEXT)) {
+        return true;
+      }
+      const isPython = ctx.file.extension === 'py';
+      if (isPython || JAVASCRIPT_EXTENSIONS.includes(ctx.file.extension)) {
+        const code = codeBeforeComment(ctx.code ?? withoutStrings(ctx.text), isPython ? '#' : '//')
+          .replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '');
+        if (matchesAny(code, isPython ? DEBUG_OUTPUT_CODE_ONLY.py : DEBUG_OUTPUT_CODE_ONLY.js)) {
+          return true;
+        }
+      } else if (matchesAny(ctx.text, DEBUG_OUTPUT_RAW)) {
         return true;
       }
       const marker = ctx.file.extension === 'rb' ? '#' : '//';

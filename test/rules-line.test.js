@@ -295,6 +295,31 @@ describe('debug-leftover', () => {
     assertFlags('debug-leftover', 'a.py', 'print("here")');
     assertFlags('debug-leftover', 'a.py', 'print("debug:", user)');
   });
+  test('ignores breakpoint and console.debug in strings, comments and method names (#466)', () => {
+    assertClean('debug-leftover', 'a.py', 'HELP = "Call breakpoint() to stop here."');
+    assertClean('debug-leftover', 'a.py', 'run()  # you can add breakpoint() here');
+    assertClean('debug-leftover', 'a.py', 'def breakpoint():');
+    assertClean('debug-leftover', 'a.py', 'def breakpoint() -> None:');
+    assertClean('debug-leftover', 'a.py', 'obj.breakpoint()');
+    assertClean('debug-leftover', 'a.js', 'editor.breakpoint();');
+    assertClean('debug-leftover', 'a.js', 'const hint = "use console.debug( for details";');
+    assertClean('debug-leftover', 'a.js', 'run(); // console.debug(state) is too noisy');
+    assertFlags('debug-leftover', 'a.py', 'breakpoint()');
+    assertFlags('debug-leftover', 'a.py', 'if ready: breakpoint()');
+    assertFlags('debug-leftover', 'a.py', 'pdb.set_trace()');
+    assertFlags('debug-leftover', 'a.js', 'console.debug(x)');
+    assertFlags('debug-leftover', 'a.js', 'window.console.debug(x)');
+  });
+  test('ignores multiline string contents but catches following debug calls', () => {
+    for (const [path, text] of [
+      ['a.js', ['const tip = `', 'console.debug(state)', '`;', 'console.debug(state)', 'const value = `${console.debug(state)}`;']],
+      ['a.py', ['tip = """', 'breakpoint()', '"""', 'breakpoint()', 'value = 1 # breakpoint()']],
+    ]) {
+      const lines = text.map((text, i) => ({ number: i + 1, text }));
+      const expected = path.endsWith('.js') ? [4, 5] : [4];
+      assert.deepEqual(checkFile({ path, lines }, new Set(['debug-leftover'])).map(f => f.line), expected);
+    }
+  });
   test('flags language-specific debugging calls only in their own files', () => {
     const cases = {
       py: ['print(f"{user=}")', 'import ipdb; ipdb.set_trace()', 'import pudb; pudb.set_trace()'],
@@ -1395,6 +1420,18 @@ test('flags only empty catch-all handlers in PowerShell and Swift', () => {
   assertClean('empty-catch', 'a.swift', 'do { try save() } catch let error as CocoaError {}');
   assertClean('empty-catch', 'a.swift', 'do { try save() } catch { /* already reported */ }');
   assertClean('empty-catch', 'a.swift', 'print("catch {}")');
+});
+
+test('debug-leftover still reads scripts in HTML and other languages, and every Python call (#466)', () => {
+  assert.deepEqual(ruleIds('a.html', ['<script>', 'console.debug("x");', '</script>']), ['debug-leftover']);
+  assertFlags('debug-leftover', 'a.rb', 'breakpoint()');
+  assertFlags('debug-leftover', 'a.py', 'if breakpoint(): pass');
+  assertFlags('debug-leftover', 'a.py', 'builtins.breakpoint()');
+  assertClean('debug-leftover', 'a.py', 'def breakpoint():');
+});
+
+test('debug-leftover finds a Python call after `//`, which divides there (#466)', () => {
+  assertFlags('debug-leftover', 'a.py', 'x = 1 // 2; breakpoint()');
 });
 
 describe('secret-fallback', () => {
