@@ -157,6 +157,9 @@ The Action runs on Node.js 24; its `fetch` only uses those proxy variables when
 that setting is enabled. Comment failures still leave the report in the job
 summary and do not change the score or severity gates.
 
+The PR comment keeps the last score in a hidden line, so after a push it shows `, was 45`
+when the score changed. The job summary does not change.
+
 On `push`, a branch other than the default branch is compared with its merge base with
 the default branch, so every push scores the whole branch, not only the new commits.
 That needs the default branch in the checkout: use `actions/checkout` with

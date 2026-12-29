@@ -219,10 +219,92 @@ test('the comment and job summary have no CLI badge hint (#491)', async (t) => {
   await quietly(() => runAction({ env, fetchFn, cwd: repo }));
   const comment = calls.find((call) => call.method === 'POST').body.body;
   const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
-  assert.equal(summary, comment);
+  assert.equal(summary, comment.replace('<!-- slop-check-score: 25 -->\n', ''));
   assert.match(comment, /^1 high, 0 medium, 0 low\.$/m);
   assert.doesNotMatch(comment, /Run with --badge/);
   assert.ok(comment.includes('![slop score]'));
+});
+
+test('the PR comment shows the previous score when it changed (#391)', async (t) => {
+  const { repo, env } = setup(t);
+  const first = fakeFetch([{ status: 200, json: [] }, { status: 201, json: {} }]);
+  await quietly(() => runAction({ env, fetchFn: first.fetchFn, cwd: repo }));
+  const firstBody = first.calls.find((call) => call.method === 'POST').body.body;
+  assert.ok(firstBody.startsWith('<!-- slop-check -->\n<!-- slop-check-score: 25 -->\n### Slop score: 25/100 (Needs a once-over)\n'));
+  assert.doesNotMatch(firstBody, /, was /);
+  const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
+  assert.doesNotMatch(summary, /slop-check-score/);
+  assert.doesNotMatch(summary, /, was /);
+
+  commitFile(repo, 'b.js', 'export const answer = 42;\n');
+  const second = fakeFetch([
+    { status: 200, json: [{ id: 42, body: firstBody, user: BOT }] },
+    { status: 200, json: {} },
+  ]);
+  await quietly(() => runAction({ env, fetchFn: second.fetchFn, cwd: repo }));
+  const secondBody = second.calls.find((call) => call.method === 'PATCH').body.body;
+  assert.ok(secondBody.startsWith('<!-- slop-check -->\n<!-- slop-check-score: 0 -->\n### Slop score: 0/100 (Hand-written), was 25\n'));
+
+  commitFile(repo, 'b.js', 'try {\n  run();\n} catch (e) {}\n');
+  const third = fakeFetch([
+    { status: 200, json: [{ id: 42, body: secondBody, user: BOT }] },
+    { status: 200, json: {} },
+  ]);
+  await quietly(() => runAction({ env, fetchFn: third.fetchFn, cwd: repo }));
+  const thirdBody = third.calls.find((call) => call.method === 'PATCH').body.body;
+  assert.ok(thirdBody.startsWith('<!-- slop-check -->\n<!-- slop-check-score: 25 -->\n### Slop score: 25/100 (Needs a once-over), was 0\n'));
+});
+
+test('an old comment without a hidden score line is updated without a previous score (#391)', async (t) => {
+  const { repo, env } = setup(t);
+  const { calls, fetchFn } = fakeFetch([
+    { status: 200, json: [{ id: 42, body: `${MARKER}\nold`, user: BOT }] },
+    { status: 200, json: {} },
+  ]);
+  await quietly(() => runAction({ env, fetchFn, cwd: repo }));
+  const body = calls.find((call) => call.method === 'PATCH').body.body;
+  assert.ok(body.startsWith('<!-- slop-check -->\n<!-- slop-check-score: 25 -->\n### Slop score: 25/100 (Needs a once-over)\n'));
+  assert.doesNotMatch(body, /, was /);
+});
+
+test('an invalid hidden score line is ignored (#391)', async (t) => {
+  for (const value of ['101', 'abc', '-1', '5.5']) {
+    const { repo, env } = setup(t);
+    const { calls, fetchFn } = fakeFetch([
+      { status: 200, json: [{ id: 42, body: `${MARKER}\n<!-- slop-check-score: ${value} -->\nold`, user: BOT }] },
+      { status: 200, json: {} },
+    ]);
+    await quietly(() => runAction({ env, fetchFn, cwd: repo }));
+    const body = calls.find((call) => call.method === 'PATCH').body.body;
+    assert.ok(body.startsWith('<!-- slop-check -->\n<!-- slop-check-score: 25 -->\n### Slop score: 25/100 (Needs a once-over)\n'), value);
+    assert.doesNotMatch(body, /, was /, value);
+  }
+});
+
+test('the comment shows no previous score when the score is the same (#391)', async (t) => {
+  const { repo, env } = setup(t);
+  const { calls, fetchFn } = fakeFetch([
+    { status: 200, json: [{ id: 42, body: `${MARKER}\n<!-- slop-check-score: 25 -->\nold`, user: BOT }] },
+    { status: 200, json: {} },
+  ]);
+  await quietly(() => runAction({ env, fetchFn, cwd: repo }));
+  const body = calls.find((call) => call.method === 'PATCH').body.body;
+  assert.ok(body.startsWith('<!-- slop-check -->\n<!-- slop-check-score: 25 -->\n### Slop score: 25/100 (Needs a once-over)\n'));
+  assert.doesNotMatch(body, /, was /);
+});
+
+test('a hidden score in a user comment is not used (#391)', async (t) => {
+  const { repo, env } = setup(t);
+  const humanWithScore = { id: 41, body: `${MARKER}\n<!-- slop-check-score: 99 -->\nquoted`, user: { login: 'reviewer', type: 'User' } };
+  const { calls, fetchFn } = fakeFetch([
+    { status: 200, json: [humanWithScore] },
+    { status: 403, json: {} },
+    { status: 201, json: {} },
+  ]);
+  await quietly(() => runAction({ env, fetchFn, cwd: repo }));
+  const body = calls.find((call) => call.method === 'POST').body.body;
+  assert.ok(body.startsWith('<!-- slop-check -->\n<!-- slop-check-score: 25 -->\n### Slop score: 25/100 (Needs a once-over)\n'));
+  assert.doesNotMatch(body, /, was /);
 });
 
 test('on-findings creates a comment only for findings and refreshes a stale report', async (t) => {

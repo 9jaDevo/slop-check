@@ -467,9 +467,16 @@ function renderMarkdown(result, text, options, fence = codeFence(text)) {
   const lines = [];
   if (options.marker) {
     lines.push(options.marker);
+    if (options.scoreMarker) {
+      lines.push(options.scoreMarker);
+    }
   }
+  const previous = options.previousScore;
+  const was = Number.isInteger(previous) && previous >= 0 && previous <= 100 && previous !== result.score
+    ? `, was ${previous}`
+    : '';
   lines.push(
-    `### Slop score: ${result.score}/100 (${result.label})`,
+    `### Slop score: ${result.score}/100 (${result.label})${was}`,
     '',
     `${fence}text`,
     text.trimEnd(),

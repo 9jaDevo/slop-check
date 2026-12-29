@@ -182,8 +182,27 @@ function commentMarker(folder, paths = []) {
   return `<!-- slop-check: ${folder ? `${encodeURIComponent(folder)} ` : ''}paths ${hash} -->`;
 }
 
-function buildReport(result, marker = MARKER, maxBytes) {
-  return formatMarkdown(result, { marker, docsUrl: docsUrl(), fullReport: 'in the job log', maxBytes });
+function buildReport(result, marker = MARKER, maxBytes, commentScore = null) {
+  return formatMarkdown(result, {
+    marker,
+    docsUrl: docsUrl(),
+    fullReport: 'in the job log',
+    maxBytes,
+    previousScore: commentScore?.previous ?? null,
+    scoreMarker: commentScore?.marker ?? null,
+  });
+}
+
+function previousScore(comment) {
+  if (!comment || typeof comment.body !== 'string') {
+    return null;
+  }
+  const match = /^<!-- slop-check-score: (\d+) -->$/.exec(comment.body.split('\n')[1] || '');
+  if (!match) {
+    return null;
+  }
+  const score = Number(match[1]);
+  return Number.isInteger(score) && score >= 0 && score <= 100 ? score : null;
 }
 
 // Only a personal access token can read /user. GITHUB_TOKEN is refused, and it posts as a bot.
@@ -246,7 +265,7 @@ function commentRequestFailure(error, token) {
   return `Request failed${safeCode}; check the network, proxy and TLS certificate.`;
 }
 
-async function upsertComment(env, inputs, prNumber, body, fetchFn, createIfMissing, marker = MARKER) {
+async function upsertComment(env, inputs, prNumber, bodyFor, fetchFn, createIfMissing, marker = MARKER) {
   const apiRoot = env.GITHUB_API_URL || 'https://api.github.com';
   const api = `${apiRoot}/repos/${env.GITHUB_REPOSITORY}`;
   const headers = {
@@ -294,6 +313,7 @@ async function upsertComment(env, inputs, prNumber, body, fetchFn, createIfMissi
   if (!existing && !createIfMissing) {
     return null;
   }
+  const body = typeof bodyFor === 'function' ? bodyFor(existing) : bodyFor;
   const request = existing
     ? { url: `${api}/issues/comments/${existing.id}`, method: 'PATCH' }
     : { url: `${api}/issues/${prNumber}/comments`, method: 'POST' };
@@ -448,11 +468,14 @@ export async function runAction({ env, fetchFn, cwd }) {
 
   const prNumber = event.pull_request ? event.pull_request.number : null;
   if (inputs.comment && prNumber && inputs.token) {
-    const report = buildReport(result, marker);
+    const bodyFor = (existing) => buildReport(result, marker, undefined, {
+      previous: previousScore(existing),
+      marker: `<!-- slop-check-score: ${result.score} -->`,
+    });
     let failure;
     try {
       const createIfMissing = inputs.comment === true || result.findings.length > 0;
-      failure = await upsertComment(env, inputs, prNumber, report, fetchFn, createIfMissing, marker);
+      failure = await upsertComment(env, inputs, prNumber, bodyFor, fetchFn, createIfMissing, marker);
     } catch (error) {
       failure = commentRequestFailure(error, inputs.token);
     }
