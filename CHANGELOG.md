@@ -28,6 +28,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- The Action fails with a message when `paths` has a brace list such as `packages/{a,b}` or a leading `!`.
+  It used to match no file and pass without checking anything
+  ([#561](https://github.com/tisankanj/slop-check/pull/561), [@imanhaikal](https://github.com/imanhaikal)).
 - Groovy `'''` and `"""` strings in `.groovy`, `.gradle` and `Jenkinsfile` files are tracked, so a
   `//` or `/*` inside one is not read as a comment and cannot hide findings below it
   ([#560](https://github.com/tisankanj/slop-check/pull/560), [@flaviomartil](https://github.com/flaviomartil)).
