@@ -160,6 +160,10 @@ const DEBUG_PRINT_CALLS = {
   rb: String.raw`(?:puts|print|pp?)`,
   rs: String.raw`e?print(?:ln)?!`,
   php: String.raw`(?:echo|print|printf|error_log)`,
+  swift: String.raw`(?:print|debugPrint|NSLog)`,
+  dart: String.raw`(?:print|debugPrint)`,
+  scala: String.raw`println`,
+  ps1: String.raw`Write-(?:Host|Debug)`,
 };
 const DEBUG_PRINT_TEXT = String.raw`[$@]*(["'` + '`' + String.raw`])\s*(?:>>>|(?:debug|here)\b(?:\s*[:=]|(?:\\.|[^A-Za-z\\"'` + '`' + String.raw`])*\1)|(?:testing|test)\b(?:\s*\d+)?[!.]*(?:\\n)?\1)`;
 const DEBUG_PRINT_BY_EXTENSION = Object.fromEntries(
@@ -1423,7 +1427,7 @@ export const RULES = [
       } else if (matchesAny(ctx.text, DEBUG_OUTPUT_RAW)) {
         return true;
       }
-      const marker = ctx.file.extension === 'rb' ? '#' : '//';
+      const marker = ctx.file.extension === 'rb' || ctx.file.extension === 'ps1' ? '#' : '//';
       const printCall = DEBUG_PRINT_BY_EXTENSION[ctx.file.extension];
       if (printCall && printCall.test(codeBeforeComment(ctx.text, marker))) {
         return true;

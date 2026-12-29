@@ -5,6 +5,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ## [Unreleased]
 
+### Fixed
+
+- `debug-leftover` now flags debug print calls in Swift (`print`, `debugPrint`, `NSLog`), Dart
+  (`print`, `debugPrint`), Scala (`println`) and PowerShell (`Write-Host`, `Write-Debug`)
+  ([#640](https://github.com/tisankanj/slop-check/issues/640), [@volkan-creator](https://github.com/volkan-creator)).
+
 ### Added
 
 - The README shows how to run slop-check with husky, lefthook and lint-staged
