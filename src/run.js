@@ -8,8 +8,8 @@ import { tracksMultilineStrings } from './comments.js';
 import { enabledRules, globMatches, isIgnored, loadConfig, warnRules } from './config.js';
 import { parseDiff } from './diff.js';
 import { isGeneratedFile } from './generated.js';
-import { commitSha, defaultBaseRef, findBase, findBaseFromSha, findRepoRoot, getAllFiles, getBranchPaths, getCommentPrefix, getCommitFiles, getCommits, getDiffText, getStagedPaths, getUntrackedFiles, isOverSizeLimit, linguistIgnoredPaths, MAX_READ_BYTES, parseRange, readCommitMessage, readFilesAtRevision, readSourceLines, refExists, requireCommits, SlopCheckError } from './git.js';
-import { getExtension, getLanguage, getRuleExtension } from './languages.js';
+import { commitSha, defaultBaseRef, findBase, findBaseFromSha, findRepoRoot, getAllFiles, getBranchPaths, getCommentPrefix, getCommitFiles, getCommits, getDiffText, getStagedPaths, getUntrackedFiles, isOverSizeLimit, linguistIgnoredPaths, MAX_READ_BYTES, parseRange, readCommitMessage, readFilesAtRevision, readFirstLine, readFirstLineAtRevision, readSourceLines, refExists, requireCommits, SlopCheckError } from './git.js';
+import { getExtension, getLanguage, getRuleExtension, isExtensionlessPath } from './languages.js';
 import { changedCells, readNotebook } from './notebooks.js';
 import { scoreFindings } from './score.js';
 import { hasStringBlocks } from './string-blocks.js';
@@ -174,37 +174,60 @@ export function runCheck(options) {
       scopeRoot = options.cwd;
     }
   }
+  const range = options.mode === 'branch' ? parseRange(options.ref) : null;
+  let head = 'HEAD';
+  let revision = null;
+  if (options.mode === 'staged') {
+    revision = ':0';
+  } else if (options.committedOnly && options.mode === 'branch') {
+    revision = 'HEAD';
+  }
+  const firstLineCache = new Map();
+  const firstLineOf = (path, fileLines = null) => {
+    if (!isExtensionlessPath(path)) return '';
+    if (firstLineCache.has(path)) return firstLineCache.get(path);
+    let line = '';
+    if (fileLines?.[0]?.number === 1) {
+      line = fileLines[0].text;
+    } else if (!isStdin && !isStdinFile) {
+      line = revision ? readFirstLineAtRevision(root, revision, path) : readFirstLine(root, path);
+    }
+    firstLineCache.set(path, line);
+    return line;
+  };
   const inPaths = makePathFilter(scopeRoot, options.cwd, options.paths);
   const readsNotebooks = options.notebooks && ['all', 'staged', 'branch'].includes(options.mode);
   const isNotebook = (path) => readsNotebooks && getExtension(path) === 'ipynb';
-  const isChecked = (path) => inPaths(path) && !isIgnored(path, config)
-    && (getLanguage(path) !== null || isNotebook(path));
+  const isChecked = (path, fileLines = null) => inPaths(path) && !isIgnored(path, config)
+    && (getLanguage(path, firstLineOf(path, fileLines)) !== null || isNotebook(path));
 
   let base = null;
   let baseMissing = false;
   let files;
   let commits = [];
-  const range = options.mode === 'branch' ? parseRange(options.ref) : null;
-  let head = 'HEAD';
   const scanStats = { skippedLarge: 0 };
 
   if (isStdinFile) {
     const text = options.stdinText || '';
     const path = repoPathOf(options.stdinFilename, scopeRoot, options.cwd, '--stdin-filename');
     const lines = text.split('\n').map((line, index) => ({ number: index + 1, text: line.replace(/\r$/, '') }));
-    files = isChecked(path) ? [{ path, lines }] : [];
+    files = isChecked(path, lines) ? [{ path, lines, firstLine: firstLineOf(path, lines) }] : [];
   } else if (isStdin) {
     const diffText = options.diffText || '';
     // Plain `diff -r` names a binary file on a line of its own, with no hunk.
     if (diffText.trim() !== '' && !/^(?:diff --git |@@ |Binary files .* differ$)/m.test(diffText)) {
       throw new SlopCheckError('--stdin input is not a unified diff');
     }
-    files = parseDiff(diffText).filter((file) => isChecked(file.path));
+    files = parseDiff(diffText)
+      .filter((file) => isChecked(file.path, file.lines))
+      .map((file) => (isExtensionlessPath(file.path) ? { ...file, firstLine: firstLineOf(file.path, file.lines) } : file));
   } else if (options.mode === 'all') {
-    files = getAllFiles(root, isChecked, scanStats);
+    files = getAllFiles(root, isChecked, scanStats)
+      .map((file) => (isExtensionlessPath(file.path) ? { ...file, firstLine: firstLineOf(file.path, file.lines) } : file));
   } else if (options.mode === 'staged') {
     files = parseDiff(getDiffText(root, { mode: 'staged' }))
-      .filter((file) => !isNotebook(file.path) && isChecked(file.path));
+      .filter((file) => !isNotebook(file.path) && isChecked(file.path, file.lines))
+      .map((file) => (isExtensionlessPath(file.path) ? { ...file, firstLine: firstLineOf(file.path, file.lines) } : file));
     if (readsNotebooks) {
       const paths = getStagedPaths(root).filter((path) => isNotebook(path) && isChecked(path));
       for (const [path, lines] of readFilesAtRevision(root, ':0', paths, { stats: scanStats })) {
@@ -219,6 +242,7 @@ export function runCheck(options) {
     } else if (range) {
       base = findBase(root, range.base, range.head);
       head = commitSha(root, range.head);
+      revision = head;
     } else if (options.ref) {
       base = findBase(root, options.ref);
     } else if (config.base) {
@@ -242,7 +266,9 @@ export function runCheck(options) {
       head: range ? head : undefined,
       committedOnly: options.committedOnly,
     });
-    files = parseDiff(diffText).filter((file) => !isNotebook(file.path) && isChecked(file.path));
+    files = parseDiff(diffText)
+      .filter((file) => !isNotebook(file.path) && isChecked(file.path, file.lines))
+      .map((file) => (isExtensionlessPath(file.path) ? { ...file, firstLine: firstLineOf(file.path, file.lines) } : file));
     if (readsNotebooks) {
       const baseSha = base ? base.sha : null;
       const revision = range ? head : options.committedOnly ? 'HEAD' : null;
@@ -276,14 +302,6 @@ export function runCheck(options) {
 
   // A staged check scores the index and the Action or a range scores commits, so those copies
   // are read and not the files on disk. Both the header check and the rules need the text.
-  let revision = null;
-  if (options.mode === 'staged') {
-    revision = ':0';
-  } else if (range) {
-    revision = head;
-  } else if (options.committedOnly && options.mode === 'branch') {
-    revision = 'HEAD';
-  }
   const marked = isStdin || isStdinFile ? new Map() : linguistIgnoredPaths(root, files.map(file => file.path), revision);
   files = files.filter(file => !marked.has(file.path));
   const sourcePaths = files.map((file) => file.path).filter((path) => !isNotebook(path));
@@ -293,7 +311,7 @@ export function runCheck(options) {
   // the paths are known and the header has been read (#152, #262).
   files = files.filter((file) => {
     // A Markdown heading starts with `#` too, and prose has no generated-code marker.
-    if (getLanguage(file.path)?.style === 'text') {
+    if (getLanguage(file.path, file.firstLine)?.style === 'text') {
       return true;
     }
     let lines = topLines(file.lines);
@@ -369,7 +387,7 @@ export function runCheck(options) {
       suppressedFiles += 1;
       continue;
     }
-    const ruleExtension = getRuleExtension(file.path);
+    const ruleExtension = getRuleExtension(file.path, file.firstLine);
     const sourceLines = tracksMultilineStrings(ruleExtension) || hasStringBlocks(ruleExtension) ? wholeFile : null;
     const fileEnabled = hasOverrides ? enabledRules(config, file.path) : enabled;
     const fileWarned = hasOverrides ? warnRules(config, file.path) : warned;

@@ -1,7 +1,7 @@
 // Everything slop-check asks git: where the repo is, what the base is, what changed.
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, readFileSync } from 'node:fs';
+import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 
 const BASE_CANDIDATES = ['origin/main', 'origin/master', 'main', 'master'];
@@ -497,4 +497,43 @@ export function getUntrackedFiles(cwd, keep, stats = { skippedLarge: 0 }) {
     }
   }
   return files;
+}
+
+export function readFirstLine(cwd, path) {
+  let fd;
+  try {
+    fd = openSync(join(cwd, path), 'r');
+    const buf = Buffer.alloc(256);
+    const bytes = readSync(fd, buf, 0, buf.length, 0);
+    if (bytes === 0) return '';
+    const slice = buf.subarray(0, bytes);
+    if (slice.includes(0)) return '';
+    return slice.toString('utf8').split(/\r?\n/, 1)[0];
+  } catch {
+    return '';
+  } finally {
+    if (fd !== undefined) {
+      try {
+        closeSync(fd);
+      } catch {
+        // Ignore close errors on a read-only descriptor.
+      }
+    }
+  }
+}
+
+export function readFirstLineAtRevision(cwd, revision, path) {
+  try {
+    const out = execFileSync('git', ['-c', 'core.quotePath=false', 'show', `${revision}:${path}`], {
+      cwd,
+      encoding: 'buffer',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      maxBuffer: MAX_FILE_BYTES,
+    });
+    const slice = out.subarray(0, 256);
+    if (slice.includes(0)) return '';
+    return slice.toString('utf8').split(/\r?\n/, 1)[0];
+  } catch {
+    return '';
+  }
 }

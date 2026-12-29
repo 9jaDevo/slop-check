@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- Scripts without a file extension are checked when they start with a `#!` line for `sh`, `bash`, `zsh`, `node`,
+  `python`, `ruby`, `perl`, `fish` or `pwsh`, so a score can go up
+  ([#795](https://github.com/tisankanj/slop-check/pull/795), [@omerdeb](https://github.com/omerdeb)).
 - Blade comments `{{-- --}}` in `.blade.php` files are read as comments, so a score can go up
   ([#792](https://github.com/tisankanj/slop-check/pull/792), [@j-w-i](https://github.com/j-w-i),
   [#794](https://github.com/tisankanj/slop-check/pull/794), [@omerdeb](https://github.com/omerdeb)).

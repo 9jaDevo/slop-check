@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getLanguage, getRuleExtension, isTestFile, isExampleFile } from '../src/languages.js';
+import { getLanguage, getRuleExtension, isExtensionlessPath, isTestFile, isExampleFile, shebangExtension } from '../src/languages.js';
 
 test('getLanguage knows slash-comment languages', () => {
   for (const path of ['a.ts', 'src/a.go', 'lib/a.dart', 'A.Java', 'widget.cxx', 'widget.hh', 'widget.hxx', 'a.ipp', 'a.tpp', 'a.inl', 'a.cppm', 'a.ixx', 'a.c++', 'a.h++', 'a.ino', 'script.csx', 'build.gradle', 'view.phtml', 'main.zig', 'Cart.sol', 'src/Program.fs', 'src/Library.fsx', 'src/Signature.fsi', 'shaders/a.glsl', 'shaders/a.hlsl', 'api/a.proto', 'prisma/schema.prisma', 'infra/main.bicep']) {
@@ -158,4 +158,30 @@ test('isTestFile knows testdata, __fixtures__ and type test files', () => {
   for (const path of ['testdata-tools/main.go', 'src/real.ts', 'src/contest-d.ts']) {
     assert.equal(isTestFile(path), false, path);
   }
+});
+
+test('detects extensionless scripts from shebang lines (#742)', () => {
+  const cases = [
+    ['#!/bin/sh', 'sh', 'hash'],
+    ['#!/usr/bin/env bash', 'sh', 'hash'],
+    ['#!/usr/bin/zsh', 'sh', 'hash'],
+    ['#!/usr/bin/env -S node --no-warnings', 'js', 'slash'],
+    ['#!/usr/bin/env FOO=bar python', 'py', 'hash'],
+    ['#!/usr/bin/env python3', 'py', 'hash'],
+    ['#!/usr/bin/env python3.12', 'py', 'hash'],
+    ['#!/usr/bin/ruby', 'rb', 'hash'],
+    ['#!/usr/bin/perl -w', 'pl', 'hash'],
+    ['#!/usr/bin/env fish', 'fish', 'hash'],
+    ['#!/usr/bin/env pwsh', 'ps1', 'hash'],
+  ];
+  for (const [line, ext, style] of cases) {
+    assert.equal(shebangExtension(line), ext, line);
+    assert.equal(getRuleExtension('bin/deploy', line), ext, line);
+    assert.deepEqual(getLanguage('bin/deploy', line), { style }, line);
+  }
+  assert.equal(shebangExtension('MIT License'), '');
+  assert.equal(getLanguage('LICENSE', 'MIT License'), null);
+  assert.equal(isExtensionlessPath('bin/deploy'), true);
+  assert.equal(isExtensionlessPath('Makefile'), false);
+  assert.equal(isExtensionlessPath('bin/deploy.sh'), false);
 });
