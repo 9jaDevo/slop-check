@@ -468,8 +468,9 @@ describe('debug-leftover', () => {
       php: ['echo "here";', 'error_log("debug");', "echo 'debug: ' . $user;"],
       swift: ['print("here")', 'debugPrint("debug: \\(user)")', 'NSLog("testing")'],
       dart: ["debugPrint('here');", 'print("debug: $user");'],
-      scala: ['println("here")', 'println("debug: " + user)'],
+      scala: ['println("here")', 'println("debug: " + user)', 'println(s"debug: $user")', 'println(f"debug: $count%.2f")'],
       ps1: ['Write-Host "here"', "Write-Debug 'debug: test'", 'Write-Host "here" # remove later'],
+      psm1: ['Write-Host "here"'],
     };
     for (const [extension, lines] of Object.entries(cases)) {
       for (const line of lines) {
@@ -491,6 +492,7 @@ describe('debug-leftover', () => {
     assertClean('debug-leftover', 'src/a.swift', 'print("Run the test suite here")');
     assertClean('debug-leftover', 'src/a.dart', "debugPrint('Saved');");
     assertClean('debug-leftover', 'src/a.scala', 'println("Saved")');
+    assertClean('debug-leftover', 'src/a.scala', 'println(s"Saved $count files")');
     assertClean('debug-leftover', 'src/a.ps1', 'Write-Host "Saved"');
     assertClean('debug-leftover', 'src/a.ps1', '$x = 1 # Write-Host "here"');
     assertClean('debug-leftover', 'a.rb', 'output.puts "here"');

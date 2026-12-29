@@ -349,9 +349,11 @@ fmt.Printf("debug: %v\n", user)
 Not flagged: `print(result)` and `print(f"Saved {count} files")` are ordinary
 output, not debugging. Neither are `console.log('Run npm test to check the install')`,
 `print("Test targets:")`, `fmt.Println(result)`, `System.out.println("Saved " + count)`
-and `System.out.println("Run the test suite here")`. Also checks `print`,
-`debugPrint` and `NSLog` in Swift, `print` and `debugPrint` in Dart, `println`
-in Scala, and `Write-Host` / `Write-Debug` in PowerShell.
+and `System.out.println("Run the test suite here")`.
+
+The same check covers `print`, `debugPrint` and `NSLog` in Swift, `print` and
+`debugPrint` in Dart, `println` in Scala (also with `s"..."` strings), and
+`Write-Host` and `Write-Debug` in PowerShell scripts and modules.
 
 ## type-escape
 
