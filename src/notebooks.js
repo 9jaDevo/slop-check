@@ -66,7 +66,8 @@ export function readNotebook(path, lines) {
   const name = typeof kernel === 'string' ? kernel.trim().toLowerCase() : '';
   const extension = Object.hasOwn(aliases, name) ? aliases[name] : name;
   // Keep markers like .test. without letting Dockerfile.ipynb override the kernel language.
-  const cellBase = getLanguage(path) ? path.replace(/[^/]+$/, 'cell-$&') : path;
+  const nameStart = path.lastIndexOf('/') + 1;
+  const cellBase = getLanguage(path) ? `${path.slice(0, nameStart)}cell-${path.slice(nameStart)}` : path;
   const cellPath = `${cellBase}.${extension}`;
   if (!/^[a-z][a-z0-9]*$/.test(extension) || !getLanguage(cellPath)) {
     return { warning: `${path}: notebook language is not supported` };
