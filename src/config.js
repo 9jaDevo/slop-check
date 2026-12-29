@@ -208,9 +208,10 @@ function readRules(rawRules, knownIds, warnings, location) {
 
 // `[` and `]` get no warning: they match themselves, so a route folder such as Next.js
 // `app/[slug]/` can be listed as it is, and a warning there could not be acted on.
-function warnUnsupportedGlobs(patterns, warnings, location) {
+function warnUnsupportedGlobs(patterns, warnings, location, allowNegation = false) {
   for (const pattern of patterns) {
-    if (pattern.startsWith('!') || /[{}]/.test(pattern)) {
+    const negated = allowNegation && pattern.startsWith('!') && pattern.length > 1 && !pattern.startsWith('!!');
+    if ((pattern.startsWith('!') && !negated) || /[{}]/.test(pattern)) {
       warnings.push(`pattern "${pattern}" in ${location} uses unsupported glob syntax; use **, * or ?`);
     }
   }
@@ -268,7 +269,7 @@ function readOverrides(rawOverrides, knownIds, warnings, name) {
 }
 
 function defaultConfig() {
-  return { rules: {}, ignore: [], overrides: [], maxScore: null, failOn: null, warnings: [], errors: [] };
+  return { rules: {}, ignore: [], overrides: [], maxScore: null, failOn: null, warnings: [], errors: [], files: [] };
 }
 
 function isWithinRoot(rootPath, targetPath) {
@@ -311,6 +312,7 @@ function mergeConfigs(configs) {
     }
     merged.warnings = merged.warnings.concat(part.warnings);
     merged.errors = merged.errors.concat(part.errors);
+    merged.files = merged.files.concat(part.files);
   }
   return merged;
 }
@@ -404,6 +406,7 @@ function findBaseFile(entry, folder, name, root, errors) {
 // Reads and checks one file. The paths in its `extends` are returned, not followed.
 function readConfigFile(path, name) {
   const config = defaultConfig();
+  config.files = [name];
   let raw;
   try {
     const content = readFileSync(path, 'utf8');
@@ -438,7 +441,7 @@ function readConfigFile(path, name) {
     const isList = Array.isArray(raw.ignore) && raw.ignore.every((item) => typeof item === 'string');
     if (isList) {
       config.ignore = raw.ignore;
-      warnUnsupportedGlobs(raw.ignore, config.warnings, name);
+      warnUnsupportedGlobs(raw.ignore, config.warnings, name, true);
     } else {
       config.warnings.push(`"ignore" in ${name} must be a list of patterns`);
     }
@@ -531,10 +534,15 @@ export function warnRules(config, path) {
 }
 
 export function isIgnored(path, config) {
+  let ignored = false;
   for (const pattern of [...DEFAULT_IGNORE, ...config.ignore]) {
-    if (matchGlob(pattern, path)) {
-      return true;
+    if (pattern.startsWith('!') && pattern.length > 1 && !pattern.startsWith('!!')) {
+      if (matchGlob(pattern.slice(1), path)) {
+        ignored = false;
+      }
+    } else if (matchGlob(pattern, path)) {
+      ignored = true;
     }
   }
-  return false;
+  return ignored;
 }

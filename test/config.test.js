@@ -91,7 +91,7 @@ test('dots and other characters are literal', () => {
 
 test('no config file gives defaults', (t) => {
   const config = loadConfig(dirWithConfig(t));
-  assert.deepEqual(config, { rules: {}, ignore: [], overrides: [], maxScore: null, failOn: null, warnings: [], errors: [] });
+  assert.deepEqual(config, { rules: {}, ignore: [], overrides: [], maxScore: null, failOn: null, warnings: [], errors: [], files: [] });
   assert.ok(enabledRules(config).has('empty-catch'));
   assert.ok(!enabledRules(config).has('em-dash'));
   assert.ok(!enabledRules(config).has('ai-attribution'));
@@ -146,6 +146,15 @@ test('wrong value types warn, except a bad maxScore is an error', (t) => {
   assert.match(config.errors[0], /maxScore/);
   assert.deepEqual(config.ignore, []);
   assert.equal(config.maxScore, null);
+});
+
+test('a leading ! in ignore takes paths back out of the built-in list and earlier entries (#484)', (t) => {
+  const config = loadConfig(dirWithConfig(t, JSON.stringify({ ignore: ['!tools/build/**', '!src/keep.js', 'src/keep.js'] })));
+  assert.equal(config.warnings.length, 0);
+  assert.equal(isIgnored('tools/build/release.js', config), false);
+  assert.equal(isIgnored('other/build/release.js', config), true);
+  assert.equal(isIgnored('src/keep.js', config), true);
+  assert.equal(isIgnored('src/other.js', config), false);
 });
 
 test('default ignores cover dependencies, builds and lockfiles', (t) => {
@@ -339,13 +348,13 @@ test('config reads failOn and rejects an unknown level', (t) => {
 
 test('config warns about unsupported ignore and override globs', (t) => {
   const dir = dirWithConfig(t, JSON.stringify({
-    ignore: ['{src,lib}/**', '!keep/**', 'src/*.js', 'app/[slug]/**'],
+    ignore: ['{src,lib}/**', '!!keep/**', 'src/*.js', 'app/[slug]/**'],
     overrides: [{ files: ['src/{a,b}.js'], rules: { 'em-dash': 'off' } }],
   }));
   const { warnings } = loadConfig(dir, ['em-dash']);
   assert.equal(warnings.length, 3);
   assert.ok(warnings[0].includes('{src,lib}/**'));
-  assert.ok(warnings[1].includes('!keep/**'));
+  assert.ok(warnings[1].includes('!!keep/**'));
   assert.ok(warnings[2].includes('src/{a,b}.js'));
 });
 
