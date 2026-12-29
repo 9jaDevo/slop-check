@@ -8,6 +8,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 ### Added
 
 - Check C++ template/module and Arduino files (`.ipp`, `.tpp`, `.inl`, `.cppm`, `.ixx`, `.c++`, `.h++`, `.ino`), C# scripts (`.csx`), PowerShell manifests (`.psd1`), `.markdown`, and shell dotfiles/scripts (`.ksh`, `.bashrc`, `.zshrc`, `.zshenv`) using their language's rules ([#779](https://github.com/tisankanj/slop-check/pull/779), [@omerdeb](https://github.com/omerdeb)).
+- `secret-fallback` reads `Deno.env.get()`, `Bun.env` and `import.meta.env`, so a score can go up. Names that start
+  with `VITE_` or `PUBLIC_` are public in `import.meta.env` and stay quiet
+  ([#775](https://github.com/tisankanj/slop-check/pull/775), [@omerdeb](https://github.com/omerdeb)).
+- `placeholder-test` flags `assert(true)`, `assert.ok(true)`, `assert.isTrue(true)`, `toStrictEqual(true)`,
+  `.to.be.true` and `.to.equal(true)` on the literal `true`, so a score can go up
+  ([#776](https://github.com/tisankanj/slop-check/pull/776), [@omerdeb](https://github.com/omerdeb)).
+- `focused-test` flags the `{ only: true }` option of `it`, `test`, `describe`, `suite` and `Deno.test`, so a score
+  can go up
+  ([#777](https://github.com/tisankanj/slop-check/pull/777), [@omerdeb](https://github.com/omerdeb)).
 - `lint-escape` flags bare `# flake8: noqa` and `# ruff: noqa` comments that silence checks for an entire
   Python file, so a score can go up
   ([#769](https://github.com/tisankanj/slop-check/pull/769), [@Debykyl88](https://github.com/Debykyl88)).
@@ -29,6 +38,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- A submodule whose path looks like a source file, such as `lib/highlight.js`, no longer counts as a checked file.
+  A source file that replaces a submodule is still checked
+  ([#771](https://github.com/tisankanj/slop-check/pull/771), [@saruk-vedant](https://github.com/saruk-vedant)).
+- The Action warns when it posts no pull request comment because `github-token` is empty
+  ([#778](https://github.com/tisankanj/slop-check/pull/778), [@Saty077](https://github.com/Saty077)).
+- `chat-reply-commit` flags a pasted reply that starts with `Sure, here's a commit message`
+  ([#772](https://github.com/tisankanj/slop-check/pull/772), [@omerdeb](https://github.com/omerdeb), [#774](https://github.com/tisankanj/slop-check/pull/774), [@cxi09l](https://github.com/cxi09l)).
+- Commit message checks skip the lines inside a closed code fence, as for pull request text
+  ([#773](https://github.com/tisankanj/slop-check/pull/773), [@omerdeb](https://github.com/omerdeb)).
 - Shortened Markdown reports keep the scan scope, the file and line counts, the number of files skipped for being over
   1 MiB and the number of unused markers
   ([#767](https://github.com/tisankanj/slop-check/pull/767), [@Jeanclaudech98](https://github.com/Jeanclaudech98)).

@@ -2209,3 +2209,30 @@ test('a broken or large notebook warns or is counted and does not fail the Actio
     assert.ok(output.includes('1 file skipped: over 1 MiB.'), output);
   }
 });
+
+test('an empty token warns once when a PR comment was wanted (#656)', async (t) => {
+  const cases = [
+    { inputs: {}, warnings: 1 },
+    { inputs: { INPUT_COMMENT: 'on-findings' }, warnings: 1 },
+    { inputs: { 'INPUT_MAX-SCORE': 'abc' }, warnings: 1 },
+    { inputs: { INPUT_COMMENT: 'false' }, warnings: 0 },
+    { inputs: {}, eventName: 'push', event: {}, warnings: 0 },
+  ];
+  for (const { inputs, eventName, event, warnings } of cases) {
+    const { repo, env } = setup(t, { eventName, event, inputs: { 'INPUT_GITHUB-TOKEN': '', ...inputs } });
+    const { calls, fetchFn } = fakeFetch([]);
+    let output = '';
+    const write = process.stdout.write;
+    process.stdout.write = (text) => {
+      output += text;
+      return true;
+    };
+    try {
+      await runAction({ env, fetchFn, cwd: repo });
+    } finally {
+      process.stdout.write = write;
+    }
+    assert.equal(output.match(/::warning::slop-check did not post the PR comment/g)?.length ?? 0, warnings);
+    assert.equal(calls.length, 0);
+  }
+});
