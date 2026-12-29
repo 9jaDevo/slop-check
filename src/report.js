@@ -466,7 +466,7 @@ export function formatJson(result, options = {}) {
 const MAX_REPORT_LENGTH = 60000;
 
 // A fence longer than any backtick run in the text, so file names cannot close it.
-function codeFence(text) {
+export function codeFence(text) {
   let longest = 0;
   for (const run of text.match(/`+/g) || []) {
     longest = Math.max(longest, run.length);

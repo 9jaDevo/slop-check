@@ -6,7 +6,7 @@ import { appendFileSync, constants, lstatSync, readFileSync, realpathSync, statS
 import { basename, dirname, isAbsolute, normalize, relative, resolve, sep } from 'node:path';
 import { loadConfig } from './config.js';
 import { commitExists, findRepoRoot, headContains, isShallowRepository, SlopCheckError } from './git.js';
-import { countSeverities, docsUrl, escapeMessage, formatAnnotations, formatMarkdown, formatSarif, formatText } from './report.js';
+import { codeFence, countSeverities, docsUrl, escapeMessage, formatAnnotations, formatMarkdown, formatSarif, formatText } from './report.js';
 import { runCheck } from './run.js';
 
 const MARKER = '<!-- slop-check -->';
@@ -187,6 +187,42 @@ function commentMarker(folder, paths = []) {
   const selected = paths.map((path) => normalize(path).replace(/[\\/]+$/, ''));
   const hash = createHash('sha256').update([...new Set(selected)].sort().join('\0')).digest('hex').slice(0, 12);
   return `<!-- slop-check: ${folder ? `${encodeURIComponent(folder)} ` : ''}paths ${hash} -->`;
+}
+
+// A config file can put a very long name in the error, and GitHub refuses a comment over 65,536
+// characters. The job log has the whole text.
+const MAX_ERROR_LENGTH = 2000;
+
+function errorReport(message, marker = MARKER) {
+  const text = message.length > MAX_ERROR_LENGTH
+    ? `${message.slice(0, MAX_ERROR_LENGTH)}... (cut short, see the job log)`
+    : message.trimEnd();
+  const fence = codeFence(text);
+  return `${marker}\n### slop-check could not check this change\n\n${fence}text\n${text}\n${fence}\n`;
+}
+
+async function reportError(env, inputs, event, folder, message, fetchFn) {
+  const marker = folder === undefined ? MARKER : commentMarker(folder, inputs.paths);
+  if (env.GITHUB_STEP_SUMMARY) {
+    try {
+      appendFileSync(env.GITHUB_STEP_SUMMARY, errorReport(message, marker));
+    } catch {
+      process.stdout.write('::warning::slop-check could not write the job summary.\n');
+    }
+  }
+  const prNumber = event.pull_request ? event.pull_request.number : null;
+  if (folder === undefined || !inputs.comment || !prNumber || !inputs.token) {
+    return;
+  }
+  let failure;
+  try {
+    failure = await upsertComment(env, inputs, prNumber, errorReport(message, marker), fetchFn, false, marker);
+  } catch (error) {
+    failure = commentRequestFailure(error, inputs.token);
+  }
+  if (failure) {
+    process.stdout.write(`::warning::slop-check could not post the PR comment (${escapeMessage(failure)}). The job summary has the report.\n`);
+  }
 }
 
 // Only a personal access token can read /user. GITHUB_TOKEN is refused, and it posts as a bot.
@@ -414,6 +450,7 @@ export async function runAction({ env, fetchFn, cwd }) {
       for (const error of config.errors) {
         process.stdout.write(`::error::slop-check: ${escapeMessage(error)}\n`);
       }
+      await reportError(env, inputs, event, folder, config.errors.join('\n'), fetchFn);
       return { score: null, failed: true, exitCode: 2 };
     }
     requirePullRequestHead(env.GITHUB_EVENT_NAME, event, root);
@@ -439,6 +476,7 @@ export async function runAction({ env, fetchFn, cwd }) {
       throw error;
     }
     process.stdout.write(`::error::slop-check: ${escapeMessage(error.message)}\n`);
+    await reportError(env, inputs, event, folder, error.message, fetchFn);
     return { score: null, failed: true, exitCode: 2 };
   }
 

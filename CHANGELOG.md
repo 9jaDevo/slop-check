@@ -53,6 +53,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- The Action writes the error to the job summary and updates an existing comment when a run stops
+  with exit 2, instead of leaving the last passing report
+  ([#574](https://github.com/tisankanj/slop-check/pull/574), [@shiwng](https://github.com/shiwng)).
 - Markdown reports, job summaries and pull request comments name each failed limit
   (`max-score`, `fail-on` or both), even when the report is cut short
   ([#558](https://github.com/tisankanj/slop-check/pull/558), [@Pybsama](https://github.com/Pybsama)).
