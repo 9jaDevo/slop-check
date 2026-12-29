@@ -765,6 +765,8 @@ function readPhpDebugWrappers(file, info, comments) {
 // are read (#48).
 const MARKUP_STYLES = new Set(['html', 'sfc']);
 const MARKUP = { style: 'html', extension: 'html', isMarkup: true };
+// One object for the whole block, since lines are read together when they share a section.
+const FRONTMATTER = { style: 'slash', extension: 'ts', isMarkup: false };
 // The `>` may sit on a later line when the attributes wrap.
 const SECTION_TAG = /<(script|style)(?=[\s>/]|$)([^>]*)(>?)/i;
 const SCRIPT_LANGS = new Set(['ts', 'tsx', 'jsx']);
@@ -790,6 +792,10 @@ function sectionFor(tag, attributes, isAstro = false) {
 }
 
 function openBlock(name, attributes, isAstro = false) {
+  // Astro closes `<script src="/x.js" />` and `<style is:global />` on the spot.
+  if (isAstro && /\/\s*$/.test(attributes)) {
+    return null;
+  }
   return { section: sectionFor(name, attributes, isAstro), close: new RegExp(`</${name}\\s*>`, 'i') };
 }
 
@@ -819,7 +825,7 @@ function findMarkupSections(lines, extension = '') {
   let htmlState = {};
   for (const [index, { text }] of lines.entries()) {
     if (frontmatterEnd !== -1 && index > 0 && index < frontmatterEnd) {
-      sections.push({ style: 'slash', extension: 'ts', isMarkup: false });
+      sections.push(FRONTMATTER);
       continue;
     }
     const wasInComment = Boolean(htmlState.inComment);

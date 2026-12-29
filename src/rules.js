@@ -380,7 +380,7 @@ const DESTRUCTURED_SECRET_BINDING = new RegExp(
 );
 // Most lines do not read the environment. This check first keeps the rule fast.
 const READS_ENVIRONMENT = /process\??\.env|environ|getenv|ENV/;
-const SECRET_FALLBACK_EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'vue', 'svelte', 'py', 'rb'];
+const SECRET_FALLBACK_EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'vue', 'svelte', 'astro', 'py', 'rb'];
 
 // False when `index` is in a comment or in the text of a string, so a message that only names the
 // code does not count. Code inside `${...}` or `#{...}` does. Scanning left to right keeps
@@ -1421,7 +1421,7 @@ export const RULES = [
     message: 'Secret with a public fallback. Stop when the variable is missing.',
     appliesTo: (file) => SECRET_FALLBACK_EXTENSIONS.includes(file.extension) && !file.isTest && !file.isExample,
     check: (ctx) => {
-      if ((ctx.file.extension === 'vue' || ctx.file.extension === 'svelte')
+      if (['vue', 'svelte', 'astro'].includes(ctx.file.extension)
         && (ctx.isMarkup || !JAVASCRIPT_EXTENSIONS.includes(ctx.blockExtension))) {
         return false;
       }

@@ -9,7 +9,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 - Support Astro files: frontmatter and `<script>` blocks are read as TypeScript, `<style>` as CSS,
   and page comments as HTML
-  ([#393](https://github.com/tisankanj/slop-check/issues/393)).
+  ([#585](https://github.com/tisankanj/slop-check/pull/585), [@shiwng](https://github.com/shiwng)).
 - Check Protobuf, Prisma and Bicep files as `//` comments and GraphQL, HCL and CMake files as `#`
   comments
   ([#584](https://github.com/tisankanj/slop-check/pull/584), [@shiwng](https://github.com/shiwng)).

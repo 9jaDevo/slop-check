@@ -350,6 +350,14 @@ test('a <!-- in a script string or an expression does not hide the comments belo
   assert.deepEqual(checkFile(makeFile('a.svelte', '<b on:click={() => go()} title="<!-- Let me check -->">x</b>'), ALL_ENABLED), []);
 });
 
+test('Astro frontmatter is one block, and a self-closing tag opens none (#393)', () => {
+  const found = (texts) => checkFile({ path: 'src/A.astro', lines: texts.map((text, index) => ({ number: index + 1, text })) }, ALL_ENABLED)
+    .map((finding) => `${finding.line} ${finding.rule}`);
+  assert.deepEqual(found(['---', 'const s = `', '// TODO: implement', '`;', '// TODO: implement', '---']), ['5 placeholder-code']);
+  assert.deepEqual(found(['<script src="/x.js" />', '<style is:global />', '<p>// TODO: implement</p>']), []);
+  assert.deepEqual(found(['---', "const key = process.env.API_KEY || 'dev-secret';", '---']), ['2 secret-fallback']);
+});
+
 test('reads a long line of script tags quickly', () => {
   const start = performance.now();
   checkFile(makeFile('a.html', '<script></script><!-- a -->'.repeat(6000)), ALL_ENABLED);
