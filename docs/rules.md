@@ -209,6 +209,27 @@ Bad:  <<<<<<< SEARCH
 Good: const a = 2;
 ```
 
+## source-code-fence
+
+High. On by default. Checks only added lines that are the first or last non-blank
+line in a code file, when the whole file is known. With `--stdin` the rule stays quiet.
+
+Why: a pasted Markdown backtick fence makes source code invalid. Remove the fence
+rather than the code inside it. Fences inside strings and docstrings elsewhere
+in the file, and fences in Markdown files, are not flagged.
+
+~~~~text
+Bad (a.ts):
+```ts
+export const a = 1;
+```
+~~~~
+
+```ts
+// Good (a.ts)
+export const a = 1;
+```
+
 ## chat-citation
 
 High. On by default. Skips test files and fixtures. Reads code, Markdown, text files and commit messages; in HTML, Vue and Svelte files it reads script and style blocks and comments, not the page text.

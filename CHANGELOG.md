@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- New rule `source-code-fence` flags a Markdown code fence left on the first or last non-blank line of a code file, so a
+  score can go up
+  ([#823](https://github.com/tisankanj/slop-check/pull/823), [@senarais](https://github.com/senarais)).
 - New config key `customRules` adds your own regular expression rules, with ignore markers, `overrides`, `--fail-on` and
   every report format. A pattern that is too slow stops the run with exit 2
   ([#796](https://github.com/tisankanj/slop-check/pull/796), [@monchorox](https://github.com/monchorox)).

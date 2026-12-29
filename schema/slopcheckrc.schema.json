@@ -181,6 +181,15 @@
           ],
           "description": "Edit or conflict marker left in the file."
         },
+        "source-code-fence": {
+          "type": "string",
+          "enum": [
+            "on",
+            "off",
+            "warn"
+          ],
+          "description": "Remove the Markdown code fence left in the source file."
+        },
         "chat-citation": {
           "type": "string",
           "enum": [
