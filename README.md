@@ -1100,8 +1100,9 @@ Thank you to everyone who has made slop-check better:
 [omerdeb](https://github.com/omerdeb),
 [ayamzbalie](https://github.com/ayamzbalie),
 [binaryguru101](https://github.com/binaryguru101),
-[felixsny](https://github.com/delinquentq) and
-[Ayush Katuwal](https://github.com/ayushkli86).
+[felixsny](https://github.com/delinquentq),
+[Ayush Katuwal](https://github.com/ayushkli86) and
+[kathking](https://github.com/kathking).
 
 Want your name here? Pick up a [good first issue](https://github.com/tisankanj/slop-check/labels/good%20first%20issue).
 If you have already contributed, starring the repo also helps other developers find it.
