@@ -28,7 +28,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
-- Commit message checks now skip lines inside closed code fences (while keeping trailers and unclosed fences readable) (#749).
+- Commit message checks now skip lines inside closed code fences (while keeping trailers and unclosed fences readable) ([#773](https://github.com/tisankanj/slop-check/pull/773), [@omerdeb](https://github.com/omerdeb)).
 - Shortened Markdown reports keep the scan scope, the file and line counts, the number of files skipped for being over
   1 MiB and the number of unused markers
   ([#767](https://github.com/tisankanj/slop-check/pull/767), [@Jeanclaudech98](https://github.com/Jeanclaudech98)).
