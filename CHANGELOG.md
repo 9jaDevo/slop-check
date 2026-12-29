@@ -70,6 +70,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `--path`, `--stdin-filename` and the Action's `config` input find their files when the folder is
+  written in another way, such as a short name on Windows or another letter case on macOS
+  ([#616](https://github.com/tisankanj/slop-check/pull/616), [@tisankanj](https://github.com/tisankanj)).
 - The Action retries comment requests up to two times on 5xx or rate limits with a short `retry-after`,
   stopping on longer waits and checking for a comment before retrying an ambiguous POST
   ([#575](https://github.com/tisankanj/slop-check/pull/575), [@shiwng](https://github.com/shiwng)).

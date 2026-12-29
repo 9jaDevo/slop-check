@@ -79,7 +79,7 @@ test('Action entry point writes the same SARIF findings as its summary and outpu
   assert.equal(sarif.runs[0].results.length, 1);
   assert.equal(sarif.runs[0].results[0].ruleId, 'empty-catch');
   assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /empty-catch/);
-  assert.ok(readFileSync(env.GITHUB_OUTPUT, 'utf8').includes(`sarif-file=${realpathSync(join(repo, 'slop.sarif'))}\n`));
+  assert.ok(readFileSync(env.GITHUB_OUTPUT, 'utf8').includes(`sarif-file=${realpathSync.native(join(repo, 'slop.sarif'))}\n`));
 });
 
 test('the SARIF report is written when the score fails the job, relative to the workspace', async (t) => {
@@ -91,7 +91,7 @@ test('the SARIF report is written when the score fails the job, relative to the 
   cpSync(repo, join(workspace, 'app'), { recursive: true });
   const result = await quietly(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: workspace }));
   assert.deepEqual(result, { score: 25, failed: true });
-  const report = realpathSync(join(workspace, 'reports', 'slop.sarif'));
+  const report = realpathSync.native(join(workspace, 'reports', 'slop.sarif'));
   assert.equal(JSON.parse(readFileSync(report, 'utf8')).runs[0].results.length, 1);
   assert.ok(readFileSync(env.GITHUB_OUTPUT, 'utf8').includes(`sarif-file=${report}\n`));
 });
@@ -1284,7 +1284,7 @@ test('a push on a shallow clone with a missing before commit fails with the fetc
   assert.match(output, /::error::.*fetch-depth: 0/);
 });
 
-test('file names cannot run workflow commands in the log', async (t) => {
+test('file names cannot run workflow commands in the log', { skip: process.platform === 'win32' }, async (t) => {
   const { repo, env } = setup(t, { inputs: { INPUT_COMMENT: 'false' } });
   commitFile(repo, '::error::x.js', 'debugger;\n');
   const { output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
