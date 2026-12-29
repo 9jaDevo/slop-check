@@ -44,6 +44,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- The contributor guide now includes the config schema step for new rules and lists the eight missing source files
+  ([#788](https://github.com/tisankanj/slop-check/pull/788), [@PHJ2000](https://github.com/PHJ2000)).
 - A submodule whose path looks like a source file, such as `lib/highlight.js`, no longer counts as a checked file.
   A source file that replaces a submodule is still checked
   ([#771](https://github.com/tisankanj/slop-check/pull/771), [@saruk-vedant](https://github.com/saruk-vedant)).
