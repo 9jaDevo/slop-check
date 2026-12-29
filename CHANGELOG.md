@@ -62,6 +62,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `restating-comment` skips Sphinx `#:` documentation comments in Python files
+  ([#821](https://github.com/tisankanj/slop-check/pull/821), [@Murtuza-Chawala](https://github.com/Murtuza-Chawala)).
 - Dart, C, C++, Deno, Elixir and Pester test files are read as tests by their name, such as `cart_test.dart`,
   `cart_unittest.cc` and `Cart.Tests.ps1`
   ([#820](https://github.com/tisankanj/slop-check/pull/820), [@Murtuza-Chawala](https://github.com/Murtuza-Chawala)).

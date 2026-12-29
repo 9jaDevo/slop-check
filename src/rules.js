@@ -1342,7 +1342,8 @@ function isRestatingComment(ctx) {
   // """Set spans.""" above `self._spans = spans` is expected, not a restatement.
   // A doc comment such as `/** The package name. */` or `/// The number of minutes.`
   // is API documentation too, not a comment repeating the line below.
-  if (ctx.isDocstring || ctx.isDocComment || isRubyDocComment(ctx)) {
+  if (ctx.isDocstring || ctx.isDocComment || isRubyDocComment(ctx)
+      || (ctx.file.extension === 'py' && ctx.text.trimStart().startsWith('#:'))) {
     return false;
   }
   if (STEP_COMMENT.test(ctx.comment) || CODE_IN_COMMENT.test(ctx.comment) || BANNER.test(ctx.comment) || isGoDocComment(ctx)) {

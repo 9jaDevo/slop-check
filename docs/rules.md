@@ -702,7 +702,8 @@ to replace the value. In Markdown the message reads "Template blank left in the 
 
 ## restating-comment
 
-Low. On by default. In Ruby, comments directly above a method, class, module or
+Low. On by default. In Python, Sphinx attribute documentation comments starting
+with `#:` are skipped. In Ruby, comments directly above a method, class, module or
 attribute declaration are treated as documentation. Comments above ordinary
 statements such as `# Save the user` above `user.save` are still checked.
 
