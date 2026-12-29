@@ -44,7 +44,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
-- Notebook scans now check C#, F#, PowerShell and C++ kernels, including C++11, C++14, C++17 and C++20.
+- Notebook scans now check C#, F#, PowerShell and C++ kernels, including C++11, C++14, C++17 and C++20
+  ([#804](https://github.com/tisankanj/slop-check/pull/804), [@crick137](https://github.com/crick137)).
 - A submodule whose path looks like a source file, such as `lib/highlight.js`, no longer counts as a checked file.
   A source file that replaces a submodule is still checked
   ([#771](https://github.com/tisankanj/slop-check/pull/771), [@saruk-vedant](https://github.com/saruk-vedant)).
