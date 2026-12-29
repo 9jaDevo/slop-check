@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- `debug-leftover` flags debugger calls in C#, Go, Dart and PowerShell, such as `Debugger.Break();` and
+  `Wait-Debugger`, so a score can go up
+  ([#706](https://github.com/tisankanj/slop-check/pull/706), [@binaryguru101](https://github.com/binaryguru101)).
 - `placeholder-code` also flags Go `panic("implement me")` and `panic("TODO: implement")` stubs outside test files,
   so a score can go up
   ([#667](https://github.com/tisankanj/slop-check/pull/667), [@ayamzbalie](https://github.com/ayamzbalie)).
@@ -16,6 +19,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- The README workflow for GitHub code scanning uses `fetch-depth: 0`, so a pull request gets the notice about a
+  changed config and no warning about missing history
+  ([#707](https://github.com/tisankanj/slop-check/pull/707), [@binaryguru101](https://github.com/binaryguru101)).
 - `placeholder-code` no longer flags a sentence that starts with `...`, such as
   `// ... other props are passed through`
   ([#704](https://github.com/tisankanj/slop-check/pull/704), [@omerdeb](https://github.com/omerdeb)).
