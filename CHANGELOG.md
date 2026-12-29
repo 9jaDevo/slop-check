@@ -7,7 +7,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
-- Check Bazel and Starlark files (`BUILD`, `BUILD.bazel`, `WORKSPACE`, `MODULE.bazel`, `.bzl`, `.star`) with `#` comments and Python-style triple-quoted strings (#756).
+- Check Bazel and Starlark files (`BUILD`, `BUILD.bazel`, `WORKSPACE`, `MODULE.bazel`, `.bzl`, `.star`) with `#` comments and Python-style triple-quoted strings ([#780](https://github.com/tisankanj/slop-check/pull/780), [@omerdeb](https://github.com/omerdeb)).
 - `lint-escape` flags bare `# flake8: noqa` and `# ruff: noqa` comments that silence checks for an entire
   Python file, so a score can go up
   ([#769](https://github.com/tisankanj/slop-check/pull/769), [@Debykyl88](https://github.com/Debykyl88)).
