@@ -468,13 +468,18 @@ const SECRET_FALLBACKS = [
   new RegExp(`\\bENV\\.fetch\\(?${QUOTED_SECRET_NAME}(?:,\\s*|\\)\\s*\\{\\s*)${NON_EMPTY_STRING}`, 'g'),
   new RegExp(`\\bENV\\[${QUOTED_SECRET_NAME}\\]\\s*\\|\\|=?\\s*${NON_EMPTY_STRING}`, 'g'),
 ];
+// Python django-environ and python-decouple: require default= so unrelated config() calls stay quiet.
+const PYTHON_SECRET_FALLBACK = new RegExp(
+  `\\b(?:env(?:\\.str)?|config)\\(${QUOTED_SECRET_NAME}(?:,\\s*[^,\\n)]+)*,\\s*default\\s*=\\s*${PYTHON_NON_EMPTY_STRING}`,
+  'g',
+);
 // `} = process.env`, but not a property of it, such as `} = process.env.config`.
 const ENV_DESTRUCTURE_TARGET = /\}\s*=\s*(?:process|Bun)\??\.env\b(?!\s*(?:\?\.|[.[]))/g;
 const DESTRUCTURED_SECRET_BINDING = new RegExp(
   `^(?:${SECRET_NAME}|\\[${QUOTED_SECRET_NAME}\\])(?:\\s*:\\s*[A-Za-z_$][\\w$]*)?\\s*=\\s*${NON_EMPTY_STRING}`,
 );
 // Most lines do not read the environment. This check first keeps the rule fast.
-const READS_ENVIRONMENT = /(?:process|Bun|import\.meta|Deno)\??\.env|environ|getenv|ENV/;
+const READS_ENVIRONMENT = /(?:process|Bun|import\.meta|Deno)\??\.env|environ|getenv|ENV|\b(?:env(?:\.str)?|config)\(/;
 const SECRET_FALLBACK_EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'vue', 'svelte', 'astro', 'py', 'rb'];
 
 // False when `index` is in a comment or in the text of a string, so a message that only names the
@@ -625,8 +630,10 @@ function hasSecretFallback(ctx) {
     return false;
   }
   const isJs = JAVASCRIPT_EXTENSIONS.includes(ctx.file.extension);
+  const isPy = ctx.file.extension === 'py';
   const commentMarker = isJs ? '//' : '#';
-  for (const pattern of SECRET_FALLBACKS) {
+  const patterns = isPy ? [...SECRET_FALLBACKS, PYTHON_SECRET_FALLBACK] : SECRET_FALLBACKS;
+  for (const pattern of patterns) {
     const isCodeAt = createCodeReader(ctx.text, commentMarker, ctx.startsInString);
     for (const match of ctx.text.matchAll(pattern)) {
       if (isCodeAt(match.index)) {
