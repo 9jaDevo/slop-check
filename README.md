@@ -155,7 +155,11 @@ If a self-hosted runner needs an HTTP proxy, set `HTTP_PROXY`/`HTTPS_PROXY` as
 appropriate, and set `NODE_USE_ENV_PROXY: '1'` in the slop-check step's `env`.
 The Action runs on Node.js 24; its `fetch` only uses those proxy variables when
 that setting is enabled. Comment failures still leave the report in the job
-summary and do not change the score or severity gates.
+summary and do not change the score or severity gates. Comment requests retry up
+to two times on 5xx (waiting 1 and then 3 seconds) and on rate limits with a
+valid `retry-after` of at most 30 seconds. It stops when the server requires a
+longer wait or the primary rate limit is exhausted. A POST that timed out or
+got a 5xx is checked for the comment before it is sent again.
 
 On `push`, a branch other than the default branch is compared with its merge base with
 the default branch, so every push scores the whole branch, not only the new commits.
