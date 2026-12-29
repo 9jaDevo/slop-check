@@ -1422,6 +1422,18 @@ test('flags only empty catch-all handlers in PowerShell and Swift', () => {
   assertClean('empty-catch', 'a.swift', 'print("catch {}")');
 });
 
+test('debug-leftover still reads scripts in HTML and other languages, and every Python call (#466)', () => {
+  assert.deepEqual(ruleIds('a.html', ['<script>', 'console.debug("x");', '</script>']), ['debug-leftover']);
+  assertFlags('debug-leftover', 'a.rb', 'breakpoint()');
+  assertFlags('debug-leftover', 'a.py', 'if breakpoint(): pass');
+  assertFlags('debug-leftover', 'a.py', 'builtins.breakpoint()');
+  assertClean('debug-leftover', 'a.py', 'def breakpoint():');
+});
+
+test('debug-leftover finds a Python call after `//`, which divides there (#466)', () => {
+  assertFlags('debug-leftover', 'a.py', 'x = 1 // 2; breakpoint()');
+});
+
 describe('secret-fallback', () => {
   test('flags a secret read from the environment with a literal fallback', () => {
     assertFlags('secret-fallback', 'a.js', "const secret = process.env.JWT_SECRET || 'your-secret-key';");
