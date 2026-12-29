@@ -528,7 +528,9 @@ and files such as `.env.example` or `config.sample.json`. An example file is one
 `kotlin/`, `scala/` or `groovy/` are a package name, so `com/example/demo` is not one.
 
 In code, catches values like `your-api-key-here`, `YOUR_API_KEY`,
-`"<your-server-url>"`, `REPLACE_ME` and `"changeme"`.
+`"<your-server-url>"`, `REPLACE_ME` and `"changeme"`. A name where a
+verb such as `CHANGE`, `RESET`, `CONFIRM` or `VERIFY` comes before `YOUR_`, as in
+`CHANGE_YOUR_PASSWORD`, is a translation key and is left alone.
 
 In Markdown (`.md`, `.mdx`), catches template blanks only:
 
@@ -586,6 +588,7 @@ const user = getUserById(id);
 
 Not flagged: one-word section labels, banners such as `// ---- users ----`,
 commented-out code, Go doc comments that start with the name they describe,
+doc comments such as `/** ... */`, `/*! ... */`, `/// ...` and `//! ...`,
 numbered spec-step comments such as `// 4. Return headers.` and `// Step 3: ...`,
 and lines in the middle of a longer comment.
 
@@ -681,6 +684,7 @@ High. **Off by default.**
 
 Catches tool credit in commit messages, such as `Co-Authored-By: Claude`,
 `Generated with Claude Code`, or Copilot, Cursor and ChatGPT credit lines.
+A human co-author whose name or email domain happens to contain a tool name is left alone.
 
 Why it is off: many teams require this disclosure, and that is a fair policy.
 Turn it on only if your team has decided commits carry no tool credit.
