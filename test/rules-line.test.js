@@ -1003,6 +1003,13 @@ describe('narration-comment', () => {
     assertFlags('narration-comment', 'a.js', '// Feel free to modify this as needed');
     assertFlags('narration-comment', 'a.js', "// I'll now add the retry");
   });
+  test('flags the AI talking after a label such as Note: (#708)', () => {
+    assertFlags('narration-comment', 'a.js', "// Note: I've added error handling");
+    assertFlags('narration-comment', 'a.js', '// NOTE: As requested, the cache is off');
+    assertFlags('narration-comment', 'a.js', "// I've added error handling");
+    assertClean('narration-comment', 'a.js', '// Note: I have no idea why this works');
+    assertClean('narration-comment', 'a.js', "// Warning: I've added error handling");
+  });
   test('leaves normal comments alone', () => {
     assertClean('narration-comment', 'a.js', '// lets the caller retry');
     assertClean('narration-comment', 'a.js', '// I have to parse this by hand because the library drops the sign');

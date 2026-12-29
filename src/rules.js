@@ -333,11 +333,18 @@ const NARRATION_PAST_VERBS = 'added|updated|fixed|removed|changed|implemented|cr
 const NARRATION_FUTURE_VERBS = 'add|update|fix|remove|change|implement|create|refactor|modify|replace|move|adjust|ensure|handle|wrap|extract|simplify|clean|restore|rewrite|switch|introduce|make|rename|convert|include|optimize|correct|improve';
 // The assistant often puts a word such as "also" or "now" before the verb.
 const NARRATION_FILLER = String.raw`(?:(?:also|now|just|gone ahead and)\s+)?`;
+// A test file labels its fake with these words, which is why the rule skips them there.
+// In the middle of a sentence they can describe real behavior, e.g. "if this is a mock location".
+// Rust and Doxygen documentation comments can retain the ! from //! or /*!.
+// "TODO(bob):", "@todo", "For now," and the like may come first.
+const NOTE_START = String.raw`(?:(?:@?[a-z]+(?: ?[([][^)\]]*[)\]])?:|@[a-z]+|(?:todo|fixme|hack|note|for now|currently)\b)[\s,:*)\]-]*)`;
 // Chat-answer openers are kept narrow: "here's the updated function" is narration,
 // but "here's the thing ..." and "here is the complete description" are ordinary
 // writing. "Sure," alone also starts a wrapped line such as "(make) sure, ...".
+// Only "Note:" may come before the chat text (#708). Other labels such as "Warning:" do not.
+const NARRATION_NOTE_LABEL = String.raw`(?:note:\s*)?`;
 const NARRATION = new RegExp(
-  String.raw`^(?:let me\b|now let[’']s|as requested|as you requested|(?:i[’']ve|i have)\s+${NARRATION_FILLER}(?:${NARRATION_PAST_VERBS})\b|i[’']ll\s+${NARRATION_FILLER}(?:${NARRATION_FUTURE_VERBS})\b|here(?:[’']s| is) the (?:updated|fixed|corrected|complete|full|final|refactored) (?:code|version|function|file|implementation|component|class|method|script|snippet)\b|sure(?:!|,\s+here\b)|certainly[!,]|hope this helps\b|feel free to (?:modify|adjust|change)\b)`,
+  String.raw`^${NARRATION_NOTE_LABEL}(?:let me\b|now let[’']s|as requested|as you requested|(?:i[’']ve|i have)\s+${NARRATION_FILLER}(?:${NARRATION_PAST_VERBS})\b|i[’']ll\s+${NARRATION_FILLER}(?:${NARRATION_FUTURE_VERBS})\b|here(?:[’']s| is) the (?:updated|fixed|corrected|complete|full|final|refactored) (?:code|version|function|file|implementation|component|class|method|script|snippet)\b|sure(?:!|,\s+here\b)|certainly[!,]|hope this helps\b|feel free to (?:modify|adjust|change)\b)`,
   'i',
 );
 
@@ -359,11 +366,6 @@ const DISCLAIMERS = [
   /\byou (?:may|might) want to (?:add|harden|replace)\b/i,
   /\bin (?:a )?production(?: (?:app|application|environment))?,? you (?:would|should|might)\b/i,
 ];
-// A test file labels its fake with these words, which is why the rule skips them there.
-// In the middle of a sentence they can describe real behavior, e.g. "if this is a mock location".
-// Rust and Doxygen documentation comments can retain the ! from //! or /*!.
-// "TODO(bob):", "@todo", "For now," and the like may come first.
-const NOTE_START = String.raw`(?:(?:@?[a-z]+(?: ?[([][^)\]]*[)\]])?:|@[a-z]+|(?:todo|fixme|hack|note|for now|currently)\b)[\s,:*)\]-]*)`;
 const TEST_DISCLAIMERS = [new RegExp(String.raw`^[\s!*([-]*${NOTE_START}{0,3}this is a (?:mock|placeholder)\b`, 'i')];
 
 const PLACEHOLDER_VALUES = [

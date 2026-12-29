@@ -62,6 +62,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `narration-comment` also flags the AI talking after a label such as `Note:` or `NOTE:`, as in `// Note: I've added error handling`, so a score can go up. Human notes such as `// Note: I have no idea why this works` are still not flagged.
 - A Haskell comment after a name such as `foldl'` or a promoted constructor such as `'Just` is read, so a score can
   go up
   ([#815](https://github.com/tisankanj/slop-check/pull/815), [@MarkCNathan](https://github.com/MarkCNathan)).
