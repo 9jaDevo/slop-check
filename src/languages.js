@@ -144,7 +144,10 @@ export function isTestFile(path) {
   if (name.includes('.test.') || name.includes('.spec.') || name.includes('.test-d.') || name.includes('.spec-d.')) {
     return true;
   }
-  if (/_test\.(?:go|py)$/.test(name) || /^test_.*\.py$/.test(name) || /_spec\.rb$/.test(name)) {
+  if (/_test\.(?:go|py|dart|c|cc|cpp|ts|js|exs)$/.test(name) || /^test_.*\.py$/.test(name) || /_spec\.rb$/.test(name)) {
+    return true;
+  }
+  if (/_unittest\.(?:c|cc|cpp)$/.test(name) || /\.Tests\.ps1$/i.test(name)) {
     return true;
   }
   // pytest keeps `tests.py`, `conftest.py` and `order_tests.py` beside the code, and Cypress keeps

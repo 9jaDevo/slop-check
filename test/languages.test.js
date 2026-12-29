@@ -185,3 +185,15 @@ test('detects extensionless scripts from shebang lines (#742)', () => {
   assert.equal(isExtensionlessPath('Makefile'), false);
   assert.equal(isExtensionlessPath('bin/deploy.sh'), false);
 });
+
+test('isTestFile knows Dart, C and C++, Deno, Elixir and Pester names (#692)', () => {
+  for (const path of ['cart_test.dart', 'cart_test.c', 'cart_test.cc', 'cart_test.cpp',
+    'cart_unittest.c', 'cart_unittest.cc', 'cart_unittest.cpp', 'mod_test.ts',
+    'mod_test.js', 'cart_test.exs', 'Cart.Tests.ps1']) {
+    assert.equal(isTestFile(path), true, path);
+  }
+  for (const path of ['latest.dart', 'contest.cc', 'ab_testing.ts', 'cart_test.rs',
+    'cart_unittest.ts', 'Cart.Testing.ps1', 'Cart.Tests.psm1']) {
+    assert.equal(isTestFile(path), false, path);
+  }
+});

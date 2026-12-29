@@ -62,6 +62,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- Dart, C, C++, Deno, Elixir and Pester test files are read as tests by their name, such as `cart_test.dart`,
+  `cart_unittest.cc` and `Cart.Tests.ps1`
+  ([#820](https://github.com/tisankanj/slop-check/pull/820), [@Murtuza-Chawala](https://github.com/Murtuza-Chawala)).
 - `emoji-in-code` leaves text symbols such as an arrow or a plain warning sign alone. An emoji, or a symbol with the
   emoji variation selector (U+FE0F) after it, still counts
   ([#818](https://github.com/tisankanj/slop-check/pull/818), [@ame-ml-ai](https://github.com/ame-ml-ai),
