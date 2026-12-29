@@ -1347,7 +1347,7 @@ export const RULES = [
     defaultOn: true,
     scope: 'line',
     message: 'Comment repeats the next line. Say why, or delete it.',
-    appliesTo: isCodeFile,
+    appliesTo: (file) => isCodeFile(file) && file.extension !== 'proto',
     check: isRestatingComment,
   },
   {
