@@ -320,6 +320,32 @@ test('--output never replaces the baseline of the same run', (t) => {
   }
 });
 
+test('--output never replaces the config baseline (#720)', (t) => {
+  const dir = makeDirtyBranch(t);
+  const sub = join(dir, 'pkg');
+  mkdirSync(sub);
+  assert.equal(run(dir, ['--all', '--update-baseline', 'base.json']).code, 0);
+  const before = readFileSync(join(dir, 'base.json'), 'utf8');
+  writeFileSync(join(dir, '.slopcheckrc.json'), '{"baseline":"base.json"}');
+
+  for (const [cwd, out] of [[dir, 'base.json'], [dir, './base.json'], [sub, '../base.json']]) {
+    const { code, stderr } = run(cwd, ['--all', '--json', '--output', out]);
+    assert.equal(code, 2, `${cwd} ${out}`);
+    assert.match(stderr, /two different files/);
+    assert.equal(readFileSync(join(dir, 'base.json'), 'utf8'), before);
+  }
+
+  const subOut = run(sub, ['--all', '--json', '--output', 'base.json']);
+  assert.equal(subOut.code, 0, subOut.stderr);
+  assert.equal(JSON.parse(readFileSync(join(sub, 'base.json'), 'utf8')).baselined, 1);
+  assert.equal(readFileSync(join(dir, 'base.json'), 'utf8'), before);
+
+  const other = run(dir, ['--all', '--json', '--output', 'other.json']);
+  assert.equal(other.code, 0, other.stderr);
+  assert.equal(JSON.parse(readFileSync(join(dir, 'other.json'), 'utf8')).baselined, 1);
+  assert.equal(readFileSync(join(dir, 'base.json'), 'utf8'), before);
+});
+
 test('--output does not write through a link', { skip: process.platform === 'win32' }, (t) => {
   const dir = makeDirtyBranch(t);
   writeFileSync(join(dir, 'notes.txt'), 'keep me\n');
