@@ -406,7 +406,11 @@ The scan stops at the explanation, so mentioning `# noqa` in it adds no warning.
 ## lint-escape
 
 Low. On by default. JavaScript, TypeScript, Python, Go, Java, Kotlin, C#,
-Ruby, Rust and Swift files only. Skips test files.
+Ruby, Rust, PHP and Swift files only. Skips test files.
+
+In PHP, bare `phpcs:disable`, `phpcs:ignore`, `phpcs:ignoreFile`, `@phpstan-ignore-line`
+and `@phpstan-ignore-next-line` hide every issue in scope. Name a rule instead,
+as in `// phpcs:ignore PSR1.Files.SideEffects` or `// @phpstan-ignore argument.type`.
 
 Catches lint suppressions that name no rule: bare `// eslint-disable-next-line`,
 `// eslint-disable-line` and `/* eslint-disable */` in JavaScript and TypeScript,

@@ -2055,3 +2055,15 @@ test('debug-leftover catches debugger calls outside comments and strings', () =>
   assertClean('debug-leftover', 'a.ps1', 'Wait-DebuggerHelper');
   assert.deepEqual(ruleIds('a.dart', ['final text = """', 'debugger();', '""";']), []);
 });
+
+test('lint-escape distinguishes blanket PHP suppressions from named rules', () => {
+  for (const file of ['a.php', 'a.phtml']) {
+    for (const tag of ['phpcs:disable', 'phpcs:ignore', 'phpcs:ignoreFile', '@phpstan-ignore-line',
+      '@phpstan-ignore-next-line legacy code', 'phpcs:ignore -- legacy code']) {
+      assertFlags('lint-escape', file, '$x = 1; // ' + tag);
+    }
+    assertClean('lint-escape', file, '// phpcs:disable PSR1.Files.SideEffects');
+    assertClean('lint-escape', file, '// @phpstan-ignore argument.type');
+    assertClean('lint-escape', file, '$x = "// phpcs:ignore";');
+  }
+});
