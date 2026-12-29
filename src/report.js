@@ -393,6 +393,51 @@ export function formatSarif(result, options = {}) {
   return `${JSON.stringify(log, null, 2)}\n`;
 }
 
+function xmlEscape(value) {
+  return String(value)
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\uD800-\uDFFF\uFFFE\uFFFF]/gu, '\uFFFD')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+// One test case per file with findings and one per commit with findings. A file
+// with several findings holds one <failure> for each, so CI servers show every rule.
+// A `"warn"` finding never fails a run, so it goes in <system-out>.
+export function formatJunit(result) {
+  const files = new Map();
+  const commits = new Map();
+  for (const finding of result.findings) {
+    const groups = finding.file ? files : commits;
+    const key = finding.file ?? finding.commit;
+    if (!key) continue;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(finding);
+  }
+  const cases = [];
+  let failed = 0;
+  for (const [name, findings] of [...files, ...[...commits].map(([commit, found]) => [`commit ${commit}`, found])]) {
+    const failures = [];
+    const warnings = [];
+    for (const finding of findings) {
+      const cell = finding.cell ? `:${finding.cell}` : '';
+      const where = finding.file ? `${finding.file}${cell}:${finding.line ?? 1} ` : `${name}: `;
+      const text = xmlEscape(`${where}${finding.rule}: ${finding.message}`);
+      if (finding.level === 'warn') {
+        warnings.push(text);
+      } else {
+        failures.push(`<failure type="${xmlEscape(finding.rule)}" message="${xmlEscape(finding.message)}">${text}</failure>`);
+      }
+    }
+    failed += failures.length > 0 ? 1 : 0;
+    const output = warnings.length > 0 ? `<system-out>${warnings.join('\n')}</system-out>` : '';
+    cases.push(`<testcase name="${xmlEscape(name)}" classname="slop-check">${failures.join('')}${output}</testcase>`);
+  }
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="slop-check" tests="${cases.length}" failures="${failed}">${cases.join('')}</testsuite>\n`;
+}
+
 export function formatJson(result, options = {}) {
   const maxScore = options.maxScore ?? null;
   const failOn = options.failOn ?? null;

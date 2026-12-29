@@ -611,7 +611,7 @@ slop-check <A>..<B>        check the commits from the merge base of A and B up t
   --stats                  summarize findings by rule and top 10 files (also with --json)
   --json                   print JSON instead of text
   --badge                  print a README badge for this score
-  --format <name>          print a report in gitlab, github, sarif or markdown format
+  --format <name>          print a report in gitlab, github, sarif, markdown or junit format
   --output <file>          save the selected report and print text on stdout
   --max-score <n>          exit 1 if the score is above n
   --fail-on <level>        exit 1 if a finding is at or above high, medium or low
@@ -798,6 +798,24 @@ also when the score is above `max-score` and the Action fails the job.
 With an older version or on another CI system, run `npx @tisankan/slop-check --all --format sarif > slop-check.sarif`
 and upload that file. Without `--all`, slop-check finds no base branch in a one-commit checkout and the report
 comes out empty. Commit-level findings have no file and line, so they are not in the report.
+
+## JUnit XML report
+
+`--format junit` prints a JUnit XML report for Jenkins, CircleCI, Azure Pipelines and other CI servers that read test results. Each file with findings is one test case, with one `<failure>` per finding: the rule in `type`, the message in `message`, and `file:line` in the text. Commit findings go in one test case named after the short commit id. A `"warn"` finding does not fail its test case and is listed in `<system-out>`. A run with no findings is a valid report with zero failures. The exit code still comes from `--max-score` and `--fail-on`.
+
+```bash
+npx @tisankan/slop-check --all --format junit --output slop-check.xml
+```
+
+In CircleCI, two steps show the findings in the Tests tab:
+
+```yaml
+- run: mkdir -p results && npx --yes @tisankan/slop-check --format junit --output results/slop-check.xml
+- store_test_results:
+    path: results
+```
+
+Needs v1.11.0 or later.
 
 ## FAQ
 

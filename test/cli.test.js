@@ -377,7 +377,7 @@ test('an unknown --format, or --format with --json or --badge, exits 2', (t) => 
   const dir = makeDirtyBranch(t);
   const unknown = run(dir, ['--format', 'xml']);
   assert.equal(unknown.code, 2);
-  assert.equal(unknown.stderr, 'slop-check: unknown --format "xml". Use --format gitlab, --format github, --format sarif or --format markdown.\n');
+  assert.equal(unknown.stderr, 'slop-check: unknown --format "xml". Use --format gitlab, --format github, --format sarif, --format markdown or --format junit.\n');
   for (const flag of ['--json', '--badge']) {
     const both = run(dir, ['--format', 'gitlab', flag]);
     assert.equal(both.code, 2);
@@ -680,6 +680,17 @@ test('--explain with an unknown or missing rule exits 2 and lists valid ids', ()
 test('package.json includes docs/rules.md in files', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   assert.ok(pkg.files.includes('docs/rules.md'));
+});
+
+test('--format junit prints a JUnit XML report (#375)', (t) => {
+  const dir = makeDirtyBranch(t);
+  const { code, stdout } = run(dir, ['main', '--format', 'junit']);
+  assert.equal(code, 0);
+  assert.match(stdout, /^<\?xml version="1.0" encoding="UTF-8"\?>\n<testsuite name="slop-check" tests="1" failures="1">/);
+  assert.match(stdout, /<testcase name="b\.js" classname="slop-check"><failure type="empty-catch"/);
+  const unknown = run(dir, ['--format', 'nope']);
+  assert.equal(unknown.code, 2);
+  assert.match(unknown.stderr, /Use --format gitlab, --format github, --format sarif, --format markdown or --format junit/);
 });
 
 test('--stdin checks a piped diff and matches branch mode findings and score (#193)', (t) => {
