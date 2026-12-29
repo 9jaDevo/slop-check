@@ -9,7 +9,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 - Check Protobuf, Prisma and Bicep files as `//` comments and GraphQL, HCL and CMake files as `#`
   comments
-  ([#394](https://github.com/tisankanj/slop-check/issues/394)).
+  ([#584](https://github.com/tisankanj/slop-check/pull/584), [@shiwng](https://github.com/shiwng)).
 - Check F#, GLSL, HLSL, WGSL and Metal files as `//` comments and Nim, Crystal, GDScript and fish files as `#`
   comments
   ([#583](https://github.com/tisankanj/slop-check/pull/583), [@shiwng](https://github.com/shiwng)).
