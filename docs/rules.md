@@ -409,6 +409,9 @@ bare `# noqa` and `# pylint: disable=all` in Python, bare `//nolint` in Go,
 `@SuppressWarnings("all")` in Java and Kotlin, and bare `#pragma warning disable`
 in C#.
 
+In Python, a line containing only `# flake8: noqa` or `# ruff: noqa` silences
+checks for the whole file. Name the rule to skip, as in `# ruff: noqa: F401`.
+
 Also flags `# rubocop:disable all` in Ruby, `// swiftlint:disable all` in Swift,
 and `# mypy: ignore-errors` in Python. In Rust, both inner and outer attributes
 count, for example `#![allow(warnings)]` and `#[allow(clippy::all)]`.

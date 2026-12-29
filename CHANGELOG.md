@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- `lint-escape` flags bare `# flake8: noqa` and `# ruff: noqa` comments that silence checks for an entire
+  Python file, so a score can go up
+  ([#769](https://github.com/tisankanj/slop-check/pull/769), [@Debykyl88](https://github.com/Debykyl88)).
 - New rule `sandbox-path`, on by default with a medium weight, for links and quoted paths into a chat sandbox, such as
   `sandbox:/mnt/data/report.csv`, so a score can go up <!-- slop-check-ignore sandbox-path -->
   ([#747](https://github.com/tisankanj/slop-check/pull/747), [@delinquentq](https://github.com/delinquentq)).
