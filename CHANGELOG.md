@@ -8,7 +8,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 ### Added
 
 - The Action's PR comment shows the previous score when the score changed since the last push
-  ([#391](https://github.com/tisankanj/slop-check/issues/391)).
+  ([#581](https://github.com/tisankanj/slop-check/pull/581), [@shiwng](https://github.com/shiwng)).
 - The Action warns when a pull request changes `.slopcheckrc.json` or a file it extends
   ([#577](https://github.com/tisankanj/slop-check/pull/577), [@shiwng](https://github.com/shiwng)).
 - The Action has a `config` input to read another config file inside the repository, like

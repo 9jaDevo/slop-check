@@ -1963,6 +1963,18 @@ test('a config change that others merged into the base branch gives no warning (
   assert.doesNotMatch(output, /changes the slop-check config/);
 });
 
+test('an error keeps the last score in the comment for the next run (#391)', async (t) => {
+  const { repo, env } = setup(t);
+  commitFile(repo, '.slopcheckrc.json', '{ broken');
+  const scoreLine = '<!-- slop-check-score: 45 -->';
+  const { calls, fetchFn } = fakeFetch([
+    { status: 200, json: [{ id: 42, body: `${MARKER}\n${scoreLine}\n### old report`, user: BOT }] },
+    { status: 200, json: {} },
+  ]);
+  await captureStdout(() => runAction({ env, fetchFn, cwd: repo }));
+  assert.equal(calls.find((call) => call.method === 'PATCH').body.body.split('\n')[1], scoreLine);
+});
+
 test('a pull request that changes the file in the config input warns (#470, #486)', async (t) => {
   const { repo, env } = setup(t, { inputs: { INPUT_CONFIG: './strict.json', INPUT_COMMENT: 'false' } });
   commitFile(repo, 'strict.json', '{ "maxScore": 100 }');
