@@ -3,9 +3,9 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { openBaseline, openRepoBaseline } from './baseline.js';
-import { attachLineText, checkCommit, checkFile, findUnusedIgnores, ignoredRulesForFile, markerContext, MAX_LINE_LENGTH } from './check.js';
+import { attachLineText, checkCommit, checkFile, findUnusedIgnores, ignoredRulesForFile, knownIdsFor, markerContext, MAX_LINE_LENGTH } from './check.js';
 import { tracksMultilineStrings } from './comments.js';
-import { enabledRules, globMatches, isIgnored, loadConfig, warnRules } from './config.js';
+import { customRulesOf, enabledRules, globMatches, isIgnored, loadConfig, warnRules } from './config.js';
 import { parseDiff } from './diff.js';
 import { isGeneratedFile } from './generated.js';
 import { commitSha, defaultBaseRef, findBase, findBaseFromSha, findRepoRoot, getAllFiles, getBranchPaths, getCommentPrefix, getCommitFiles, getCommits, getDiffText, getStagedPaths, getUntrackedFiles, isOverSizeLimit, linguistIgnoredPaths, MAX_READ_BYTES, parseRange, readCommitMessage, readFilesAtRevision, readFirstLine, readFirstLineAtRevision, readSourceLines, refExists, requireCommits, SlopCheckError } from './git.js';
@@ -78,12 +78,13 @@ function runCommitMessageCheck(options) {
       config = loadConfig(options.cwd);
     }
   }
+  const customRules = customRulesOf(config);
   const enabled = enabledRules(config);
   const warned = warnRules(config);
   const commentPrefix = getCommentPrefix(options.cwd);
   const message = readCommitMessage(resolve(options.cwd, options.commitMsg), options.commitMsg, commentPrefix);
   const stats = { suppressed: 0 };
-  const findings = tagWarnings(checkCommit({ sha: 'message', message }, enabled, stats), warned);
+  const findings = tagWarnings(checkCommit({ sha: 'message', message }, enabled, stats, customRules), warned);
   const addedLines = message.split('\n').filter((line) => line.trim() !== '').length;
   const score = scoreFindings(findings, addedLines);
   return {
@@ -323,12 +324,14 @@ export function runCheck(options) {
     return !isGeneratedFile(file.path, lines);
   });
 
+  const customRules = customRulesOf(config);
+  const knownRuleIds = knownIdsFor(customRules);
   const hasOverrides = Boolean(config.overrides?.length);
   const warned = warnRules(config);
   const unusedIgnores = options.reportUnusedIgnores ? [] : null;
   const collectUnusedIgnores = (path, parts) => {
     const rules = hasOverrides ? enabledRules(config, path) : enabled;
-    unusedIgnores.push(...findUnusedIgnores(parts, rules).map((marker) => ({ file: path, ...marker })));
+    unusedIgnores.push(...findUnusedIgnores(parts, rules, customRules).map((marker) => ({ file: path, ...marker })));
   };
   const findings = [];
   const checkedFiles = [];
@@ -348,7 +351,7 @@ export function runCheck(options) {
       if (unusedIgnores) collectUnusedIgnores(file.path, notebook.files);
       const allLines = notebook.files.flatMap((cell) => cell.lines);
       // A file marker in one cell counts for the whole notebook, as it does for a source file.
-      const ignored = ignoredRulesForFile(allLines);
+      const ignored = ignoredRulesForFile(allLines, knownRuleIds);
       if (ignored === 'all') {
         ignoredFiles += 1;
         suppressedFiles += 1;
@@ -358,7 +361,7 @@ export function runCheck(options) {
       if (file.baseCells && cells.length === 0) continue;
       checkedFiles.push({ path: file.path, lines: cells.flatMap((cell) => cell.lines) });
       for (const cell of cells) {
-        for (const finding of checkFile({ ...cell, fileIgnored: ignored }, fileEnabled, baseline, file.path, stats)) {
+        for (const finding of checkFile({ ...cell, fileIgnored: ignored }, fileEnabled, baseline, file.path, stats, customRules)) {
           findings.push(attachLineText({
             ...finding,
             file: file.path,
@@ -382,7 +385,7 @@ export function runCheck(options) {
     // Without the whole file (--stdin) a fence opened above the diff is unseen, so Markdown fences are unknown.
     const fenceKnown = wholeFile !== null || options.mode === 'all';
     const markers = markerContext(file.path, wholeFile || file.lines, fenceKnown);
-    if (ignoredRulesForFile(markers.lines) === 'all') {
+    if (ignoredRulesForFile(markers.lines, knownRuleIds) === 'all') {
       ignoredFiles += 1;
       suppressedFiles += 1;
       continue;
@@ -393,7 +396,7 @@ export function runCheck(options) {
     const fileWarned = hasOverrides ? warnRules(config, file.path) : warned;
     checkedFiles.push(file);
     findings.push(...tagWarnings(
-      checkFile({ ...file, sourceLines, markerLines: wholeFile, markerContext: markers, fenceKnown }, fileEnabled, baseline, file.path, stats),
+      checkFile({ ...file, sourceLines, markerLines: wholeFile, markerContext: markers, fenceKnown }, fileEnabled, baseline, file.path, stats, customRules),
       fileWarned,
     ));
   }
@@ -405,7 +408,7 @@ export function runCheck(options) {
     if (filesByCommit && !(filesByCommit.get(commit.sha) || []).some(inPaths)) {
       continue;
     }
-    findings.push(...tagWarnings(checkCommit(commit, enabled, stats), warned));
+    findings.push(...tagWarnings(checkCommit(commit, enabled, stats, customRules), warned));
   }
 
   const addedLines = countScannedLines(checkedFiles);

@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- New config key `customRules` adds your own regular expression rules, with ignore markers, `overrides`, `--fail-on` and
+  every report format. A pattern that is too slow stops the run with exit 2
+  ([#796](https://github.com/tisankanj/slop-check/pull/796), [@monchorox](https://github.com/monchorox)).
 - Scripts without a file extension are checked when they start with a `#!` line for `sh`, `bash`, `zsh`, `node`,
   `python`, `ruby`, `perl`, `fish` or `pwsh`, so a score can go up
   ([#795](https://github.com/tisankanj/slop-check/pull/795), [@omerdeb](https://github.com/omerdeb)).

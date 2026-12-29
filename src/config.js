@@ -4,14 +4,18 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { isBaselinePath } from './baseline.js';
 import { findRepoRoot } from './git.js';
-import { RULES } from './rules.js';
+import { codeWithoutComments, RULES } from './rules.js';
 
 export const CONFIG_FILE = '.slopcheckrc.json';
 
-export const KNOWN_KEYS = ['extends', 'rules', 'ignore', 'overrides', 'maxScore', 'failOn', 'baseline', 'base'];
+export const KNOWN_KEYS = ['extends', 'rules', 'customRules', 'ignore', 'overrides', 'maxScore', 'failOn', 'baseline', 'base'];
 // Allowed so a config can point at schema/slopcheckrc.schema.json for editor completion.
 export const ALLOWED_KEYS = ['$schema'];
 const OVERRIDE_KEYS = ['files', 'rules'];
+const CUSTOM_RULE_KEYS = ['id', 'pattern', 'message', 'weight', 'files', 'in'];
+const WEIGHT_VALUES = { high: 5, medium: 3, low: 1 };
+const CUSTOM_RULE_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const CUSTOM_RULE_IN = new Set(['code', 'comment', 'commit']);
 const MAX_BASE_FILES = 100;
 // The native version gives the name on disk, so `A.json` and `a.json` are one file on a disk
 // that ignores letter case.
@@ -196,12 +200,22 @@ function suggestKey(key, knownKeys = KNOWN_KEYS) {
   return best;
 }
 
-function readRules(rawRules, knownIds, warnings, location) {
+function readRules(rawRules, knownIds, warnings, location, deferUnknown = false) {
   const rules = {};
   for (const [id, value] of Object.entries(rawRules)) {
+    const validValue = value === 'on' || value === 'off' || value === 'warn';
     if (!knownIds.includes(id)) {
-      warnings.push(`unknown rule "${id}" in ${location}`);
-    } else if (value !== 'on' && value !== 'off' && value !== 'warn') {
+      if (deferUnknown) {
+        if (validValue) {
+          rules[id] = value;
+          warnings.push({ unknownRule: id, location, target: rules });
+        } else {
+          warnings.push({ unknownRule: id, location, badValue: value });
+        }
+      } else {
+        warnings.push(`unknown rule "${id}" in ${location}`);
+      }
+    } else if (!validValue) {
       warnings.push(`rule "${id}" in ${location} must be "on", "off" or "warn"`);
     } else {
       rules[id] = value;
@@ -221,7 +235,247 @@ function warnUnsupportedGlobs(patterns, warnings, location, allowNegation = fals
   }
 }
 
-function readOverrides(rawOverrides, knownIds, warnings, name) {
+function readQuantifier(pattern, index) {
+  const ch = pattern[index];
+  if (ch === '*' || ch === '+' || ch === '?') {
+    const next = pattern[index + 1];
+    const end = index + (next === '?' || next === '+' ? 2 : 1);
+    return { repeats: ch !== '?', end };
+  }
+  if (ch === '{') {
+    const match = /^\{(\d+)(?:,(\d*))?\}/.exec(pattern.slice(index));
+    if (!match) {
+      return null;
+    }
+    const min = Number(match[1]);
+    const max = match[2] === undefined ? min : (match[2] === '' ? Infinity : Number(match[2]));
+    let end = index + match[0].length;
+    if (pattern[end] === '?' || pattern[end] === '+') {
+      end += 1;
+    }
+    return { repeats: max > 1, end };
+  }
+  return null;
+}
+
+// Rejects patterns with a repeating quantifier inside another repeating group (e.g. `(a+)+$`),
+// since an untrusted pull-request config can otherwise stall a run on a long line.
+export function hasNestedRepeat(pattern) {
+  const groups = [];
+  let inClass = false;
+  let i = 0;
+
+  while (i < pattern.length) {
+    const ch = pattern[i];
+    if (inClass) {
+      if (ch === '\\' && i + 1 < pattern.length) {
+        i += 2;
+        continue;
+      }
+      if (ch === ']') {
+        inClass = false;
+        i += 1;
+        const q = readQuantifier(pattern, i);
+        if (q) {
+          if (q.repeats && groups.length > 0) {
+            groups[groups.length - 1].hasRepeat = true;
+          }
+          i = q.end;
+        }
+        continue;
+      }
+      i += 1;
+      continue;
+    }
+
+    if (ch === '\\') {
+      if (i + 1 >= pattern.length) {
+        break;
+      }
+      const esc = pattern[i + 1];
+      i += 2;
+      if ((esc === 'u' || esc === 'p' || esc === 'P') && pattern[i] === '{') {
+        const close = pattern.indexOf('}', i + 1);
+        if (close !== -1) {
+          i = close + 1;
+        }
+      }
+      const q = readQuantifier(pattern, i);
+      if (q) {
+        if (q.repeats && groups.length > 0) {
+          groups[groups.length - 1].hasRepeat = true;
+        }
+        i = q.end;
+      }
+      continue;
+    }
+
+    if (ch === '[') {
+      inClass = true;
+      i += 1;
+      continue;
+    }
+
+    if (ch === '(') {
+      groups.push({ hasRepeat: false });
+      i += 1;
+      if (pattern[i] === '?') {
+        if (pattern[i + 1] === '<' && pattern[i + 2] !== '=' && pattern[i + 2] !== '!') {
+          const close = pattern.indexOf('>', i + 2);
+          i = close === -1 ? i + 2 : close + 1;
+        } else if (pattern.startsWith('?<=', i) || pattern.startsWith('?<!', i)) {
+          i += 3;
+        } else if (pattern[i + 1] === ':' || pattern[i + 1] === '=' || pattern[i + 1] === '!') {
+          i += 2;
+        } else {
+          i += 1;
+        }
+      }
+      continue;
+    }
+
+    if (ch === ')') {
+      const group = groups.pop();
+      if (!group) {
+        return false;
+      }
+      i += 1;
+      const q = readQuantifier(pattern, i);
+      if (q) {
+        if (q.repeats && group.hasRepeat) {
+          return true;
+        }
+        if (groups.length > 0 && (group.hasRepeat || q.repeats)) {
+          groups[groups.length - 1].hasRepeat = true;
+        }
+        i = q.end;
+      } else if (groups.length > 0 && group.hasRepeat) {
+        groups[groups.length - 1].hasRepeat = true;
+      }
+      continue;
+    }
+
+    if (ch === '|' || ch === '^' || ch === '$') {
+      i += 1;
+      continue;
+    }
+
+    i += 1;
+    const q = readQuantifier(pattern, i);
+    if (q) {
+      if (q.repeats && groups.length > 0) {
+        groups[groups.length - 1].hasRepeat = true;
+      }
+      i = q.end;
+    }
+  }
+  return false;
+}
+
+function readCustomRules(rawCustomRules, builtInIds, warnings, errors, name) {
+  if (rawCustomRules === undefined) {
+    return [];
+  }
+  if (!Array.isArray(rawCustomRules)) {
+    errors.push(`"customRules" in ${name} must be a list of custom rule entries`);
+    return [];
+  }
+
+  const customRules = [];
+  const seenIds = new Set();
+  for (let i = 0; i < rawCustomRules.length; i += 1) {
+    const entry = rawCustomRules[i];
+    const location = `customRules[${i}] of ${name}`;
+    if (!isPlainObject(entry)) {
+      errors.push(`${location} must be an object`);
+      continue;
+    }
+
+    for (const key of Object.keys(entry)) {
+      if (!CUSTOM_RULE_KEYS.includes(key)) {
+        const suggestion = suggestKey(key, CUSTOM_RULE_KEYS);
+        const hint = suggestion ? `. Did you mean "${suggestion}"?` : '';
+        warnings.push(`unknown key "${key}" in ${location}${hint}`);
+      }
+    }
+
+    let valid = true;
+    if (typeof entry.id !== 'string' || entry.id === '') {
+      errors.push(`"id" in ${location} must be a non-empty string`);
+      valid = false;
+    } else if (!CUSTOM_RULE_ID.test(entry.id) || entry.id === 'all') {
+      errors.push(`"id" "${entry.id}" in ${location} must use lowercase letters, digits and hyphens`);
+      valid = false;
+    } else if (builtInIds.includes(entry.id)) {
+      errors.push(`custom rule id "${entry.id}" in ${location} conflicts with a built-in rule`);
+      valid = false;
+    } else if (seenIds.has(entry.id)) {
+      errors.push(`duplicate custom rule id "${entry.id}" in ${location}`);
+      valid = false;
+    } else {
+      seenIds.add(entry.id);
+    }
+
+    if (typeof entry.pattern !== 'string' || entry.pattern === '') {
+      errors.push(`"pattern" in ${location} must be a non-empty string`);
+      valid = false;
+    } else if (hasNestedRepeat(entry.pattern)) {
+      errors.push(`"pattern" in ${location} has nested repeats, which can stall a run`);
+      valid = false;
+    } else {
+      try {
+        new RegExp(entry.pattern);
+      } catch (error) {
+        errors.push(`invalid "pattern" in ${location}: ${error.message}`);
+        valid = false;
+      }
+    }
+
+    if (typeof entry.message !== 'string' || entry.message.trim() === '') {
+      errors.push(`"message" in ${location} must be a non-empty string`);
+      valid = false;
+    }
+
+    const weight = entry.weight ?? 'medium';
+    if (entry.weight !== undefined && !Object.hasOwn(WEIGHT_VALUES, entry.weight)) {
+      errors.push(`"weight" in ${location} must be "high", "medium" or "low"`);
+      valid = false;
+    }
+
+    if (entry.files !== undefined) {
+      const hasFiles = Array.isArray(entry.files)
+        && entry.files.length > 0
+        && entry.files.every((item) => typeof item === 'string' && item !== '');
+      if (!hasFiles) {
+        errors.push(`"files" in ${location} must be a non-empty list of patterns`);
+        valid = false;
+      } else {
+        warnUnsupportedGlobs(entry.files, warnings, location);
+      }
+    }
+
+    if (entry.in !== undefined && !CUSTOM_RULE_IN.has(entry.in)) {
+      errors.push(`"in" in ${location} must be "code", "comment" or "commit"`);
+      valid = false;
+    } else if (entry.in === 'commit' && entry.files !== undefined) {
+      warnings.push(`"files" in ${location} has no effect when "in" is "commit"`);
+    }
+
+    if (valid) {
+      customRules.push({
+        id: entry.id,
+        pattern: entry.pattern,
+        message: entry.message,
+        weight,
+        ...(entry.files !== undefined && { files: [...entry.files] }),
+        ...(entry.in !== undefined && { in: entry.in }),
+      });
+    }
+  }
+  return customRules;
+}
+
+function readOverrides(rawOverrides, knownIds, warnings, name, deferUnknown = false) {
   if (rawOverrides === undefined) {
     return [];
   }
@@ -262,7 +516,7 @@ function readOverrides(rawOverrides, knownIds, warnings, name) {
     if (!isPlainObject(entry.rules)) {
       warnings.push(`"rules" in ${location} must be an object such as { "em-dash": "off" }`);
     } else {
-      rules = readRules(entry.rules, knownIds, warnings, location);
+      rules = readRules(entry.rules, knownIds, warnings, location, deferUnknown);
     }
 
     if (hasFiles && Object.keys(rules).length > 0) {
@@ -301,10 +555,33 @@ function readExtendsList(rawExtends, name, errors) {
 
 function mergeConfigs(configs) {
   const merged = defaultConfig();
+  const customById = new Map();
   for (const part of configs) {
+    for (const rule of part.customRules || []) {
+      customById.set(rule.id, rule);
+    }
+  }
+  const knownIds = new Set([...RULES.map((rule) => rule.id), ...customById.keys()]);
+
+  for (const part of configs) {
+    for (const item of part.warnings) {
+      if (typeof item === 'string') {
+        merged.warnings.push(item);
+      } else if (knownIds.has(item.unknownRule)) {
+        if (item.badValue !== undefined) {
+          merged.warnings.push(`rule "${item.unknownRule}" in ${item.location} must be "on", "off" or "warn"`);
+        }
+      } else {
+        if (item.target) {
+          delete item.target[item.unknownRule];
+        }
+        merged.warnings.push(`unknown rule "${item.unknownRule}" in ${item.location}`);
+      }
+    }
+    const overrides = part.overrides.filter((override) => Object.keys(override.rules).length > 0);
     merged.rules = { ...merged.rules, ...part.rules };
     merged.ignore = merged.ignore.concat(part.ignore);
-    merged.overrides = merged.overrides.concat(part.overrides);
+    merged.overrides = merged.overrides.concat(overrides);
     if (part.maxScore !== null) {
       merged.maxScore = part.maxScore;
     }
@@ -317,11 +594,19 @@ function mergeConfigs(configs) {
     if (part.baseline !== undefined) {
       merged.baseline = part.baseline;
     }
-    merged.warnings = merged.warnings.concat(part.warnings);
     merged.errors = merged.errors.concat(part.errors);
     merged.files = merged.files.concat(part.files);
     // Which file a setting came from, for `--print-config`.
-    merged.parts.push({ name: part.files[0], rules: part.rules, ignore: part.ignore, overrides: part.overrides });
+    merged.parts.push({
+      name: part.files[0],
+      rules: part.rules,
+      ignore: part.ignore,
+      overrides,
+      ...(part.customRules?.length && { customRules: part.customRules }),
+    });
+  }
+  if (customById.size > 0) {
+    merged.customRules = [...customById.values()];
   }
   return merged;
 }
@@ -446,12 +731,18 @@ function readConfigFile(path, name) {
     }
   }
 
-  const knownIds = RULES.map((rule) => rule.id);
+  const builtInIds = RULES.map((rule) => rule.id);
+  const customRules = readCustomRules(raw.customRules, builtInIds, config.warnings, config.errors, name);
+  if (customRules.length > 0) {
+    config.customRules = customRules;
+  }
+  const knownIds = [...builtInIds, ...customRules.map((rule) => rule.id)];
+  const deferUnknown = raw.extends !== undefined;
   if (raw.rules !== undefined) {
     if (!isPlainObject(raw.rules)) {
       config.warnings.push(`"rules" in ${name} must be an object such as { "em-dash": "on" }`);
     } else {
-      config.rules = readRules(raw.rules, knownIds, config.warnings, name);
+      config.rules = readRules(raw.rules, knownIds, config.warnings, name, deferUnknown);
     }
   }
 
@@ -465,7 +756,7 @@ function readConfigFile(path, name) {
     }
   }
 
-  config.overrides = readOverrides(raw.overrides, knownIds, config.warnings, name);
+  config.overrides = readOverrides(raw.overrides, knownIds, config.warnings, name, deferUnknown);
 
   if (raw.failOn !== undefined) {
     if (typeof raw.failOn === 'string' && ['high', 'medium', 'low'].includes(raw.failOn)) {
@@ -502,18 +793,70 @@ function readConfigFile(path, name) {
   return { config, extendPaths: readExtendsList(raw.extends, name, config.errors) };
 }
 
+const compiledCustomRules = new WeakMap();
+
+function compileCustomRule(entry) {
+  let compiled = compiledCustomRules.get(entry);
+  if (compiled) {
+    return compiled;
+  }
+  const regex = new RegExp(entry.pattern);
+  const scope = entry.in === 'commit' ? 'commit' : 'line';
+  compiled = {
+    id: entry.id,
+    weight: WEIGHT_VALUES[entry.weight],
+    defaultOn: true,
+    custom: true,
+    scope,
+    message: entry.message,
+    appliesTo(file) {
+      if (scope === 'commit') return false;
+      if (file.path === '') return false;
+      if (entry.in === 'code' && file.style === 'text') return false;
+      if (entry.files && !entry.files.some((pattern) => matchGlob(pattern, file.path))) return false;
+      return true;
+    },
+    check(ctx) {
+      if (entry.in === 'comment') {
+        return ctx.comment !== null && regex.test(ctx.comment);
+      }
+      if (entry.in === 'code') {
+        if (ctx.isCommentLine || ctx.isDoc || ctx.isMarkup) {
+          return false;
+        }
+        const code = ctx.comment === null
+          ? ctx.text
+          : codeWithoutComments(ctx.text, ctx.file.style, ctx.startsInString);
+        return regex.test(code);
+      }
+      return regex.test(ctx.text);
+    },
+  };
+  compiledCustomRules.set(entry, compiled);
+  return compiled;
+}
+
+export function customRulesOf(config) {
+  return (config?.customRules || []).map(compileCustomRule);
+}
+
+export function allRules(config) {
+  const custom = customRulesOf(config);
+  return custom.length > 0 ? [...RULES, ...custom] : RULES;
+}
+
 // What each rule is set to for a path, and the part of the config that says so. `from` is null for
 // a rule that keeps its default.
 export function ruleSettings(config, path) {
   const settings = new Map();
-  for (const rule of RULES) {
+  for (const rule of allRules(config)) {
     if (config.onlyRules?.length) {
       settings.set(rule.id, { value: config.onlyRules.includes(rule.id) ? 'on' : 'off', from: null });
       continue;
     }
     const value = config.rules[rule.id];
     settings.set(rule.id, value === undefined
-      ? { value: rule.defaultOn ? 'on' : 'off', from: null }
+      ? { value: rule.defaultOn ? 'on' : 'off', from: rule.custom ? 'customRules' : null }
       : { value, from: 'rules' });
   }
   if (!path || config.onlyRules?.length) {
