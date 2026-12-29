@@ -391,3 +391,21 @@ test('linked Markdown stays under the byte limit and keeps high findings first (
   assert.ok(md.includes('[src/high.js:1]'));
   assert.ok(md.indexOf('[src/high.js:1]') < md.indexOf('[src/low-0.js:1]'));
 });
+
+test('linked Markdown keeps the previous score, the failed limits and the config line (#392)', () => {
+  const md = formatMarkdown(RESULT, {
+    linkBase: 'https://github.com/owner/repo/blob/abc123/',
+    previousScore: 30, scoreLimitHit: true, maxScore: 5, configChanged: true,
+  });
+  assert.match(md, /^### Slop score: 7\/100 \(Mostly human\), was 30$/m);
+  assert.match(md, /^Failed `max-score 5`\.$/m);
+  assert.match(md, /^This pull request changes the slop-check config\.$/m);
+  assert.match(md, /^- commit abc1234: em-dash:/m);
+});
+
+test('linked Markdown shows underscores and stars in a file name as they are (#392)', () => {
+  const findings = [{ ...RESULT.findings[0], file: 'src/__init__.py' }, { ...RESULT.findings[0], file: 'a *b* ~~c~~.js' }];
+  const md = formatMarkdown({ ...RESULT, findings }, { linkBase: 'https://github.com/owner/repo/blob/abc123/' });
+  assert.ok(md.includes('- [src/\\_\\_init\\_\\_.py:57](https://github.com/owner/repo/blob/abc123/src/__init__.py#L57)'));
+  assert.ok(md.includes('- [a \\*b\\* \\~\\~c\\~\\~.js:57]('));
+});
