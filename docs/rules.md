@@ -680,6 +680,7 @@ High. **Off by default.**
 
 Catches tool credit in commit messages, such as `Co-Authored-By: Claude`,
 `Generated with Claude Code`, or Copilot, Cursor and ChatGPT credit lines.
+A human co-author whose name or email domain happens to contain a tool name is left alone.
 
 Why it is off: many teams require this disclosure, and that is a fair policy.
 Turn it on only if your team has decided commits carry no tool credit.
