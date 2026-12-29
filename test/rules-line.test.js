@@ -202,6 +202,9 @@ describe('chat-citation', () => {
       '// Retries are capped at 5 【4†source】',
       '# see turn0search3',
       'see turn1view0 and turn2file1',
+      'Node 20 is supported citeturn0search1.',
+      'see fileciteturn1view0 and navlistturn2file1',
+      'Two sources in one marker citeturn0search1turn0search2.',
       'oaicite',
     ]) {
       assertFlags('chat-citation', 'src/a.js', line);
@@ -211,7 +214,7 @@ describe('chat-citation', () => {
   });
 
   test('leaves ordinary words, tests, fixtures and HTML page text alone', () => {
-    for (const line of ['turn2', 'return0', 'turn0search']) {
+    for (const line of ['turn2', 'return0', 'return0news1', 'reciteturn0search1', 'turn0search']) {
       assertClean('chat-citation', 'src/a.js', line);
     }
     assertClean('chat-citation', 'test/a.js', ':contentReference[oaicite:2]');
@@ -1037,6 +1040,12 @@ describe('disclaimer-comment', () => {
     assertClean('disclaimer-comment', 'a.js', '// This is a simple wrapper around fetch');
     assertClean('disclaimer-comment', 'a.test.js', '// This is a mock of the payment API');
   });
+  test('flags "in a production app" and "in a production environment" disclaimers (#724)', () => {
+    assertFlags('disclaimer-comment', 'a.js', '// In a production app, you should hash this');
+    assertFlags('disclaimer-comment', 'a.js', '// In a production environment, you would use a database');
+    assertFlags('disclaimer-comment', 'a.js', '// In production, you would use a database');
+    assertClean('disclaimer-comment', 'a.js', '// Also set in a production environment');
+  });
   test('only reads mock and placeholder disclaimers at the start or after a label (#490)', () => {
     assertClean('disclaimer-comment', 'a.js', '// A null token means this is a mock tag');
     assertClean('disclaimer-comment', 'a.js', '/** Returns true if this is a mock location. */');
@@ -1088,6 +1097,25 @@ describe('placeholder-value', () => {
     assertFlags('placeholder-value', 'a.sh', 'curl -H "Authorization: Bearer YOUR_API_TOKEN" https://api.example.com');
     assertFlags('placeholder-value', 'a.js', "  return 'changeme';");
     assertFlags('placeholder-value', 'a.py', 'PASSWORD = os.environ.get("DB_PASSWORD") or "changeme"');
+  });
+  test('flags plain YAML mapping placeholders without catching longer values (#735)', () => {
+    for (const path of ['deploy.yml', 'deploy.yaml']) {
+      assertFlags('placeholder-value', path, 'password: changeme');
+      assertFlags('placeholder-value', path, '  token: <your-token> # replace at deployment');
+      assertFlags('placeholder-value', path, '    - password: changeme');
+      assertFlags('placeholder-value', path, '  "api-key": <your-api-key>');
+      assertFlags('placeholder-value', path, '  password : CHANGEme  # deployment');
+      assertClean('placeholder-value', path, 'description: changeme is the old default');
+      assertClean('placeholder-value', path, 'description: <your-token> is the old default');
+      assertClean('placeholder-value', path, 'password: changeme#suffix');
+      assertClean('placeholder-value', path, 'password: <your-token>#suffix');
+      assertClean('placeholder-value', path, 'password: actual # changeme');
+      assertClean('placeholder-value', path, '# password: changeme');
+      assertClean('placeholder-value', path, 'description: "password: changeme"');
+    }
+    assertClean('placeholder-value', 'examples/deploy.yaml', 'password: changeme');
+    assertClean('placeholder-value', 'deploy.sample.yml', 'token: <your-token>');
+    assertClean('placeholder-value', 'a.js', 'const options = { password: changeme };');
   });
   test('leaves names that only contain YOUR_ in the middle alone (#459)', () => {
     assertClean('placeholder-value', 'a.js', 'const title = t("CHANGE_YOUR_PASSWORD");');
@@ -1976,6 +2004,22 @@ describe('secret-fallback', () => {
     assertClean('secret-fallback', 'a.ts', 'const g = Bun.env.NODE_ENV || "development";');
     assertClean('secret-fallback', 'a.ts', 'const h = import.meta.env.MODE || "development";');
   });
+  test('flags django-environ and python-decouple default= secret fallbacks (#754)', () => {
+    assertFlags('secret-fallback', 'settings.py', 'SECRET_KEY = env("SECRET_KEY", default="django-insecure-abc")');
+    assertFlags('secret-fallback', 'settings.py', "API_KEY = env.str('API_KEY', default='dev-key')");
+    assertFlags('secret-fallback', 'settings.py', 'SECRET_KEY = config("SECRET_KEY", default="django-insecure-abc")');
+    assertFlags('secret-fallback', 'settings.py', 'API_TOKEN = config("API_TOKEN", cast=str, default="abc")');
+    assertClean('secret-fallback', 'settings.py', 'TOKEN = config("TOKEN")');
+    assertClean('secret-fallback', 'settings.py', 'SECRET_KEY = env("SECRET_KEY")');
+    assertClean('secret-fallback', 'settings.py', 'SECRET_KEY = env("SECRET_KEY", default="")');
+    assertClean('secret-fallback', 'settings.py', 'TOKEN_TTL = config("TOKEN_TTL", default="60")');
+    assertClean('secret-fallback', 'settings.js', 'const k = config("SECRET_KEY", default="abc")');
+  });
+  test('reads a config() call with many arguments quickly (#754)', () => {
+    const start = performance.now();
+    assertClean('secret-fallback', 'settings.py', `SECRET_KEY = config("SECRET_KEY"${', a'.repeat(200)})`);
+    assert.ok(performance.now() - start < 1000);
+  });
   test('reads a 10,000-character line quickly (#427)', () => {
     const rule = RULES.find((entry) => entry.id === 'secret-fallback');
     const file = { extension: 'ts', isTest: false, isExample: false };
@@ -2016,4 +2060,16 @@ test('debug-leftover catches debugger calls outside comments and strings', () =>
   assertClean('debug-leftover', 'a.dart', 'object.debugger();');
   assertClean('debug-leftover', 'a.ps1', 'Wait-DebuggerHelper');
   assert.deepEqual(ruleIds('a.dart', ['final text = """', 'debugger();', '""";']), []);
+});
+
+test('lint-escape distinguishes blanket PHP suppressions from named rules', () => {
+  for (const file of ['a.php', 'a.phtml']) {
+    for (const tag of ['phpcs:disable', 'phpcs:ignore', 'phpcs:ignoreFile', '@phpstan-ignore-line',
+      '@phpstan-ignore-next-line legacy code', 'phpcs:ignore -- legacy code']) {
+      assertFlags('lint-escape', file, '$x = 1; // ' + tag);
+    }
+    assertClean('lint-escape', file, '// phpcs:disable PSR1.Files.SideEffects');
+    assertClean('lint-escape', file, '// @phpstan-ignore argument.type');
+    assertClean('lint-escape', file, '$x = "// phpcs:ignore";');
+  }
 });

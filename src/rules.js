@@ -118,7 +118,7 @@ const EDIT_MARKER = /^(?:(?:<{7}|>{7}) \w|\*\*\* (?:Begin Patch|End Patch)(?:\s|
 const CHAT_CITATIONS = [
   /\boaicite\b/i,
   /【\d+†/,
-  /\bturn\d+(?:search|view|news|file)\d+\b/i,
+  /\b(?:filecite|navlist|cite)?(?:turn\d+(?:search|view|news|file)\d+)+\b/i,
 ];
 
 // Links and paths into a chat code sandbox (ChatGPT /mnt/data, Claude /mnt/user-data/outputs).
@@ -297,8 +297,9 @@ const TYPESCRIPT_ESCAPES = [
 ];
 
 const LINT_ESCAPE_EXTENSIONS = [
-  ...JAVASCRIPT_EXTENSIONS, 'py', 'go', 'java', 'kt', 'kts', 'cs', 'rb', 'swift', 'rs',
+  ...JAVASCRIPT_EXTENSIONS, 'py', 'go', 'java', 'kt', 'kts', 'cs', 'rb', 'swift', 'rs', 'php',
 ];
+const PHP_BLANKET_IGNORE = /^(?:phpcs:(?:disable|ignore)(?:\s+--.*)?$|phpcs:ignoreFile\b|@phpstan-ignore-(?:next-)?line\b)/;
 const ESLINT_BARE_DISABLE = /^eslint-disable(?:-(?:next-)?line)?(?:\s+--.*)?$/;
 const PYTHON_BARE_LINT_DISABLE = /^(?:noqa(?:\s*:)?\s*$|pylint:\s*disable\s*=\s*all(?:\s|$|,))/i;
 const PYTHON_FILE_NOQA = /^\s*#\s*(?:flake8|ruff):\s*noqa\s*$/i;
@@ -355,7 +356,7 @@ const DISCLAIMERS = [
   /\bfor (?:demo|demonstration|illustration|illustrative|example) purposes\b/i,
   /\bthis is a (?:simplified|basic|simple|naive) (?:version(?! file\b)|implementation|example)\b/i,
   /\byou (?:may|might) want to (?:add|harden|replace)\b/i,
-  /\bin production,? you (?:would|should|might)\b/i,
+  /\bin (?:a )?production(?: (?:app|application|environment))?,? you (?:would|should|might)\b/i,
 ];
 // A test file labels its fake with these words, which is why the rule skips them there.
 // In the middle of a sentence they can describe real behavior, e.g. "if this is a mock location".
@@ -374,6 +375,10 @@ const PLACEHOLDER_VALUES = [
   /\bREPLACE_ME\b/,
   /(['"`])changeme\1/i,
 ];
+
+// YAML plain mapping values need neither quotes nor an equals sign. The whole scalar must match;
+// a hash inside the scalar is not a comment unless a space separates it.
+const YAML_PLACEHOLDER_VALUE = /^[ \t]*(?:-[ \t]+)?(?:[\w.-]+(?:[ \t]+[\w.-]+)*|'[^']+'|"[^"]+")[ \t]*:[ \t]+(?:changeme|<your[-_ ][^>\r\n#]+>)(?:[ \t]+#.*)?[ \t]*$/i;
 
 // A placeholder is a value someone was meant to replace: "your-api-key-here",
 // `Bearer YOUR_API_KEY`, 'changeme'. Only the words written with spaces, such as
@@ -468,13 +473,18 @@ const SECRET_FALLBACKS = [
   new RegExp(`\\bENV\\.fetch\\(?${QUOTED_SECRET_NAME}(?:,\\s*|\\)\\s*\\{\\s*)${NON_EMPTY_STRING}`, 'g'),
   new RegExp(`\\bENV\\[${QUOTED_SECRET_NAME}\\]\\s*\\|\\|=?\\s*${NON_EMPTY_STRING}`, 'g'),
 ];
+// Python django-environ and python-decouple: require default= so unrelated config() calls stay quiet.
+const PYTHON_SECRET_FALLBACK = new RegExp(
+  `\\b(?:env(?:\\.str)?|config)\\(${QUOTED_SECRET_NAME}(?:,[^,\\n)]+)*,\\s*default\\s*=\\s*${PYTHON_NON_EMPTY_STRING}`,
+  'g',
+);
 // `} = process.env`, but not a property of it, such as `} = process.env.config`.
 const ENV_DESTRUCTURE_TARGET = /\}\s*=\s*(?:process|Bun)\??\.env\b(?!\s*(?:\?\.|[.[]))/g;
 const DESTRUCTURED_SECRET_BINDING = new RegExp(
   `^(?:${SECRET_NAME}|\\[${QUOTED_SECRET_NAME}\\])(?:\\s*:\\s*[A-Za-z_$][\\w$]*)?\\s*=\\s*${NON_EMPTY_STRING}`,
 );
 // Most lines do not read the environment. This check first keeps the rule fast.
-const READS_ENVIRONMENT = /(?:process|Bun|import\.meta|Deno)\??\.env|environ|getenv|ENV/;
+const READS_ENVIRONMENT = /(?:process|Bun|import\.meta|Deno)\??\.env|environ|getenv|ENV|\b(?:env(?:\.str)?|config)\(/;
 const SECRET_FALLBACK_EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'vue', 'svelte', 'astro', 'py', 'rb'];
 
 // False when `index` is in a comment or in the text of a string, so a message that only names the
@@ -625,8 +635,10 @@ function hasSecretFallback(ctx) {
     return false;
   }
   const isJs = JAVASCRIPT_EXTENSIONS.includes(ctx.file.extension);
+  const isPy = ctx.file.extension === 'py';
   const commentMarker = isJs ? '//' : '#';
-  for (const pattern of SECRET_FALLBACKS) {
+  const patterns = isPy ? [...SECRET_FALLBACKS, PYTHON_SECRET_FALLBACK] : SECRET_FALLBACKS;
+  for (const pattern of patterns) {
     const isCodeAt = createCodeReader(ctx.text, commentMarker, ctx.startsInString);
     for (const match of ctx.text.matchAll(pattern)) {
       if (isCodeAt(match.index)) {
@@ -1387,6 +1399,9 @@ function hasPythonSuppression(ctx, pattern) {
 
 function isLintEscape(ctx) {
   const ext = ctx.file.extension;
+  if (ext === 'php') {
+    return ctx.comment !== null && PHP_BLANKET_IGNORE.test(ctx.comment);
+  }
   if (JAVASCRIPT_EXTENSIONS.includes(ext)) {
     return ctx.comment !== null && ESLINT_BARE_DISABLE.test(ctx.comment);
   }
@@ -1707,7 +1722,8 @@ export const RULES = [
       if (isMarkdownFile(ctx.file)) {
         return isMarkdownPlaceholderValue(ctx.text);
       }
-      return !ctx.isCommentLine && isPlaceholderValue(ctx.text);
+      return !ctx.isCommentLine && (isPlaceholderValue(ctx.text)
+        || (['yml', 'yaml'].includes(ctx.file.extension) && YAML_PLACEHOLDER_VALUE.test(ctx.text)));
     },
   },
   {

@@ -212,7 +212,7 @@ Catches citation markers copied from a chat window:
 
 - `:contentReference[oaicite:`, and `oaicite` as a word of its own;
 - `【4†source】`: the bracket, a number, then the dagger;
-- `turn0search3`, `turn1view0`, `turn2file1`: the word `turn`, a number, one of `search`, `view`, `news` or `file`, a number.
+- `turn0search3`, `turn1view0`, `turn2file1` (including glued prefixes `cite`, `filecite` and `navlist`, such as `citeturn0search1`): the optional prefix, the word `turn`, a number, one of `search`, `view`, `news` or `file`, a number.
 
 Why: these markers mean nothing outside the chat, no person types them, and they are easy to miss in a long README.
 
@@ -406,7 +406,7 @@ The scan stops at the explanation, so mentioning `# noqa` in it adds no warning.
 ## lint-escape
 
 Low. On by default. JavaScript, TypeScript, Python, Go, Java, Kotlin, C#,
-Ruby, Rust and Swift files only. Skips test files.
+Ruby, Rust, PHP and Swift files only. Skips test files.
 
 Catches lint suppressions that name no rule: bare `// eslint-disable-next-line`,
 `// eslint-disable-line` and `/* eslint-disable */` in JavaScript and TypeScript,
@@ -416,6 +416,10 @@ in C#.
 
 In Python, a line containing only `# flake8: noqa` or `# ruff: noqa` silences
 checks for the whole file. Name the rule to skip, as in `# ruff: noqa: F401`.
+
+In PHP, bare `phpcs:disable`, `phpcs:ignore`, `phpcs:ignoreFile`, `@phpstan-ignore-line`
+and `@phpstan-ignore-next-line` hide every issue in scope. Name a rule instead,
+as in `// phpcs:ignore PSR1.Files.SideEffects` or `// @phpstan-ignore argument.type`.
 
 Also flags `# rubocop:disable all` in Ruby, `// swiftlint:disable all` in Swift,
 and `# mypy: ignore-errors` in Python. In Rust, both inner and outer attributes
@@ -573,7 +577,8 @@ Medium. On by default.
 
 Catches comments such as `// In a real application you would ...`,
 `// For demonstration purposes`, `// This is a simplified version`,
-`// You may want to add ...`, `// In production you would ...`. `// You may want to
+`// You may want to add ...`, `// In production you would ...`, `// In a production app, you should ...`
+and `// In a production environment, you would ...`. `// You may want to
 call ...` without a word such as `add`, `harden` or `replace` is advice to the caller,
 so the rule skips it.
 
@@ -607,7 +612,9 @@ Destructuring defaults from `process.env` (`const { JWT_SECRET = 'dev' } = proce
 and `Bun.env`, `Deno.env.get('JWT_SECRET')`, `import.meta.env.JWT_SECRET` (not the public
 `VITE_` and `PUBLIC_` names),
 TypeScript casts (`(process.env.JWT_SECRET as string) || 'dev'`),
-Python `or 'x'` and bytes defaults (`os.getenv('SECRET_KEY', b'x')`), and Ruby's
+Python `or 'x'`, bytes defaults (`os.getenv('SECRET_KEY', b'x')`), and `django-environ` /
+`python-decouple` calls with `default=` (`env('SECRET_KEY', default='x')`,
+`env.str('API_KEY', default='x')`, `config('SECRET_KEY', default='x')`), and Ruby's
 `ENV.fetch('NAME') { 'x' }` count too. Vue and Svelte templates, comments, or messages
 that only name the code do not.
 A template value such as `'changeme'` belongs to `placeholder-value`, also when that rule is off.
@@ -636,6 +643,21 @@ In code, catches values like `your-api-key-here`, `YOUR_API_KEY`,
 `"<your-server-url>"`, `REPLACE_ME` and `"changeme"`. A name where a
 verb such as `CHANGE`, `RESET`, `CONFIRM` or `VERIFY` comes before `YOUR_`, as in
 `CHANGE_YOUR_PASSWORD`, is a translation key and is left alone.
+
+In YAML (`.yml`, `.yaml`), also catches unquoted whole mapping values such as
+`password: changeme` or `token: <your-token>`, with or without a trailing comment.
+A longer value, such as `description: changeme is the old default`, stays quiet.
+
+```yaml
+# Bad
+password: changeme
+token: <your-token> # replace before deploying
+
+# Good
+password: ${DB_PASSWORD}
+token: ${SERVICE_TOKEN}
+description: changeme is the old default
+```
 
 In Markdown (`.md`, `.mdx`), catches template blanks only:
 

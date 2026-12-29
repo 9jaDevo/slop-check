@@ -7,6 +7,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- `secret-fallback` reads `env()`, `env.str()` and `config()` calls with `default=` in Python files (`django-environ` and
+  `python-decouple`), so a score can go up
+  ([#786](https://github.com/tisankanj/slop-check/pull/786), [@omerdeb](https://github.com/omerdeb)).
+- `lint-escape` flags PHP comments that silence every check, such as `phpcs:disable` and `@phpstan-ignore-line`, so a
+  score can go up
+  ([#806](https://github.com/tisankanj/slop-check/pull/806), [@binaryguru101](https://github.com/binaryguru101)).
 - New option `--no-commits` skips commit messages in branch and range mode. File findings stay the same
   ([#784](https://github.com/tisankanj/slop-check/pull/784), [@omerdeb](https://github.com/omerdeb)).
 - Bazel and Starlark files are checked: `BUILD`, `WORKSPACE`, `.bazel`, `.bzl` and `.star`, so a score can go up
@@ -44,6 +50,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `placeholder-value` flags the plain YAML values `changeme` and `<your-token>`, also with a comment after them, so a
+  score can go up
+  ([#805](https://github.com/tisankanj/slop-check/pull/805), [@Hiue259](https://github.com/Hiue259)).
+- `disclaimer-comment` also flags `In a production app, you should ...` and `In a production environment, you would ...`,
+  so a score can go up
+  ([#797](https://github.com/tisankanj/slop-check/pull/797), [@jay23606](https://github.com/jay23606)).
+- `chat-citation` flags citation markers with `cite`, `filecite` or `navlist` glued in front of them, so a score can
+  go up
+  ([#791](https://github.com/tisankanj/slop-check/pull/791), [@omerdeb](https://github.com/omerdeb)).
 - Notebooks with a C#, F#, PowerShell or C++ kernel are checked, including C++11, C++14, C++17 and C++20, so a score
   can go up
   ([#804](https://github.com/tisankanj/slop-check/pull/804), [@crick137](https://github.com/crick137)).
