@@ -726,3 +726,67 @@ test('comments behind the closing */ of a multi-line block comment are read (#61
     []
   );
 });
+
+test('Dart raw strings treat backslashes as plain text (#674)', () => {
+  const defaultRules = new Set(RULES.filter((rule) => rule.defaultOn).map((rule) => rule.id));
+  const check = (texts) =>
+    checkFile({ path: 'a.dart', lines: texts.map((text, index) => ({ number: index + 1, text })) }, defaultRules);
+
+  const findings = check([
+    "final parts = path.split(r'\\'); // Updated to use the new cache API",
+    'final dir = r"C:\\"; // Updated to use the new cache API',
+    "final normal = 'it\\'s // Updated to use the new cache API';",
+    "final word = bar'\\' // Updated to use the new cache API';",
+  ]);
+  assert.deepEqual(
+    findings.map((finding) => [finding.rule, finding.line]),
+    [
+      ['change-history-comment', 1],
+      ['change-history-comment', 2],
+    ]
+  );
+});
+
+test('apostrophes in plain YAML and Makefile values do not hide comments (#668)', () => {
+  const defaultRules = new Set(RULES.filter((rule) => rule.defaultOn).map((rule) => rule.id));
+  const check = (path, texts) =>
+    checkFile({ path, lines: texts.map((text, index) => ({ number: index + 1, text })) }, defaultRules);
+
+  assert.deepEqual(
+    check('ci.yml', [
+      "- name: Don't skip tests # Updated to use the new cache API",
+      '- name: Do run tests # Updated to use the new cache API',
+    ]).map((f) => [f.rule, f.line]),
+    [
+      ['change-history-comment', 1],
+      ['change-history-comment', 2],
+    ]
+  );
+
+  assert.deepEqual(
+    check('Makefile', [
+      "MSG = can't stop # Updated to use the new cache API",
+      'OK = stop # Updated to use the new cache API',
+    ]).map((f) => [f.rule, f.line]),
+    [
+      ['change-history-comment', 1],
+      ['change-history-comment', 2],
+    ]
+  );
+
+  assert.deepEqual(
+    check('a.yaml', [
+      "a: 'x # Updated to use the new cache API'",
+      'b: ["a # Updated to use the new cache API"]',
+      'run: "echo a # Updated to use the new cache API"',
+      'run: |',
+      '  echo "Issue # Updated to use the new cache API"',
+      "  cut -d' # Updated to use the new cache API' file",
+    ]),
+    []
+  );
+
+  // The quote after a shell option opens a string, so the comment behind it is read.
+  assert.equal(check('ci.yml', ["  cut -d'#' -f1 file # Updated to use the new cache API"]).length, 1);
+  assert.equal(check('Makefile', ["A = $(shell cut -d'#' -f1 file) # Updated to use the new cache API"]).length, 1);
+});

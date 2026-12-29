@@ -16,7 +16,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
-- `placeholder-code` no longer flags prose continuations starting with `...` (such as `// ... other props are passed through` or `// ... existing users are migrated later`) ([#704](https://github.com/tisankanj/slop-check/pull/704), [@omerdeb](https://github.com/omerdeb)).
+- `placeholder-code` no longer flags a sentence that starts with `...`, such as
+  `// ... other props are passed through`
+  ([#704](https://github.com/tisankanj/slop-check/pull/704), [@omerdeb](https://github.com/omerdeb)).
+- `empty-catch` accepts a comment right after the closing brace, such as `// ignore: empty_catches`, like a comment
+  inside the block
+  ([#701](https://github.com/tisankanj/slop-check/pull/701), [@omerdeb](https://github.com/omerdeb)).
+- A leading `/` or `./` ties a plain file or folder name such as `/index.js` to the root of the repository, in
+  `ignore`, `--ignore` and `overrides`. It used to match at any depth, so more files can be checked now
+  ([#697](https://github.com/tisankanj/slop-check/pull/697), [@omerdeb](https://github.com/omerdeb)).
+- An apostrophe in a plain YAML or Makefile value, such as `Don't skip tests`, no longer hides the comment after it
+  ([#690](https://github.com/tisankanj/slop-check/pull/690), [@omerdeb](https://github.com/omerdeb)).
+- Dart raw strings such as `r'C:\'` read a backslash as plain text, so the comment after one is no longer lost
+  ([#688](https://github.com/tisankanj/slop-check/pull/688), [@omerdeb](https://github.com/omerdeb)).
 - `type-escape` no longer flags `any` in a comment after code or in the text of a multi-line template string. A real
   `any` inside `${...}` is now found, so a score can go up
   ([#653](https://github.com/tisankanj/slop-check/pull/653), [@volkan-creator](https://github.com/volkan-creator)).
