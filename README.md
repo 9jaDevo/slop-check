@@ -487,6 +487,46 @@ the staged diff exceeds its score limit.
 Each clean commit prints a short report. To keep it silent, add `--quiet` to both hooks (needs v1.9.0 or later;
 older versions stop with exit `2`, which blocks the commit).
 
+## husky, lefthook and lint-staged
+
+These run the same two commands, one for the staged changes and one for the commit message.
+
+With [husky](https://typicode.github.io/husky/), save this as `.husky/pre-commit`:
+
+```sh
+npx --yes @tisankan/slop-check --staged --max-score 30
+```
+
+and this as `.husky/commit-msg`:
+
+```sh
+npx --yes @tisankan/slop-check --commit-msg "$1" --max-score 0
+```
+
+With [lefthook](https://lefthook.dev), add this to `lefthook.yml` and run `npx lefthook install`:
+
+```yaml
+pre-commit:
+  commands:
+    slop-check:
+      run: npx --yes @tisankan/slop-check --staged --max-score 30
+commit-msg:
+  commands:
+    slop-check:
+      run: npx --yes @tisankan/slop-check --commit-msg {1} --max-score 0
+```
+
+[lint-staged](https://github.com/lint-staged/lint-staged) adds the staged file names to a command, and slop-check
+finds the staged files itself. Use a function, so that no names are added, for example in `lint-staged.config.mjs`:
+
+```js
+export default {
+  '*': () => 'npx --yes @tisankan/slop-check --staged --max-score 30',
+};
+```
+
+lint-staged does not run on commit messages, so use the husky or lefthook `commit-msg` hook for those.
+
 ## pre-commit framework
 
 To use slop-check with the [pre-commit](https://pre-commit.com) framework, add this to `.pre-commit-config.yaml`:

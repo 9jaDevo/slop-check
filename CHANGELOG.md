@@ -7,6 +7,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- The README shows how to run slop-check with husky, lefthook and lint-staged
+  ([#635](https://github.com/tisankanj/slop-check/pull/635), [@tisankanj](https://github.com/tisankanj)).
 - New rule `commented-out-code`, on by default with a low weight, for two or more comment lines in a
   row that are all code, so a score can go up
   ([#634](https://github.com/tisankanj/slop-check/pull/634), [@tisankanj](https://github.com/tisankanj)).
