@@ -388,6 +388,12 @@ describe('catch-rethrow', () => {
 });
 
 describe('restating-comment', () => {
+  test('Protobuf field documentation is not a restating comment', () => {
+    const file = lines('// The user name.', 'string user_name = 1;');
+    assert.ok(!ruleIds('a.proto', file).includes('restating-comment'));
+    assert.ok(ruleIds('a.proto', lines('// your code here')).includes('placeholder-code'));
+    assert.ok(ruleIds('a.js', lines('// get user name', 'getUserName();')).includes('restating-comment'));
+  });
   test('flags comments that repeat the next line', () => {
     assert.ok(ruleIds('a.js', lines('// increment the counter', 'counter++;')).includes('restating-comment'));
     assert.ok(ruleIds('a.js', lines('// get user by id', 'const user = getUserById(id);')).includes('restating-comment'));

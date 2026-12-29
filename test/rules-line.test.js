@@ -30,6 +30,13 @@ describe('placeholder-code', () => {
     // A pointer write starts with *, but it is code, not a block comment line (#34).
     assertFlags('placeholder-code', 'a.go', '*out = 0 // TODO: implement');
     assertFlags('placeholder-code', 'a.c', '\t*out = 0; // TODO: implement');
+    for (const path of ['a.proto', 'a.prisma', 'a.bicep']) {
+      assertFlags('placeholder-code', path, '// your code here');
+    }
+    for (const path of ['a.graphql', 'a.gql', 'a.hcl', 'a.cmake', 'CMakeLists.txt']) {
+      assertFlags('placeholder-code', path, '# your code here');
+    }
+    assertFlags('placeholder-code', 'a.hcl', '// your code here');
     for (const path of ['a.fs', 'a.fsx', 'a.fsi', 'a.glsl', 'a.hlsl']) {
       assertFlags('placeholder-code', path, '// your code here');
     }
@@ -1580,6 +1587,35 @@ test('the catch and debug rules stay off for the new languages (#395)', () => {
 test('an escaped quote in fish and a quote in an F# comment open no string (#395)', () => {
   assert.deepEqual(ruleIds('a.fish', ["echo it\\'s \\\"fine", '# TODO: implement']), ['placeholder-code']);
   assert.deepEqual(ruleIds('a.fs', ['(* a " quote', '   and more *)', 'let y = (*) 2 3', '// TODO: implement']), ['placeholder-code']);
+});
+
+test('strings in schema and build files do not hide or invent comments (#394)', () => {
+  const TODO = 'TODO: implement';
+  const cases = [
+    ['a.graphql', ['"""', `# ${TODO}`, '"""', `# ${TODO}`], [4]],
+    ['a.graphql', ['"""It\'s one line"""', `type A # ${TODO}`], [2]],
+    ['a.bicep', ["var s = '''", `// ${TODO}`, "'''", `// ${TODO}`], [4]],
+    ['a.bicep', [`var s = 'it\\'s' // ${TODO}`], [1]],
+    ['a.cmake', ['set(x [=[', `# ${TODO}`, ']=])', `# ${TODO}`], [4]],
+    ['a.cmake', ['set(x "a', `# ${TODO}`, '")', `# ${TODO}`], [4]],
+    ['a.cmake', ['#[[', '"', ']]', `# ${TODO}`], [4]],
+    ['a.cmake', [`message(don't) # ${TODO}`], [1]],
+    ['a.hcl', ['x = <<EOT', `# ${TODO}`, 'EOT', `# ${TODO}`], [4]],
+  ];
+  for (const [path, text, expected] of cases) {
+    const file = { path, lines: text.map((line, index) => ({ number: index + 1, text: line })) };
+    const found = checkFile(file, new Set(['placeholder-code'])).map((finding) => finding.line);
+    assert.deepEqual(found, expected, `${path}: ${text[0]}`);
+  }
+});
+
+test('disclaimer-comment leaves the version file header that CMake writes alone (#394)', () => {
+  assertClean('disclaimer-comment', 'a.cmake', '# This is a basic version file for the Config-mode of find_package().');
+  assertFlags('disclaimer-comment', 'a.cmake', '# This is a basic version of the check.');
+});
+
+test('an escaped quote in CMake opens no string (#394)', () => {
+  assert.deepEqual(ruleIds('a.cmake', ['set(X -DA=\\"b)', '# TODO: implement']), ['placeholder-code']);
 });
 
 describe('secret-fallback', () => {

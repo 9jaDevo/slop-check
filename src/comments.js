@@ -22,7 +22,7 @@ const JULIA_BLOCK = { open: '#=', close: '=#', nest: true };
 const SQL_BLOCK = { open: '/*', close: '*/', nest: false };
 const TERRAFORM_BLOCK = { open: '/*', close: '*/', nest: false };
 const PERL_EXTENSIONS = new Set(['pl', 'pm']);
-const TERRAFORM_EXTENSIONS = new Set(['tf', 'tfvars']);
+const TERRAFORM_EXTENSIONS = new Set(['tf', 'tfvars', 'hcl']);
 const FSHARP_EXTENSIONS = ['fs', 'fsx', 'fsi'];
 const HEREDOC_EXTENSIONS = new Set(['rb', 'cr', ...SHELL_EXTENSIONS, ...PERL_EXTENSIONS]);
 // Ruby heredocs take no space after `<<`, since `a << b` is a shift. Shell allows one,
@@ -99,7 +99,7 @@ export function scanSlashBlock(text, start, extension, depth = 1) {
 
 // Languages where a string or block can start on one line and end on a later one.
 const TRACKED_EXTENSIONS = new Set([
-  'py', 'gd', 'nim', 'fish', 'toml', 'jl', 'sql', 'java', 'swift', 'rs',
+  'py', 'gd', 'nim', 'fish', 'cmake', 'bicep', 'graphql', 'gql', 'toml', 'jl', 'sql', 'java', 'swift', 'rs',
   ...RAW_TRIPLE_QUOTE_EXTENSIONS, ...GROOVY_EXTENSIONS, ...POWERSHELL_EXTENSIONS, ...BACKTICK_EXTENSIONS,
   ...HEREDOC_EXTENSIONS, ...TERRAFORM_EXTENSIONS,
 ]);
@@ -109,9 +109,12 @@ export function tracksMultilineStrings(extension) {
 }
 
 const QUOTES = ['"', "'", '`'];
+// CMake closes `[==[` with `]==]`.
+const CMAKE_BRACKET = /^\[(=*)\[/;
+const GRAPHQL_EXTENSIONS = new Set(['graphql', 'gql']);
 // A plain string in these languages can run over several lines.
-const MULTILINE_STRING_EXTENSIONS = new Set([...SHELL_EXTENSIONS, 'fish', ...FSHARP_EXTENSIONS]);
-const ESCAPE_OUTSIDE_STRINGS = new Set(['fish']);
+const MULTILINE_STRING_EXTENSIONS = new Set([...SHELL_EXTENSIONS, 'fish', ...FSHARP_EXTENSIONS, 'cmake']);
+const ESCAPE_OUTSIDE_STRINGS = new Set(['fish', 'cmake']);
 const CHAR_LITERAL = /^'(?:\\[^']+|[^\\'])'/u;
 
 // F# and Nim write `'` in names and numbers too, as in `x'`, `'T` and `10'i32`.
@@ -660,7 +663,7 @@ function findInlineMarker(text, marker, extension, state, code) {
     if (quote) {
       // A backslash is plain text in a Go raw string and in shell single quotes.
       const literal = char === '\\' && ((extension === 'go' && quote === '`') || (quote === "'" && SHELL_EXTENSIONS.has(extension))
-        || quote === '*)' || (quote.startsWith('"""') && RAW_TRIPLE_QUOTE_EXTENSIONS.has(extension)) || (quote[0] === "'" && extension === 'toml') || rustRaw || verbatim);
+        || quote === '*)' || (quote.startsWith('"""') && RAW_TRIPLE_QUOTE_EXTENSIONS.has(extension)) || (quote[0] === "'" && extension === 'toml') || (quote === "'''" && extension === 'bicep') || quote[0] === ']' || rustRaw || verbatim);
       if (char === '\\' && !literal) {
         continuedQuote = i === text.length - 1;
         i += 1;
@@ -735,7 +738,15 @@ function findInlineMarker(text, marker, extension, state, code) {
       }
     }
 
-    if (QUOTES.includes(char)) {
+    const bracket = state && extension === 'cmake' && char === '[' ? CMAKE_BRACKET.exec(text.slice(i)) : null;
+    if (bracket) {
+      quote = `]${bracket[1]}]`;
+      i += bracket[0].length - 1;
+      continue;
+    }
+
+    // CMake has only `"` strings.
+    if (QUOTES.includes(char) && (extension !== 'cmake' || char === '"')) {
       code?.push('""');
       if (char === "'" && extension === 'rs' && isRustLifetime(text, i)) {
         continue;
@@ -750,6 +761,8 @@ function findInlineMarker(text, marker, extension, state, code) {
       const triple = char.repeat(3);
       const multilineText = (extension === 'java' || extension === 'swift') && char === '"' && /^[ \t\f]*$/.test(text.slice(i + 3));
       const tripleQuoted = extension === 'py' || extension === 'gd' || extension === 'toml' || GROOVY_EXTENSIONS.has(extension) ? char !== '`'
+        : extension === 'bicep' ? char === "'"
+        : GRAPHQL_EXTENSIONS.has(extension) ? char === '"'
         : multilineText || (RAW_TRIPLE_QUOTE_EXTENSIONS.has(extension) && char === '"');
       const opensVerbatim = char === '"' && VERBATIM_STRING_EXTENSIONS.has(extension) && /@\$?$/.test(text.slice(Math.max(0, i - 2), i));
       if (state && tripleQuoted && !opensVerbatim && text.startsWith(triple, i)) {
@@ -799,6 +812,9 @@ function findInlineMarker(text, marker, extension, state, code) {
         state.quote = null;
         if (extension === 'rs') state.rustRaw = false;
         state.verbatim = false;
+        // `#[[` opens a comment that ends at `]]`, also some lines below.
+        const block = extension === 'cmake' ? CMAKE_BRACKET.exec(text.slice(i + 1)) : null;
+        if (block && !text.includes(`]${block[1]}]`, i)) state.quote = `]${block[1]}]`;
         if (jsx && !jsx.openAtEnd) {
           state.jsxBacktick = false;
         }
@@ -836,7 +852,7 @@ function findInlineMarker(text, marker, extension, state, code) {
     const multiline = (quote && MULTILINE_STRING_EXTENSIONS.has(extension))
       || (quote === '`' && BACKTICK_EXTENSIONS.has(extension)) || quote?.length >= 3
       || (extension === 'rs' && (quote === '"' || rustRaw))
-      || verbatim;
+      || quote?.[0] === ']' || verbatim;
     state.quote = multiline || (code && continuedQuote) ? quote : null;
     if (extension === 'rs') state.rustRaw = rustRaw;
     state.verbatim = verbatim;

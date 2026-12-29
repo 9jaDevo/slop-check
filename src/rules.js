@@ -262,7 +262,7 @@ const COMMIT_MESSAGE_INTRO = /^here(?:[’']s| is) (?:the|a) commit message(?:\s
 const DISCLAIMERS = [
   /\bin a real(?:[- ]world)? (?:app|application|project|scenario|system|implementation)\b/i,
   /\bfor (?:demo|demonstration|illustration|illustrative|example) purposes\b/i,
-  /\bthis is a (?:simplified|basic|simple|naive) (?:version|implementation|example)\b/i,
+  /\bthis is a (?:simplified|basic|simple|naive) (?:version(?! file\b)|implementation|example)\b/i,
   /\byou (?:may|might) want to (?:add|harden|replace)\b/i,
   /\bin production,? you (?:would|should|might)\b/i,
 ];
@@ -1434,7 +1434,7 @@ export const RULES = [
     defaultOn: true,
     scope: 'line',
     message: 'Comment repeats the next line. Say why, or delete it.',
-    appliesTo: isCodeFile,
+    appliesTo: (file) => isCodeFile(file) && file.extension !== 'proto',
     check: isRestatingComment,
   },
   {

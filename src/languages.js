@@ -6,6 +6,7 @@ const STYLE_BY_EXTENSION = {
     'go', 'rs', 'swift', 'dart', 'c', 'h', 'cc', 'cpp', 'cxx', 'hh', 'hpp', 'hxx', 'cs',
     'php', 'groovy', 'gradle', 'zig', 'sol', 'scss', 'less', 'm', 'mm',
     'fs', 'fsx', 'fsi', 'glsl', 'hlsl', 'wgsl', 'metal',
+    'proto', 'prisma', 'bicep',
   ],
   css: ['css'],
   html: ['html', 'htm'],
@@ -14,6 +15,7 @@ const STYLE_BY_EXTENSION = {
     'py', 'rb', 'sh', 'bash', 'zsh', 'ps1', 'psm1', 'yml', 'yaml', 'toml', 'tf', 'tfvars', 'r',
     'pl', 'pm', 'ex', 'exs', 'jl', 'dockerfile', 'containerfile', 'mk',
     'nim', 'cr', 'gd', 'fish',
+    'graphql', 'gql', 'hcl', 'cmake',
   ],
   dash: ['sql', 'lua', 'hs'],
   text: ['md', 'mdx', 'txt'],
@@ -41,6 +43,9 @@ export function getRuleExtension(path) {
   }
   if (name === 'Jenkinsfile') {
     return 'groovy';
+  }
+  if (name === 'CMakeLists.txt') {
+    return 'cmake';
   }
   if (RUBY_FILES.includes(name) || ['rake', 'gemspec', 'ru'].includes(extension)) {
     return 'rb';
