@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -1489,6 +1489,47 @@ test('--baseline filters before both gates and reports the hidden count', (t) =>
   assert.match(changed.stderr, /--max-score/);
   // The count is part of the summary, not the first line of the findings.
   assert.match(run(dir, args).stdout, /all tracked files.*\n\nb\.js\n[\s\S]*Slop score.*\n.*\nBaseline hid 0 findings\./);
+});
+
+test('a baseline run counts the entries that match no finding (#462)', (t) => {
+  const dir = makeDirtyBranch(t);
+  const file = '.slop-baseline.json';
+  writeFileSync(join(dir, 'c.js'), 'debugger;\ndebugger;\n');
+  writeFileSync(join(dir, 'n.ipynb'), JSON.stringify({ cells: [{ cell_type: 'code', source: 'breakpoint()' }] }));
+  git(dir, 'add', '.');
+  assert.equal(run(dir, ['--all', '--update-baseline', file]).code, 0);
+  const scan = (...flags) => run(dir, ['--all', '--baseline', file, ...flags]);
+  const stale = (...flags) => JSON.parse(scan('--json', ...flags).stdout).staleBaseline;
+  assert.equal(stale(), 0);
+  assert.doesNotMatch(scan().stdout, /no longer match/);
+
+  writeFileSync(join(dir, 'c.js'), 'debugger;\n');
+  assert.equal(stale(), 1);
+  assert.match(scan().stdout, /Baseline hid 3 findings\.\n1 baseline entry no longer matches\. Run --update-baseline\./);
+  assert.equal(scan('--max-score', '0').code, 0);
+  writeFileSync(join(dir, 'c.js'), 'run();\n');
+  assert.equal(stale(), 2);
+  assert.match(scan().stdout, /2 baseline entries no longer match\. Run --update-baseline\./);
+
+  // These runs leave files or rules out, so their entries only look stale.
+  for (const flags of [['--path', 'b.js'], ['--ignore', 'b.js'], ['--rule', 'em-dash']]) {
+    assert.equal(stale(...flags), undefined, flags.join(' '));
+    assert.doesNotMatch(scan(...flags).stdout, /no longer match/);
+  }
+  const annotated = scan('--format', 'gitlab', '--output', 'report.json');
+  assert.doesNotMatch(annotated.stdout, /no longer match/);
+
+  // So does a run that could not read every file.
+  const code = readFileSync(join(dir, 'b.js'));
+  writeFileSync(join(dir, 'b.js'), `// ${'a'.repeat(1024 * 1024)}\n`);
+  assert.equal(stale(), undefined);
+  rmSync(join(dir, 'b.js'));
+  assert.equal(stale(), undefined);
+  writeFileSync(join(dir, 'b.js'), code);
+  assert.equal(stale(), 2);
+
+  assert.equal(JSON.parse(run(dir, ['--all', '--update-baseline', file, '--json']).stdout).staleBaseline, undefined);
+  assert.equal(stale(), 0);
 });
 
 test('--update-baseline saves the file even when the run is over the limit', (t) => {

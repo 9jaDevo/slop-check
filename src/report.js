@@ -83,7 +83,12 @@ export function countBySeverity(findings) {
 
 function baselineNote(result) {
   if (result.baselined === undefined) return [];
-  return [`Baseline hid ${result.baselined} ${result.baselined === 1 ? 'finding' : 'findings'}.`];
+  const lines = [`Baseline hid ${result.baselined} ${result.baselined === 1 ? 'finding' : 'findings'}.`];
+  if (result.staleBaseline > 0) {
+    const entries = result.staleBaseline === 1 ? 'entry no longer matches' : 'entries no longer match';
+    lines.push(`${result.staleBaseline} baseline ${entries}. Run --update-baseline.`);
+  }
+  return lines;
 }
 
 function suppressedNote(result) {
@@ -474,6 +479,7 @@ export function formatJson(result, options = {}) {
     skippedLarge: result.skippedLarge ?? 0,
     suppressedFiles: result.suppressedFiles ?? 0,
     baselined: result.baselined,
+    staleBaseline: result.staleBaseline,
     suppressed: result.suppressed ?? 0,
     unusedIgnores: result.unusedIgnores,
     addedLines: result.addedLines,
