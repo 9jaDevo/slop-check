@@ -5,6 +5,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ## [Unreleased]
 
+### Changed
+
+- `--format gitlab` builds fingerprints from the rule, file and trimmed line text (with a counter for identical lines
+  in the same file) instead of the line number, so moving a line keeps the same fingerprint. All GitLab fingerprints
+  change once after upgrading.
+
 ### Added
 
 - New option `--no-commits` skips commit messages in branch and range mode. File findings stay the same

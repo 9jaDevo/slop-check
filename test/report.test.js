@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatAnnotations, formatText, formatJson, formatGitlab, formatJunit, formatMarkdown, formatSarif } from '../src/report.js';
+import { formatAnnotations, formatText, formatJson, formatGitlab, formatJunit, formatMarkdown, formatSarif, jsonFields } from '../src/report.js';
+import { attachLineText } from '../src/check.js';
 
 const RESULT = {
   base: 'origin/main',
@@ -251,6 +252,35 @@ test('gitlab report is one entry per file finding with a stable fingerprint', ()
   // A commit-level finding has no file, so it is not part of a code quality report.
   assert.equal(report.find((item) => item.check_name === 'em-dash'), undefined);
   assert.equal(report.find((item) => item.check_name === 'buzzword').severity, 'info');
+});
+
+test('gitlab fingerprint stays stable when a line moves and separates duplicate lines (#751)', () => {
+  const firstRun = {
+    ...RESULT,
+    findings: [attachLineText({ rule: 'empty-catch', weight: 5, message: 'Swallowed.', file: 'src/a.js', line: 1 }, '  catch (e) {}  '.trim())],
+  };
+  const shiftedRun = {
+    ...RESULT,
+    findings: [attachLineText({ rule: 'empty-catch', weight: 5, message: 'Swallowed.', file: 'src/a.js', line: 2 }, 'catch (e) {}')],
+  };
+  const [first] = JSON.parse(formatGitlab(firstRun));
+  const [shifted] = JSON.parse(formatGitlab(shiftedRun));
+  assert.equal(first.fingerprint, shifted.fingerprint);
+  assert.equal(first.location.lines.begin, 1);
+  assert.equal(shifted.location.lines.begin, 2);
+  assert.equal(Object.hasOwn(jsonFields(firstRun).findings[0], 'lineText'), false);
+
+  const dupRun = {
+    ...RESULT,
+    findings: [
+      attachLineText({ rule: 'empty-catch', weight: 5, message: 'Swallowed.', file: 'src/a.js', line: 1 }, 'catch (e) {}'),
+      attachLineText({ rule: 'empty-catch', weight: 5, message: 'Swallowed.', file: 'src/a.js', line: 5 }, 'catch (e) {}'),
+    ],
+  };
+  const dupReport = JSON.parse(formatGitlab(dupRun));
+  assert.equal(dupReport.length, 2);
+  assert.notEqual(dupReport[0].fingerprint, dupReport[1].fingerprint);
+  assert.equal(dupReport[0].fingerprint, first.fingerprint);
 });
 
 test('only the text report suggests adding the badge (#491)', () => {
