@@ -791,6 +791,9 @@ export async function runAction({ env, fetchFn, cwd, sleep = defaultSleep }) {
       `medium=${counts.medium}`,
       `low=${counts.low}`,
       `passed=${passed}`,
+      `suppressed=${result.suppressed}`,
+      `suppressed-files=${result.suppressedFiles}`,
+      `baselined=${result.baselined ?? ''}`,
     ];
     if (sarifFile) outputs.push(`sarif-file=${sarifFile}`);
     appendFileSync(env.GITHUB_OUTPUT, `${outputs.join('\n')}\n`);
@@ -798,4 +801,3 @@ export async function runAction({ env, fetchFn, cwd, sleep = defaultSleep }) {
 
   return { score: result.score, failed: !passed };
 }
-
