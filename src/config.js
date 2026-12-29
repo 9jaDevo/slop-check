@@ -36,7 +36,9 @@ export const DEFAULT_IGNORE = [
   // Generated and committed by the toolchain, so their lines are not a change anyone wrote (#40).
   '*.pb.go',
   '*_pb2.py',
+  '*_pb2.pyi',
   '*_pb2_grpc.py',
+  '*_pb2_grpc.pyi',
   '*.g.dart',
   '*.freezed.dart',
   '*.pb.dart',

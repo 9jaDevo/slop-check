@@ -17,6 +17,13 @@ function lines(...texts) {
 }
 
 describe('empty-catch', () => {
+  test('checks Python windowed scripts and stubs with Python rules', () => {
+    for (const path of ['app.pyw', 'api.pyi']) {
+      assert.ok(ruleIds(path, lines('except Exception:', '    pass')).includes('empty-catch'), path);
+      assert.ok(!ruleIds(path, lines('except ImportError:', '    pass')).includes('empty-catch'), path);
+    }
+  });
+
   test('flags swallowed errors', () => {
     assert.ok(ruleIds('a.js', lines('} catch (e) {}')).includes('empty-catch'));
     assert.ok(ruleIds('a.js', lines('} catch (err) {', '}')).includes('empty-catch'));
