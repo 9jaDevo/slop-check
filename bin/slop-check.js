@@ -407,6 +407,12 @@ function main() {
   if (flags.stdin && positionals.length > 0) {
     throw new SlopCheckError('--stdin cannot be used with a base');
   }
+  // An empty value from a shell variable would otherwise check the whole folder and score it as one.
+  for (const value of flags.path || []) {
+    if (value === '') {
+      throw new SlopCheckError('--path needs a file or folder');
+    }
+  }
   if (flags['stdin-filename'] !== undefined) {
     if (flags['stdin-filename'] === '') {
       throw new SlopCheckError('--stdin-filename needs a file name');
