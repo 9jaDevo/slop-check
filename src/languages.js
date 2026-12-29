@@ -83,12 +83,17 @@ export function isTestFile(path) {
   }
   // Kotlin and C# keep a test beside its class as CartTest.kt or CartTests.cs (a capital T,
   // so Contest.cs and Latest.kt are not tests).
-  if (/[\w.]Tests?\.(?:kt|kts|cs)$/.test(name)) {
+  if (/[\w.]Tests?\.(?:kt|kts|cs|java|swift)$/.test(name)) {
     return true;
   }
   // .NET names a test project Cart.Tests, Cart.UnitTests or Cart.IntegrationTests.
   const originalFolders = path.split('/').slice(0, -1);
   if (originalFolders.some((folder) => /\.\w*Tests?$/.test(folder) || /\.tests?$/i.test(folder))) {
+    return true;
+  }
+  // Swift packages and Xcode keep tests in CartTests/ and CartUITests/. In other languages a
+  // folder such as LoadTests/ or ABTests/ can hold the product itself.
+  if (name.endsWith('.swift') && originalFolders.some((folder) => /[A-Za-z0-9]Tests$/.test(folder))) {
     return true;
   }
   // PHP projects that follow the Symfony layout keep their tests in Tests/. Kotlin names its

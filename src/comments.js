@@ -31,8 +31,11 @@ const SHELL_HEREDOC = /^<<(-?)[ \t]*(?:'(\w+)'|"(\w+)"|\\?([A-Za-z_]\w*))/;
 const PERL_HEREDOC = /^<<(~?)(?:[ \t]*'([^']+)'|[ \t]*"([^"]+)"|([A-Za-z_]\w*))/;
 // Terraform has no `<<` operator, and nothing may follow the word on its line.
 const TERRAFORM_HEREDOC = /^<<(-?)([\p{ID_Start}_][\p{ID_Continue}-]*)\s*$/u;
-// Kotlin, Scala and Nim have raw strings between triple quotes, which run over many lines.
-const RAW_TRIPLE_QUOTE_EXTENSIONS = new Set(['kt', 'kts', 'scala', 'nim']);
+// Kotlin, Scala and C# have raw strings between triple quotes, which run over many lines.
+const RAW_TRIPLE_QUOTE_EXTENSIONS = new Set(['kt', 'kts', 'scala', 'cs']);
+// `@"..."` runs over many lines, and a backslash in it is plain text.
+const VERBATIM_STRING_EXTENSIONS = new Set(['cs']);
+const GROOVY_EXTENSIONS = new Set(['groovy', 'gradle']);
 const NESTED_COMMENT_EXTENSIONS = new Set(['rs', 'kt', 'kts', 'scala']);
 export const PHP_EXTENSIONS = new Set(['php', 'phtml']);
 const BACKTICK_EXTENSIONS = new Set(['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'go']);
@@ -86,7 +89,7 @@ export function scanSlashBlock(text, start, extension, depth = 1) {
 
 export function tracksMultilineStrings(extension) {
   return extension === 'py' || extension === 'gd' || extension === 'toml' || extension === 'jl' || extension === 'sql' || extension === 'java' || extension === 'swift' || extension === 'rs' || RAW_TRIPLE_QUOTE_EXTENSIONS.has(extension)
-    || POWERSHELL_EXTENSIONS.has(extension) || BACKTICK_EXTENSIONS.has(extension) || HEREDOC_EXTENSIONS.has(extension)
+    || GROOVY_EXTENSIONS.has(extension) || POWERSHELL_EXTENSIONS.has(extension) || BACKTICK_EXTENSIONS.has(extension) || HEREDOC_EXTENSIONS.has(extension)
     || TERRAFORM_EXTENSIONS.has(extension);
 }
 
@@ -618,6 +621,7 @@ function readJsxText(text) {
 function findInlineMarker(text, marker, extension, state, code) {
   let quote = state?.quote ?? null;
   let rustRaw = state?.rustRaw ?? false;
+  let verbatim = state?.verbatim ?? false;
   const line = newLineMemory(text);
   // A line without `<` holds no tag, so it holds no JSX text either.
   const jsx = JSX_EXTENSIONS.has(extension) && text.includes('<') ? readJsxText(text) : null;
@@ -631,10 +635,13 @@ function findInlineMarker(text, marker, extension, state, code) {
 
     if (quote) {
       // A backslash is plain text in a Go raw string and in shell single quotes.
-      const literal = (extension === 'go' && quote === '`') || (quote === "'" && SHELL_EXTENSIONS.has(extension))
-        || (quote === '"""' && RAW_TRIPLE_QUOTE_EXTENSIONS.has(extension)) || (quote[0] === "'" && extension === 'toml') || rustRaw;
+      const literal = char === '\\' && ((extension === 'go' && quote === '`') || (quote === "'" && SHELL_EXTENSIONS.has(extension))
+        || (quote.startsWith('"""') && RAW_TRIPLE_QUOTE_EXTENSIONS.has(extension)) || (quote[0] === "'" && extension === 'toml') || rustRaw || verbatim);
       if (char === '\\' && !literal) {
         continuedQuote = i === text.length - 1;
+        i += 1;
+      } else if (verbatim && text.startsWith('""', i)) {
+        // `""` is a quote inside a verbatim string.
         i += 1;
       } else if (text.startsWith(quote, i)) {
         i += quote.length - 1;
@@ -644,6 +651,7 @@ function findInlineMarker(text, marker, extension, state, code) {
         }
         quote = null;
         rustRaw = false;
+        verbatim = false;
       } else if (interpolation && quote === '`' && BACKTICK_EXTENSIONS.has(extension) && extension !== 'go' && text.startsWith('${', i)) {
         interpolation.push(1);
         i += 1;
@@ -714,13 +722,16 @@ function findInlineMarker(text, marker, extension, state, code) {
       }
       const triple = char.repeat(3);
       const multilineText = (extension === 'java' || extension === 'swift') && char === '"' && /^[ \t\f]*$/.test(text.slice(i + 3));
-      const tripleQuoted = extension === 'py' || extension === 'gd' || extension === 'toml' ? char !== '`'
+      const tripleQuoted = extension === 'py' || extension === 'gd' || extension === 'toml' || GROOVY_EXTENSIONS.has(extension) ? char !== '`'
         : multilineText || (RAW_TRIPLE_QUOTE_EXTENSIONS.has(extension) && char === '"');
-      if (state && tripleQuoted && text.startsWith(triple, i)) {
-        quote = triple;
-        i += 2;
+      const opensVerbatim = char === '"' && VERBATIM_STRING_EXTENSIONS.has(extension) && /@\$?$/.test(text.slice(Math.max(0, i - 2), i));
+      if (state && tripleQuoted && !opensVerbatim && text.startsWith(triple, i)) {
+        // C# takes three or more quotes, and the string ends at the same number.
+        quote = extension === 'cs' ? /^"+/.exec(text.slice(i))[0] : triple;
+        i += quote.length - 1;
       } else {
         quote = char;
+        verbatim = opensVerbatim;
         if (state) {
           state.jsxBacktick = false;
         }
@@ -746,6 +757,7 @@ function findInlineMarker(text, marker, extension, state, code) {
       if (state) {
         state.quote = null;
         if (extension === 'rs') state.rustRaw = false;
+        state.verbatim = false;
         if (jsx && !jsx.openAtEnd) {
           state.jsxBacktick = false;
         }
@@ -781,10 +793,12 @@ function findInlineMarker(text, marker, extension, state, code) {
     // Ruby quotes stay on one line: a quote in a regex such as /["']/ would otherwise
     // hide every comment below it. Shell strings have no such literal, so they carry.
     const multiline = (quote && SHELL_EXTENSIONS.has(extension))
-      || (quote === '`' && BACKTICK_EXTENSIONS.has(extension)) || quote?.length === 3
-      || (extension === 'rs' && (quote === '"' || rustRaw));
+      || (quote === '`' && BACKTICK_EXTENSIONS.has(extension)) || quote?.length >= 3
+      || (extension === 'rs' && (quote === '"' || rustRaw))
+      || verbatim;
     state.quote = multiline || (code && continuedQuote) ? quote : null;
     if (extension === 'rs') state.rustRaw = rustRaw;
+    state.verbatim = verbatim;
     // A backtick skipped in JSX text waits for its partner on a later line only while
     // the text is still open. A line whose elements all closed has seen the whole text
     // node, so a leftover backtick must not swallow the next real template opener.
@@ -1244,7 +1258,7 @@ export function readTestCode(lines, extension) {
       state.inBlock = false;
     }
     const code = state.quote ? ['""'] : [];
-    findInlineMarker(text, extension === 'rb' ? '#' : '//', extension, state, code);
+    findInlineMarker(text, extension === 'rb' || extension === 'py' ? '#' : '//', extension, state, code);
     return code.join('');
   });
 }

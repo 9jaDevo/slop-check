@@ -125,6 +125,14 @@ test('isTestFile knows Go, Python and Ruby test layouts', () => {
 });
 
 
+test('only Swift files are tests because of a folder that ends in Tests (#399)', () => {
+  assert.equal(isTestFile('CartTests/CartTotals.swift'), true);
+  assert.equal(isTestFile('App/CartUITests/Flow.swift'), true);
+  for (const path of ['src/LoadTest/run.ts', 'src/ABTests/assign.ts', 'lib/SpeedTest/main.go', 'App/SpeedTest/Main.swift']) {
+    assert.equal(isTestFile(path), false, path);
+  }
+});
+
 test('isTestFile knows testdata, __fixtures__ and type test files', () => {
   for (const path of ['testdata/main.go', '__fixtures__/bad.js', 'src/types.test-d.ts', 'src/types.spec-d.ts']) {
     assert.equal(isTestFile(path), true, path);
