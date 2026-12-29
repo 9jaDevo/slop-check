@@ -107,6 +107,10 @@ function isPlaceholderPythonTest(ctx) {
   return !below || indentOf(below.text) <= header[1].length;
 }
 
+// Edit blocks and unresolved Git conflicts left in a file. `=======` alone is not
+// flagged: it is also a Markdown heading underline, and the other markers are enough.
+const EDIT_MARKER = /^(?:(?:<{7}|>{7}) \w|\*\*\* (?:Begin Patch|End Patch)(?:\s|$)|\*\*\* (?:Update|Add|Delete) File: )/;
+
 const PLACEHOLDER_CODE = [
   /^(?:\.{3}|…)\s*[([]?\s*(?:existing|rest of|remaining|other|previous|unchanged|keep (?:the )?rest)\b/i,
   // The same leftover worded as a sentence or a bracketed tag (#36). The sentence must end
@@ -1195,6 +1199,15 @@ export const RULES = [
     message: 'Unfinished code pasted from a chat.',
     appliesTo: isCodeFile,
     check: (ctx) => isPlaceholderComment(ctx) || isPlaceholderStub(ctx),
+  },
+  {
+    id: 'edit-marker',
+    weight: HIGH,
+    defaultOn: true,
+    scope: 'line',
+    message: 'Edit or conflict marker left in the file.',
+    appliesTo: (file) => isCodeFile(file) && !file.isTest && !file.isFixture,
+    check: (ctx) => !ctx.isMarkup && EDIT_MARKER.test(ctx.text),
   },
   {
     id: 'placeholder-test',

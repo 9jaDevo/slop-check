@@ -116,6 +116,15 @@
           ],
           "description": "Unfinished code pasted from a chat."
         },
+        "edit-marker": {
+          "type": "string",
+          "enum": [
+            "on",
+            "off",
+            "warn"
+          ],
+          "description": "Edit or conflict marker left in the file."
+        },
         "placeholder-test": {
           "type": "string",
           "enum": [

@@ -177,6 +177,24 @@ public Cart Load()
 }
 ```
 
+## edit-marker
+
+High. On by default. Skips test files, fixture files, Markdown and the page part of HTML, Vue and Svelte files.
+
+Catches edit blocks and unresolved Git conflict markers left in a file:
+
+- `<<<<<<<` or `>>>>>>>`, exactly seven, then a space and a word;
+- `*** Begin Patch`, `*** End Patch`, `*** Update File: `, `*** Add File: ` and `*** Delete File: `.
+
+`=======` alone is not flagged: it is also a Markdown heading underline, and the other markers are enough.
+
+Why: a coding tool's edit block or a Git conflict that was not resolved should not reach the repository.
+
+```text
+Bad:  <<<<<<< SEARCH
+Good: const a = 2;
+```
+
 ## placeholder-test
 
 Medium. On by default. Test files only, in JavaScript, TypeScript, Python, Java, Kotlin, C#,
