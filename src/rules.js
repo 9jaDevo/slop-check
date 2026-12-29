@@ -908,8 +908,10 @@ function emptyBroadCatch(ctx, code, pattern) {
   return /^\s*\{\s*\}/.test(body.join('\n'));
 }
 
-function hasExplanatoryComment(comment) {
-  return typeof comment === 'string' && comment.trim() !== '' && !/\bslop-check-ignore(?![\w-])/.test(comment);
+// The comment must come right after a closing brace: in `} finally { // close it` it is about the finally block.
+function hasCommentAfterBrace(text, comment) {
+  return /\}\s*(?:\/\/|\/\*|#)/.test(text) && typeof comment === 'string' && comment.trim() !== ''
+    && !/\bslop-check-ignore(?![\w-])/.test(comment);
 }
 
 function isEmptyCatch(ctx) {
@@ -932,7 +934,7 @@ function isEmptyCatch(ctx) {
     return PYTHON_EXCEPT_PASS.test(code) || (PYTHON_BROAD_EXCEPT_OPENS.test(code) && nextLine === 'pass');
   }
   if (ctx.file.extension === 'go') {
-    return (GO_EMPTY_ERR_SAME_LINE.test(code) && !hasExplanatoryComment(ctx.comment))
+    return (GO_EMPTY_ERR_SAME_LINE.test(code) && !hasCommentAfterBrace(code, ctx.comment))
       || (GO_ERR_OPENS_BLOCK.test(code) && nextLine === '}');
   }
   if (ctx.file.extension === 'rb') {
@@ -946,17 +948,17 @@ function isEmptyCatch(ctx) {
     }
   }
   const sameLine = EMPTY_CATCH_SAME_LINE.exec(code);
-  if (sameLine && !isDeliberateCatchName(sameLine[1], ctx.file.extension) && !hasExplanatoryComment(ctx.comment)) {
+  if (sameLine && !isDeliberateCatchName(sameLine[1], ctx.file.extension) && !hasCommentAfterBrace(code, ctx.comment)) {
     return true;
   }
   const opensBlock = CATCH_OPENS_BLOCK.exec(code);
-  if (opensBlock !== null && !isDeliberateCatchName(opensBlock[1], ctx.file.extension) && nextLine.startsWith('}') && !hasExplanatoryComment(nextObj?.comment)) {
+  if (opensBlock !== null && !isDeliberateCatchName(opensBlock[1], ctx.file.extension) && nextLine.startsWith('}') && !hasCommentAfterBrace(nextLine, nextObj?.comment)) {
     return true;
   }
   // Allman style: `catch (...)` with `{` on the next line.
   const noBrace = CATCH_NO_BRACE.exec(code);
   if (noBrace !== null && !isDeliberateCatchName(noBrace[1], ctx.file.extension)) {
-    return nextLine === '{' && lineAfterNext.startsWith('}') && !hasExplanatoryComment(afterNextObj?.comment);
+    return nextLine === '{' && lineAfterNext.startsWith('}') && !hasCommentAfterBrace(lineAfterNext, afterNextObj?.comment);
   }
   return false;
 }

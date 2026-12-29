@@ -1158,6 +1158,9 @@ describe('every line', () => {
     assert.deepEqual(ruleIds('a.dart', ['} catch (e) {', '}']), ['empty-catch']);
     assert.deepEqual(ruleIds('a.java', ['catch (Exception e)', '{', '}']), ['empty-catch']);
     assert.deepEqual(ruleIds('a.js', ['try { console.debug(1); } catch (e) {} // slop-check-ignore debug-leftover']), ['empty-catch']);
+    // These comments are about other code, not about the ignored error.
+    assert.deepEqual(ruleIds('a.java', ['} catch (Exception e) {', '} finally { // close the file']), ['empty-catch']);
+    assert.deepEqual(ruleIds('a.java', ['try { close(); /* flush */ } catch (Exception e) {}']), ['empty-catch']);
   });
   test('skips comma- or space-separated rule ids after slop-check-ignore', () => {
     assert.deepEqual(
