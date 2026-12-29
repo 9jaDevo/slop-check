@@ -296,6 +296,9 @@ with `>>>`, consists of `debug` or `here`, or starts with `debug:` or a similar
 `debug`/`here` label. Bare `test` and `testing` messages can include a number or
 punctuation, such as `"test 2"` or `"TEST!"`.
 
+It flags C# `Debugger.Break()` and `Debugger.Launch()`, Go `runtime.Breakpoint()`,
+PowerShell `Wait-Debugger` and `Set-PSBreakpoint`, and a standalone Dart
+`debugger();`. A Dart method such as `client.debugger();` stays quiet.
 In Rust it flags the `dbg!` macro. In Ruby it flags `binding.pry`, `binding.irb`,
 `binding.break`, `binding.b` and `byebug`. In PHP it flags calls to `var_dump`, `dd` and `dump`.
 In Python it flags `ipdb.set_trace()` and `pudb.set_trace()`.

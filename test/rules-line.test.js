@@ -1796,3 +1796,25 @@ describe('secret-fallback', () => {
     assert.ok(elapsedMs < 1000, `took ${elapsedMs} ms`);
   });
 });
+
+test('debug-leftover catches debugger calls outside comments and strings', () => {
+  for (const [file, call] of [
+    ['A.cs', 'Debugger.Break();'],
+    ['A.cs', 'System.Diagnostics.Debugger.Launch();'],
+    ['a.go', 'runtime.Breakpoint()'],
+    ['a.dart', 'debugger();'],
+    ['a.ps1', 'Wait-Debugger'],
+    ['a.ps1', 'Set-PSBreakpoint -Line 10 -Script a.ps1'],
+  ]) {
+    const marker = file.endsWith('.ps1') ? '#' : '//';
+    assertFlags('debug-leftover', file, call);
+    assertClean('debug-leftover', file, 'x = 1 ' + marker + ' ' + call);
+    assertClean('debug-leftover', file, 'x = "' + call + '"');
+  }
+  assertClean('debug-leftover', 'a.go', 'x := 1 /* runtime.Breakpoint() */');
+  assertClean('debug-leftover', 'A.cs', 'int x = 1; /* Debugger.Launch(); */');
+  assertClean('debug-leftover', 'a.dart', 'void debugger() {}');
+  assertClean('debug-leftover', 'a.dart', 'object.debugger();');
+  assertClean('debug-leftover', 'a.ps1', 'Wait-DebuggerHelper');
+  assert.deepEqual(ruleIds('a.dart', ['final text = """', 'debugger();', '""";']), []);
+});

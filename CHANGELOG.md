@@ -5,6 +5,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ## [Unreleased]
 
+### Added
+
+- Detect debugger calls in C#, Go, Dart and PowerShell with `debug-leftover`.
+
 ## [1.11.0] - 2026-12-29
 
 ### Added
