@@ -4,7 +4,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { appendFileSync, constants, lstatSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, normalize, relative, resolve, sep } from 'node:path';
-import { loadConfig } from './config.js';
+import { loadConfig, loadConfigFile } from './config.js';
 import { commitExists, findRepoRoot, headContains, isShallowRepository, SlopCheckError } from './git.js';
 import { codeFence, countSeverities, docsUrl, escapeMessage, formatAnnotations, formatMarkdown, formatSarif, formatText } from './report.js';
 import { runCheck } from './run.js';
@@ -47,6 +47,7 @@ function readInputs(env) {
     annotations: parseBooleanInput(env.INPUT_ANNOTATIONS),
     workingDirectory: (env['INPUT_WORKING-DIRECTORY'] || '').trim(),
     baseline: (env.INPUT_BASELINE || '').trim(),
+    config: (env.INPUT_CONFIG || '').trim(),
     sarifFile: (env['INPUT_SARIF-FILE'] || '').trim(),
     paths: (env.INPUT_PATHS || '')
       .split(/[\n,]/)
@@ -179,14 +180,23 @@ function writeAnnotations(findings) {
 // marker names the folder. It is the resolved path inside the workspace, so
 // `app`, `./app` and `app/` share one comment, and `.` shares the plain one.
 // The path is encoded so it cannot close the comment.
-// `paths` gets the same treatment, so `packages/a` and `./packages/a/` share one comment too.
-function commentMarker(folder, paths = []) {
-  if (paths.length === 0) {
+// `paths` and `config` get the same treatment, so `packages/a` and `./packages/a/` share one comment too.
+function commentMarker(folder, paths = [], config = '') {
+  const selected = paths.map((path) => normalize(path).replace(/[\\/]+$/, ''));
+  const configPath = config ? normalize(config).replace(/[\\/]+$/, '') : '';
+  if (selected.length === 0 && !configPath) {
     return folder ? `<!-- slop-check: ${encodeURIComponent(folder)} -->` : MARKER;
   }
-  const selected = paths.map((path) => normalize(path).replace(/[\\/]+$/, ''));
-  const hash = createHash('sha256').update([...new Set(selected)].sort().join('\0')).digest('hex').slice(0, 12);
-  return `<!-- slop-check: ${folder ? `${encodeURIComponent(folder)} ` : ''}paths ${hash} -->`;
+  const parts = [];
+  if (selected.length > 0) {
+    const hash = createHash('sha256').update([...new Set(selected)].sort().join('\0')).digest('hex').slice(0, 12);
+    parts.push(`paths ${hash}`);
+  }
+  if (configPath) {
+    const hash = createHash('sha256').update(configPath).digest('hex').slice(0, 12);
+    parts.push(`config ${hash}`);
+  }
+  return `<!-- slop-check: ${folder ? `${encodeURIComponent(folder)} ` : ''}${parts.join(' ')} -->`;
 }
 
 // A config file can put a very long name in the error, and GitHub refuses a comment over 65,536
@@ -202,7 +212,7 @@ function errorReport(message, marker = MARKER) {
 }
 
 async function reportError(env, inputs, event, folder, message, fetchFn, sleep) {
-  const marker = folder === undefined ? MARKER : commentMarker(folder, inputs.paths);
+  const marker = folder === undefined ? MARKER : commentMarker(folder, inputs.paths, inputs.config);
   if (env.GITHUB_STEP_SUMMARY) {
     try {
       appendFileSync(env.GITHUB_STEP_SUMMARY, errorReport(message, marker));
@@ -485,6 +495,28 @@ function resolveWorkingDirectory(cwd, workingDirectory) {
   return { dir: real, folder: inside.split(sep).join('/') };
 }
 
+function loadActionConfig(root, workdir, configPath) {
+  if (!configPath) {
+    return loadConfig(root);
+  }
+  const workspace = realpathSync(root);
+  const target = resolve(workdir, configPath);
+  let real;
+  try {
+    real = realpathSync(target);
+  } catch {
+    throw new SlopCheckError(`config "${configPath}" does not exist in the repository`);
+  }
+  const inside = relative(workspace, real);
+  if (inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)) {
+    throw new SlopCheckError(`config "${configPath}" is outside the repository`);
+  }
+  if (!statSync(real).isFile()) {
+    throw new SlopCheckError(`config "${configPath}" is not a file`);
+  }
+  return loadConfigFile(target, configPath, workspace);
+}
+
 function writeSarif(cwd, file, result) {
   const workspace = realpathSync(cwd);
   const target = resolve(workspace, file);
@@ -561,7 +593,7 @@ export async function runAction({ env, fetchFn, cwd, sleep = defaultSleep }) {
         `${error.message}${location}. Add an actions/checkout step before slop-check (with fetch-depth: 0).`,
       );
     }
-    config = loadConfig(root);
+    config = loadActionConfig(root, workdir, inputs.config);
     for (const warning of config.warnings) {
       process.stdout.write(`::warning::slop-check: ${escapeMessage(warning)}\n`);
     }
@@ -622,7 +654,7 @@ export async function runAction({ env, fetchFn, cwd, sleep = defaultSleep }) {
   };
   const failOnHit = failOn !== null && findingsAtOrAbove[failOn] > 0;
 
-  const marker = commentMarker(folder, inputs.paths);
+  const marker = commentMarker(folder, inputs.paths, inputs.config);
   const reportOptions = {
     marker, docsUrl: docsUrl(), fullReport: 'in the job log',
     maxScore, scoreLimitHit, failOn, failOnHit,
@@ -648,8 +680,8 @@ export async function runAction({ env, fetchFn, cwd, sleep = defaultSleep }) {
   }
 
   if (scoreLimitHit) {
-    const source = usesConfigLimit ? '.slopcheckrc.json' : 'action input';
-    process.stdout.write(`::error::Slop score ${result.score} is above max-score ${maxScore} (from ${source}).\n`);
+    const source = usesConfigLimit ? (inputs.config || '.slopcheckrc.json') : 'action input';
+    process.stdout.write(`::error::Slop score ${result.score} is above max-score ${maxScore} (from ${escapeMessage(source)}).\n`);
   }
 
   if (failOnHit) {
