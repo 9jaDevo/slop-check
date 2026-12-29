@@ -462,11 +462,12 @@ export function formatJunit(result) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="slop-check" tests="${cases.length}" failures="${failed}">${cases.join('')}</testsuite>\n`;
 }
 
-export function formatJson(result, options = {}) {
+// The public fields of a result, for `--json` and the Node API.
+export function jsonFields(result, options = {}) {
   const maxScore = options.maxScore ?? null;
   const failOn = options.failOn ?? null;
   const passed = options.passed ?? (maxScore === null || result.score <= maxScore);
-  const output = {
+  const fields = {
     score: result.score,
     label: result.label,
     maxScore,
@@ -486,7 +487,11 @@ export function formatJson(result, options = {}) {
     findings: result.findings.map((finding) => ({ ...finding, severity: severityOf(finding) })),
     stats: options.stats ? summarize(result.findings) : undefined,
   };
-  return `${JSON.stringify(output, null, 2)}\n`;
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
+}
+
+export function formatJson(result, options = {}) {
+  return `${JSON.stringify(jsonFields(result, options), null, 2)}\n`;
 }
 
 // GitHub rejects comments over 65536 characters.

@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- A Node API: `check()` runs a check and returns the `--json` fields. The package now has `exports`,
+  so an import of a file inside it, such as `src/run.js`, no longer works
+  ([#631](https://github.com/tisankanj/slop-check/pull/631), [@tisankanj](https://github.com/tisankanj)).
 - `--print-config <path>` says why a file is not checked, or lists every rule with the part of the
   config that sets it
   ([#630](https://github.com/tisankanj/slop-check/pull/630), [@tisankanj](https://github.com/tisankanj)).
