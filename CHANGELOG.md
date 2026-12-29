@@ -7,6 +7,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- Check Python windowed scripts (`.pyw`) and type stubs (`.pyi`) with the Python rules.
+
 - The report says how many findings `slop-check-ignore` markers hid (`Markers hid 2 findings.`) and
   how many files whole-file markers skipped. `--json` includes `suppressed` and `suppressedFiles`;
   the score and exit code do not change
