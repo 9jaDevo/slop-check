@@ -332,7 +332,7 @@ test('comment HTTP failures explain authentication, permissions and rate limitin
     { status: 500, expected: /500/ },
   ];
   for (const { status, headers, expected } of cases) {
-    const retryable = headers?.['retry-after'] || status === 429 || status >= 500;
+    const retryable = headers?.['retry-after'] || status >= 500;
     const attempts = retryable ? 3 : 1;
     for (const previous of [[], [{ status: 200, json: [] }]]) {
       const { repo, env } = setup(t);
@@ -449,29 +449,34 @@ test('a POST that gets a 5xx looks for the comment before posting again (#474)',
   assert.deepEqual(calls.map(({ method }) => method), ['GET', 'POST', 'GET']);
 });
 
-test('retry-after controls the wait and is capped at 30 seconds (#474)', async (t) => {
-  const { repo, env } = setup(t);
-  const delays = [];
-  const { calls, fetchFn } = fakeFetch([
+test('rate limits never trigger a request before the server permits it', async (t) => {
+  for (const failure of [
     { status: 403, headers: { 'retry-after': '60' }, json: {} },
-    { status: 200, json: [] },
-    { status: 201, json: {} },
-  ]);
-  const { output, result } = await captureStdout(() => runAction({
-    env, fetchFn, cwd: repo, sleep: async (ms) => { delays.push(ms); },
-  }));
-  assert.equal(result.failed, false);
-  assert.doesNotMatch(output, /::warning::/);
-  assert.deepEqual(calls.map(({ method }) => method), ['GET', 'GET', 'POST']);
-  assert.deepEqual(delays, [30000]);
+    { status: 429, json: {} },
+    { status: 429, headers: { 'retry-after': '5', 'x-ratelimit-remaining': '0' }, json: {} },
+    { status: 503, headers: { 'retry-after': '60' }, json: {} },
+  ]) {
+    for (const previous of [[], [{ status: 200, json: [] }]]) {
+      const { repo, env } = setup(t);
+      const delays = [];
+      const { calls, fetchFn } = fakeFetch([...previous, failure]);
+      const { result, output } = await captureStdout(() => runAction({
+        env, fetchFn, cwd: repo, sleep: async (ms) => { delays.push(ms); },
+      }));
+      assert.equal(result.failed, false);
+      assert.match(output, /::warning::slop-check could not post the PR comment/);
+      assert.equal(calls.length, previous.length + 1);
+      assert.deepEqual(delays, []);
+    }
+  }
 });
 
-test('retries wait 1 second and then 3 seconds without retry-after (#474)', async (t) => {
+test('server errors wait 1 second and then 3 seconds without retry-after (#474)', async (t) => {
   const { repo, env } = setup(t);
   const delays = [];
   const { calls, fetchFn } = fakeFetch([
-    { status: 429, json: {} },
-    { status: 429, json: {} },
+    { status: 502, json: {} },
+    { status: 502, json: {} },
     { status: 200, json: [] },
     { status: 201, json: {} },
   ]);
@@ -832,8 +837,6 @@ for (const scenario of ['found', 'missing', 'rate limited', 'foreign host', 'cyc
       ? [
         { status: 200, json: [{ id: 1, body: 'unrelated' }], link: `<${next}>; rel="next"` },
         { status: 429, json: {} },
-        { status: 429, json: {} },
-        { status: 429, json: {} },
       ]
       : [
         { status: 200, json: [{ id: 1, body: 'unrelated' }], link: `<${next}>; rel="next"` },
@@ -846,7 +849,6 @@ for (const scenario of ['found', 'missing', 'rate limited', 'foreign host', 'cyc
     await quietly(() => runAction({ env, fetchFn, cwd: repo, sleep: async () => {} }));
     const expected = [['GET', first]];
     if (scenario !== 'foreign host') expected.push(['GET', second]);
-    if (scenario === 'rate limited') expected.push(['GET', second], ['GET', second]);
     if (['found', 'repository id path'].includes(scenario)) expected.push(['PATCH', `${env.GITHUB_API_URL}/repos/someone/app/issues/comments/42`]);
     if (scenario === 'missing') expected.push(['POST', first.split('?')[0]]);
     assert.deepEqual(calls.map(({ method, url }) => [method, url]), expected);

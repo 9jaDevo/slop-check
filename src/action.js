@@ -254,17 +254,19 @@ function defaultSleep(ms) {
 }
 
 function retryDelay(response, attempt) {
-  const header = response?.headers?.get('retry-after');
+  if (response.headers?.get('x-ratelimit-remaining') === '0') return null;
+  const header = response.headers?.get('retry-after');
   if (header != null) {
     const seconds = Number(header);
-    if (Number.isFinite(seconds) && seconds >= 0) {
-      return Math.min(seconds * 1000, MAX_RETRY_DELAY);
-    }
     const date = Date.parse(header);
-    if (Number.isFinite(date)) {
-      return Math.min(Math.max(0, date - Date.now()), MAX_RETRY_DELAY);
-    }
+    const delay = Number.isFinite(seconds) && seconds >= 0
+      ? seconds * 1000
+      : Number.isFinite(date) ? Math.max(0, date - Date.now()) : null;
+    return delay !== null && delay <= MAX_RETRY_DELAY ? delay : null;
   }
+  // Without a Retry-After, GitHub requires at least a minute for a rate limit.
+  // This exceeds the action's wait budget, so leave the report in the summary.
+  if (response.status === 429 || response.status === 403) return null;
   return RETRY_DELAYS[attempt];
 }
 
@@ -293,7 +295,9 @@ async function fetchWithRetry(fetchFn, url, options, sleep) {
     if (!isRetryableResponse(response) || attempt >= 2) {
       return response;
     }
-    await sleep(retryDelay(response, attempt));
+    const delay = retryDelay(response, attempt);
+    if (delay === null) return response;
+    await sleep(delay);
   }
 }
 
@@ -384,6 +388,10 @@ async function upsertComment(env, inputs, prNumber, body, fetchFn, createIfMissi
         return commentHttpFailure(response);
       }
     }
+    const delay = timedOut ? RETRY_DELAYS[attempt] : retryDelay(response, attempt);
+    if (delay === null) return commentHttpFailure(response);
+    const serverDelay = !timedOut && response.headers?.get('retry-after') != null;
+    if (serverDelay) await sleep(delay);
     // A POST that timed out or got a 5xx may still have worked, so look for the comment again.
     if (timedOut || response.status >= 500) {
       const check = await findExisting();
@@ -400,7 +408,7 @@ async function upsertComment(env, inputs, prNumber, body, fetchFn, createIfMissi
       }
       return commentHttpFailure(response);
     }
-    await sleep(timedOut ? RETRY_DELAYS[attempt] : retryDelay(response, attempt));
+    if (!serverDelay) await sleep(delay);
   }
 }
 
