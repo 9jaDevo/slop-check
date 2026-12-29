@@ -231,7 +231,7 @@ slop-check checks these languages and file types:
 | --- | --- |
 | `//` | JavaScript, TypeScript, Java, Kotlin, Scala, Go, Rust, Swift, Dart, C, C++, Objective-C and Objective-C++ (.m, .mm), C#, PHP (also `#`, except `#[Attribute]`), Groovy (including `Jenkinsfile`), Zig, Solidity, SCSS, Less, F#, GLSL, HLSL, WGSL, Metal, Protobuf, Prisma, Bicep |
 | `/* */` | CSS |
-| `<!-- -->`, plus `<script>` and `<style>` blocks | HTML, Vue, Svelte |
+| `<!-- -->`, plus `<script>` and `<style>` blocks | HTML, Vue, Svelte, Astro |
 | `#` | Python, Ruby (including the build files below), Shell (sh, bash, zsh), PowerShell, YAML, TOML, Terraform and HCL (also `//` and `/* */`), R, Perl, Elixir, Julia, Dockerfile, Containerfile, Makefile (.mk), Nim, Crystal, GDScript, fish, GraphQL, CMake |
 | `--` | SQL (also `/* */`, except `/*+ */` hints), Lua, Haskell |
 | Text | Markdown, MDX and plain text (buzzwords and chat citations (`chat-citation`), plus template placeholders and chat replies (`chat-reply-markdown`) in Markdown) |
@@ -239,6 +239,8 @@ slop-check checks these languages and file types:
 
 In HTML, Vue and Svelte files, a `<script>` block is read as JavaScript (TypeScript with
 `lang="ts"`) and a `<style>` block as CSS (SCSS or Less with `lang="scss"` or `lang="less"`).
+In Astro files, the frontmatter between the first two `---` lines and `<script>` blocks are read
+as TypeScript, and `<style>` blocks as CSS.
 Text and tags on the page are content, so only their `<!-- -->` comments are read.
 The block a change sits in is found from the whole file. With `--stdin` only the diff's added
 lines are seen, so a change inside a `<script>` or `<style>` block is read as script or style

@@ -10,7 +10,7 @@ const MEDIUM = 3;
 const LOW = 1;
 
 const TYPESCRIPT_EXTENSIONS = ['ts', 'tsx', 'mts', 'cts'];
-const JAVASCRIPT_EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs', ...TYPESCRIPT_EXTENSIONS, 'vue', 'svelte'];
+const JAVASCRIPT_EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs', ...TYPESCRIPT_EXTENSIONS, 'vue', 'svelte', 'astro'];
 
 // A test that cannot fail tests nothing (#186). The assertions name the literal
 // `true`; `expect(result).toBe(true)` and `assert result` compare a real value
@@ -380,7 +380,7 @@ const DESTRUCTURED_SECRET_BINDING = new RegExp(
 );
 // Most lines do not read the environment. This check first keeps the rule fast.
 const READS_ENVIRONMENT = /process\??\.env|environ|getenv|ENV/;
-const SECRET_FALLBACK_EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'vue', 'svelte', 'py', 'rb'];
+const SECRET_FALLBACK_EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'vue', 'svelte', 'astro', 'py', 'rb'];
 
 // False when `index` is in a comment or in the text of a string, so a message that only names the
 // code does not count. Code inside `${...}` or `#{...}` does. Scanning left to right keeps
@@ -1333,12 +1333,12 @@ export const RULES = [
     defaultOn: true,
     scope: 'line',
     message: 'The type checker was silenced instead of satisfied.',
-    appliesTo: (file) => !file.isTest && (TYPESCRIPT_EXTENSIONS.includes(file.extension) || file.extension === 'py' || file.extension === 'vue' || file.extension === 'svelte'),
+    appliesTo: (file) => !file.isTest && (TYPESCRIPT_EXTENSIONS.includes(file.extension) || file.extension === 'py' || file.extension === 'vue' || file.extension === 'svelte' || file.extension === 'astro'),
     check: (ctx) => {
       if (ctx.file.extension === 'py') {
         return hasPythonSuppression(ctx, /^type:\s*ignore$/);
       }
-      if ((ctx.file.extension === 'vue' || ctx.file.extension === 'svelte') && !TYPESCRIPT_EXTENSIONS.includes(ctx.blockExtension)) {
+      if ((ctx.file.extension === 'vue' || ctx.file.extension === 'svelte' || ctx.file.extension === 'astro') && !TYPESCRIPT_EXTENSIONS.includes(ctx.blockExtension)) {
         return false;
       }
       if (ctx.comment !== null && ctx.comment.startsWith('@ts-ignore')) {
@@ -1421,7 +1421,7 @@ export const RULES = [
     message: 'Secret with a public fallback. Stop when the variable is missing.',
     appliesTo: (file) => SECRET_FALLBACK_EXTENSIONS.includes(file.extension) && !file.isTest && !file.isExample,
     check: (ctx) => {
-      if ((ctx.file.extension === 'vue' || ctx.file.extension === 'svelte')
+      if (['vue', 'svelte', 'astro'].includes(ctx.file.extension)
         && (ctx.isMarkup || !JAVASCRIPT_EXTENSIONS.includes(ctx.blockExtension))) {
         return false;
       }

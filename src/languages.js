@@ -10,7 +10,7 @@ const STYLE_BY_EXTENSION = {
   ],
   css: ['css'],
   html: ['html', 'htm'],
-  sfc: ['vue', 'svelte'],
+  sfc: ['vue', 'svelte', 'astro'],
   hash: [
     'py', 'rb', 'sh', 'bash', 'zsh', 'ps1', 'psm1', 'yml', 'yaml', 'toml', 'tf', 'tfvars', 'r',
     'pl', 'pm', 'ex', 'exs', 'jl', 'dockerfile', 'containerfile', 'mk',

@@ -1607,3 +1607,22 @@ test('catch-rethrow still flags a lone rethrow (#447)', (t) => {
   git(dir, 'add', 'a.py');
   assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'staged' })), ['catch-rethrow']);
 });
+
+test('branch mode reads an Astro frontmatter change when the --- lines are not in the diff (#393)', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'Card.astro', '---\nconst user = await load();\n---\n<h1>{user.name}</h1>\n');
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  commitFile(dir, 'Card.astro', '---\nconst user: any = await load();\n---\n<h1>{user.name}</h1>\n');
+  const result = runCheck({ cwd: dir, mode: 'branch', committedOnly: true });
+  assert.deepEqual(result.findings.map((f) => [f.rule, f.file, f.line]), [['type-escape', 'Card.astro', 2]]);
+});
+
+
+test('stdin treats only contiguous delimiters at line one as Astro frontmatter', (t) => {
+  const cwd = makeRepo(t);
+  const scan = (hunks) => runCheck({ cwd, mode: 'stdin', diffText: `--- a/Card.astro\n+++ b/Card.astro\n${hunks}` });
+  const content = '+---\n+const user: any = 1;\n+---\n';
+  assert.deepEqual(scan(`@@ -9,0 +10,3 @@\n${content}`).findings, []);
+  assert.deepEqual(scan(`@@ -0,0 +1,1 @@\n+---\n@@ -9,0 +11,2 @@\n+const user: any = 1;\n+---\n`).findings, []);
+  assert.deepEqual(scan(`@@ -0,0 +1,3 @@\n${content}`).findings.map(f => [f.rule, f.line]), [['type-escape', 2]]);
+});
