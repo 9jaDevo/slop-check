@@ -1235,40 +1235,35 @@ function withoutBlockquotes(message) {
   return text + message.slice(at);
 }
 
-function closedFenceLines(lines) {
-  const inside = new Set();
+// Unlike `markdownFenceLines()`, a fence that never closes hides nothing here, so the rest of the
+// message is still read.
+function withoutClosedFences(lines) {
+  const kept = [];
   let open = null;
-  let pending = [];
+  let start = 0;
   for (const line of lines) {
-    const match = MARKDOWN_FENCE.exec(line.text);
-    const isClosing = open !== null && match !== null && match[1][0] === open[0]
-      && match[1].length >= open.length && match[2].trim() === '';
+    kept.push(line);
+    const match = MARKDOWN_FENCE.exec(line);
+    if (match === null) continue;
+    const [, fence, info] = match;
     if (open === null) {
-      if (match && !(match[1][0] === '`' && match[2].includes('`'))) {
-        open = match[1];
-        pending = [line.number];
-      }
-      continue;
-    }
-    pending.push(line.number);
-    if (isClosing) {
-      for (const number of pending) inside.add(number);
-      pending = [];
+      if (fence[0] === '`' && info.includes('`')) continue;
+      open = fence;
+      start = kept.length - 1;
+    } else if (fence[0] === open[0] && fence.length >= open.length && info.trim() === '') {
+      kept.length = start;
       open = null;
     }
   }
-  return inside;
+  return kept;
 }
 
 function readAuthoredLines(message) {
   const [subject, ...body] = withoutBlockquotes(message).split(/\r?\n/);
   // Only the subject can be a title copied by Git.
   const ownSubject = /^(?:fixup|squash|amend)! /.test(subject) ? '' : subject.replace(/^(?:Revert|Reapply) ".*"/, '');
-  const numbered = [ownSubject, ...body].map((text, index) => ({ number: index + 1, text }));
-  const fenced = closedFenceLines(numbered);
-  return numbered
-    .filter((line) => !fenced.has(line.number) && !line.text.trimStart().startsWith('>'))
-    .map((line) => line.text);
+  // Quotes go first, so a fence that opens in a quote cannot hide the author's own words.
+  return withoutClosedFences([ownSubject, ...body].filter((line) => !line.trimStart().startsWith('>')));
 }
 
 function commitRules(enabled) {

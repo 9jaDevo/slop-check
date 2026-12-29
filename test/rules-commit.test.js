@@ -203,4 +203,6 @@ test('commit messages skip closed code fences but keep unclosed fences and trail
   assert.deepEqual(ruleIds('docs: show text\n\nI hope this helps!', DEFAULT_RULES), ['chat-reply-commit']);
   assert.deepEqual(ruleIds('docs: show text\n\n```\nI hope this helps!', DEFAULT_RULES), ['chat-reply-commit']);
   assert.deepEqual(ruleIds('docs: show text\n\n~~~text\na game-changer\n~~~\n\nsupercharge retries', DEFAULT_RULES), ['buzzword']);
+  // The fence in the quote does not pair with the author's own fence below it.
+  assert.deepEqual(ruleIds('docs: show text\n\n> ```\n> log\n\nI hope this helps!\n\n```\nlog\n```', DEFAULT_RULES), ['chat-reply-commit']);
 });
