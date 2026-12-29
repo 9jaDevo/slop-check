@@ -267,6 +267,7 @@ describe('sandbox-path', () => {
       'cp "$ROOT"/mnt/data/report.csv "$DEST"',
       "cp '$ROOT'/mnt/data/report.csv '$DEST'",
       'msg = "See /mnt/data/report.csv for details"',
+      '- "/mnt/data/pg:/var/lib/postgresql/data"',
     ]) {
       assertClean('sandbox-path', 'src/a.py', line);
       assertClean('sandbox-path', 'README.md', line);

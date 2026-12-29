@@ -121,7 +121,8 @@ const CHAT_CITATIONS = [
 // Links and paths into a chat code sandbox (ChatGPT /mnt/data, Claude /mnt/user-data/outputs).
 // Pasted into a project, the link is dead and the path does not exist.
 const SANDBOX_LINK = /\bsandbox:\/(?:\/\/)?mnt\//i;
-const SANDBOX_PATH_PREFIX = /^\/mnt\/(?:data|user-data\/outputs)\//;
+// A container volume such as `/mnt/data/pg:/var/lib/data` names a real folder.
+const SANDBOX_PATH_PREFIX = /^\/mnt\/(?:data|user-data\/outputs)\/(?!.*:\/)/;
 const QUOTE_PREFIX = /(?:^|[^\w$])(?:[rRbBuUfFeEnN]|[rR][bBfFuU]|[bBfFuU][rR])$/;
 
 function hasQuotedSandboxPath(text) {

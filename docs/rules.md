@@ -536,8 +536,9 @@ Catches links and paths into a chat code sandbox:
 - a quoted path that starts with `/mnt/data/` or `/mnt/user-data/outputs/`.
 
 Other `/mnt` paths such as `/mnt/nfs/report.csv`, unquoted `/mnt/data/` mentions, and the word
-`sandbox` on its own are not flagged. A team that really mounts `/mnt/data` can turn the rule off
-with `overrides` in `.slopcheckrc.json`.
+`sandbox` on its own are not flagged, and neither is a container volume such as
+`"/mnt/data/pg:/var/lib/data"`. A team that really mounts `/mnt/data` can turn the rule off with
+`overrides` in `.slopcheckrc.json`.
 
 Why: a chat with a code sandbox hands out `sandbox:/mnt/...` links and writes to `/mnt/data/` or
 `/mnt/user-data/outputs/`. Pasted into a project, the link is dead and the path does not exist.
