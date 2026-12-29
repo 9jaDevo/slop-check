@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { appendFileSync, constants, lstatSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, normalize, relative, resolve, sep } from 'node:path';
 import { CONFIG_FILE, loadConfig, loadConfigFile } from './config.js';
-import { changedPaths, commitExists, findBaseFromSha, findRepoRoot, headContains, isShallowRepository, SlopCheckError } from './git.js';
+import { changedPaths, commitExists, findBaseFromSha, findRepoRoot, git, headContains, isShallowRepository, SlopCheckError } from './git.js';
 import { codeFence, countSeverities, docsUrl, escapeMessage, formatAnnotations, formatMarkdown, formatSarif, formatText } from './report.js';
 import { runCheck } from './run.js';
 
@@ -197,6 +197,27 @@ function commentMarker(folder, paths = [], config = '') {
     parts.push(`config ${hash}`);
   }
   return `<!-- slop-check: ${folder ? `${encodeURIComponent(folder)} ` : ''}${parts.join(' ')} -->`;
+}
+
+function commentLinkBase(env, folder, root) {
+  if (folder) {
+    return null;
+  }
+  const server = (env.GITHUB_SERVER_URL || 'https://github.com').replace(/\/+$/, '');
+  const repo = env.GITHUB_REPOSITORY || '';
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
+    return null;
+  }
+  let sha;
+  try {
+    sha = git(['rev-parse', 'HEAD'], root).trim();
+  } catch {
+    return null;
+  }
+  if (!/^[0-9a-f]{40,64}$/i.test(sha)) {
+    return null;
+  }
+  return `${server}/${repo}/blob/${sha}/`;
 }
 
 function previousScore(comment) {
@@ -568,6 +589,7 @@ export async function runAction({ env, fetchFn, cwd, sleep = defaultSleep }) {
   let sarifFile;
   let base = null;
   let configChanged = false;
+  let linkBase = null;
   try {
     const validMaxScore = Number.isInteger(inputs.maxScore) && inputs.maxScore >= 0 && inputs.maxScore <= 100;
     if (inputs.maxScore !== null && !validMaxScore) {
@@ -654,6 +676,7 @@ export async function runAction({ env, fetchFn, cwd, sleep = defaultSleep }) {
     if (inputs.sarifFile) {
       sarifFile = writeSarif(cwd, inputs.sarifFile, result);
     }
+    linkBase = commentLinkBase(env, folder, root);
   } catch (error) {
     if (!(error instanceof SlopCheckError)) {
       throw error;
@@ -692,7 +715,7 @@ export async function runAction({ env, fetchFn, cwd, sleep = defaultSleep }) {
   const marker = commentMarker(folder, inputs.paths, inputs.config);
   const reportOptions = {
     marker, docsUrl: docsUrl(), fullReport: 'in the job log',
-    maxScore, scoreLimitHit, failOn, failOnHit, configChanged,
+    maxScore, scoreLimitHit, failOn, failOnHit, configChanged, linkBase,
   };
   if (env.GITHUB_STEP_SUMMARY) {
     appendFileSync(env.GITHUB_STEP_SUMMARY, formatMarkdown(result, { ...reportOptions, maxBytes: MAX_STEP_SUMMARY_BYTES }));
