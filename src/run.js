@@ -8,7 +8,7 @@ import { tracksMultilineStrings } from './comments.js';
 import { enabledRules, globMatches, isIgnored, loadConfig, warnRules } from './config.js';
 import { parseDiff } from './diff.js';
 import { isGeneratedFile } from './generated.js';
-import { commitSha, defaultBaseRef, findBase, findBaseFromSha, findRepoRoot, getAllFiles, getBranchPaths, getCommentPrefix, getCommitFiles, getCommits, getDiffText, getStagedPaths, getUntrackedFiles, isOverSizeLimit, linguistIgnoredPaths, MAX_READ_BYTES, parseRange, readCommitMessage, readFilesAtRevision, readSourceLines, requireCommits, SlopCheckError } from './git.js';
+import { commitSha, defaultBaseRef, findBase, findBaseFromSha, findRepoRoot, getAllFiles, getBranchPaths, getCommentPrefix, getCommitFiles, getCommits, getDiffText, getStagedPaths, getUntrackedFiles, isOverSizeLimit, linguistIgnoredPaths, MAX_READ_BYTES, parseRange, readCommitMessage, readFilesAtRevision, readSourceLines, refExists, requireCommits, SlopCheckError } from './git.js';
 import { getExtension, getLanguage, getRuleExtension } from './languages.js';
 import { changedCells, readNotebook } from './notebooks.js';
 import { scoreFindings } from './score.js';
@@ -216,6 +216,13 @@ export function runCheck(options) {
       head = commitSha(root, range.head);
     } else if (options.ref) {
       base = findBase(root, options.ref);
+    } else if (config.base) {
+      const candidate = refExists(root, config.base)
+        ? config.base
+        : !config.base.startsWith('origin/') && refExists(root, `origin/${config.base}`)
+          ? `origin/${config.base}`
+          : config.base;
+      base = findBase(root, candidate);
     } else {
       const detected = defaultBaseRef(root);
       if (detected === null) {

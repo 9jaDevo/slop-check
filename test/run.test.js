@@ -1944,3 +1944,30 @@ test('stdin treats only contiguous delimiters at line one as Astro frontmatter',
   assert.deepEqual(scan(`@@ -0,0 +1,1 @@\n+---\n@@ -9,0 +11,2 @@\n+const user: any = 1;\n+---\n`).findings, []);
   assert.deepEqual(scan(`@@ -0,0 +1,3 @@\n${content}`).findings.map(f => [f.rule, f.line]), [['type-escape', 2]]);
 });
+
+test('config "base" sets the default branch-mode base, falls back to origin/<base>, and yields to CLI ref (#758)', (t) => {
+  const dir = makeRepo(t);
+  git(dir, 'checkout', '-q', '-b', 'develop');
+  commitFile(dir, 'team.js', 'try {\n  run();\n} catch (err) {\n}\n');
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  commitFile(dir, '.slopcheckrc.json', JSON.stringify({ base: 'develop' }));
+  commitFile(dir, 'b.js', 'export const ok = 1;\n');
+
+  const fromConfig = runCheck({ cwd: dir, mode: 'branch', committedOnly: true });
+  assert.equal(fromConfig.base, 'develop');
+  assert.deepEqual(fromConfig.findings, []);
+
+  const fromCli = runCheck({ cwd: dir, mode: 'branch', ref: 'main', committedOnly: true });
+  assert.equal(fromCli.base, 'main');
+  assert.ok(fromCli.findings.some((f) => f.file === 'team.js' && f.rule === 'empty-catch'));
+
+  const developSha = git(dir, 'rev-parse', 'develop').trim();
+  git(dir, 'update-ref', 'refs/remotes/origin/develop', developSha);
+  git(dir, 'branch', '-D', 'develop');
+  const fromOrigin = runCheck({ cwd: dir, mode: 'branch', committedOnly: true });
+  assert.equal(fromOrigin.base, 'origin/develop');
+  assert.deepEqual(fromOrigin.findings, []);
+
+  writeFileSync(join(dir, '.slopcheckrc.json'), JSON.stringify({ base: 'does-not-exist' }));
+  assert.throws(() => runCheck({ cwd: dir, mode: 'branch', committedOnly: true }), SlopCheckError);
+});

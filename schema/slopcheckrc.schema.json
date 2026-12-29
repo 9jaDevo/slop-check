@@ -63,6 +63,11 @@
         }
       }
     },
+    "base": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "Default base branch or ref for branch mode when no base or range is passed on the command line. Falls back to origin/<base> when the local ref is missing."
+    },
     "baseline": {
       "type": "string",
       "pattern": "\\S",

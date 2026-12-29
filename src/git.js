@@ -46,7 +46,7 @@ export function git(args, cwd, input, encoding = 'utf8') {
   }
 }
 
-function refExists(cwd, ref) {
+export function refExists(cwd, ref) {
   try {
     git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], cwd);
     return true;

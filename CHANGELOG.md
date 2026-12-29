@@ -7,6 +7,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- Add `"base"` to `.slopcheckrc.json` as the default branch-mode base ref (falling back to `origin/<base>` when the local ref is missing; a CLI base still wins) (#758).
 - `secret-fallback` reads `Deno.env.get()`, `Bun.env` and `import.meta.env`, so a score can go up. Names that start
   with `VITE_` or `PUBLIC_` are public in `import.meta.env` and stay quiet
   ([#775](https://github.com/tisankanj/slop-check/pull/775), [@omerdeb](https://github.com/omerdeb)).
