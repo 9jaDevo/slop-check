@@ -28,6 +28,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `catch-rethrow` no longer flags a new re-raise handler when a later handler of the same `try`
+  follows, even when that handler is unchanged or sits below comments
+  ([#579](https://github.com/tisankanj/slop-check/pull/579), [@shiwng](https://github.com/shiwng)).
 - `placeholder-test` now sees the unchanged Python test header and unchanged lines below a new
   `assert True` in a diff
   ([#578](https://github.com/tisankanj/slop-check/pull/578), [@shiwng](https://github.com/shiwng)).

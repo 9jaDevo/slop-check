@@ -919,14 +919,14 @@ function isCatchRethrow(ctx) {
     return false;
   }
   const code = withoutStrings(ctx.text);
-  const nextLine = ctx.next ? ctx.next.text.trim() : '';
+  const nextLine = ctx.next ? ctx.next.text.trim() : (ctx.lookahead?.[0]?.text.trim() ?? '');
   if (ctx.file.extension === 'py') {
     const opens = PYTHON_EXCEPT_OPENS.exec(code);
     if (!opens) {
       return false;
     }
     // A re-raise before a sibling except lets that error skip the broader handler.
-    const following = ctx.lookahead.slice(1).find((line) => line.text.trim() && !line.isCommentLine);
+    const following = (ctx.codeBelow?.() ?? ctx.lookahead ?? []).slice(1).find((line) => line.text.trim() && !line.isCommentLine);
     const sameIndent = following && following.text.search(/\S/) === ctx.text.search(/\S/);
     if (sameIndent && /^except\b/.test(following.text.trimStart())) {
       return false;
@@ -983,8 +983,9 @@ function anotherCatchFollows(ctx, code) {
   if (NEXT_CATCH_SAME_LINE.test(code)) {
     return true;
   }
-  const following = ctx.lookahead || [];
-  return following.some((line) => NEXT_CATCH_LINE.test(line.text.trim()));
+  const following = ctx.codeBelow?.() ?? ctx.lookahead ?? [];
+  // A handler with less indent belongs to an outer `try`.
+  return following.some((line) => NEXT_CATCH_LINE.test(line.text.trim()) && indentOf(line.text) >= indentOf(ctx.text));
 }
 
 function commentWords(comment) {

@@ -596,6 +596,28 @@ function readLookahead(lines, comments, index) {
   return result;
 }
 
+// How far to look below a line for code, so a long block of comments stays cheap to read.
+const MAX_LOOKAHEAD_SCAN = 100;
+
+// The next lines that hold code, skipping blank and comment lines. A catch or
+// except handler can sit below a long comment (#447).
+function readLookaheadCode(lines, comments, index) {
+  const result = [];
+  let expected = lines[index].number + 1;
+  const end = Math.min(lines.length, index + 1 + MAX_LOOKAHEAD_SCAN);
+  for (let i = index + 1; i < end && result.length < LOOKAHEAD_LINES; i += 1) {
+    if (lines[i].number !== expected) {
+      break;
+    }
+    expected += 1;
+    if (lines[i].text.trim() === '' || comments[i]?.isCommentLine) {
+      continue;
+    }
+    result.push({ number: lines[i].number, text: lines[i].text, ...comments[i] });
+  }
+  return result;
+}
+
 const RUST_TEST_ATTR = /^#\[(?:cfg\(test\)\]|(?:[A-Za-z_][A-Za-z0-9_]*::)*test\s*(?:\(|\]))/;
 
 // Blanks Rust string and char literals and cuts a line comment, so only real braces are
@@ -1027,8 +1049,12 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
     const lookahead = contextIndex === undefined
       ? readLookahead(file.lines, comments, i)
       : readLookahead(contextLines, contextComments, contextIndex);
+    // Only a catch header asks for this, so it is read on demand.
+    const codeBelow = () => (contextIndex === undefined
+      ? readLookaheadCode(file.lines, comments, i)
+      : readLookaheadCode(contextLines, contextComments, contextIndex));
     const text = comments[i].markupText ?? line.text;
-    const baseCtx = { text, ...comments[i], previousIsComment, previous: above, next, lookahead, file: activeInfo, debugWrappers: debugWrappers ? debugWrappers[i] : null, inFence: Boolean(fenced && fenced.has(line.number)), fenceKnown: file.fenceKnown };
+    const baseCtx = { text, ...comments[i], previousIsComment, previous: above, next, lookahead, codeBelow, file: activeInfo, debugWrappers: debugWrappers ? debugWrappers[i] : null, inFence: Boolean(fenced && fenced.has(line.number)), fenceKnown: file.fenceKnown };
     const lineComments = comments[i].comments;
     const contexts = lineComments && lineComments.length > 1
       ? lineComments.map((comment) => ({ ...baseCtx, comment }))

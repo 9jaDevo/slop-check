@@ -1406,6 +1406,18 @@ test('catch-rethrow compares the whole name, with the `$` (#477)', () => {
   assert.deepEqual(ruleIds('a.php', lines('<?php', 'try { run(); } catch (Exception $e) { throw $e; }')), ['catch-rethrow']);
 });
 
+test('catch-rethrow leaves a catch with a comment alone, and an outer catch does not hide a rethrow (#447)', () => {
+  assert.deepEqual(ruleIds('A.cs', lines('try { Run(); }', 'catch (IOException)', '{', '    // The caller retries.', '    throw;', '}')), []);
+  assert.deepEqual(ruleIds('a.js', lines(
+    'try {',
+    '  try { run(); }',
+    '  catch (e) { throw e; }',
+    '} catch (err) {',
+    '  report(err);',
+    '}',
+  )), ['catch-rethrow']);
+});
+
 describe('Groovy triple-quoted strings (#557)', () => {
   function findings(path, ...texts) {
     const numbered = lines(...texts).map(([number, text]) => ({ number, text }));
