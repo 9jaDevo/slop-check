@@ -108,6 +108,17 @@ test('ai-attribution flags tool credit when enabled', () => {
     'Co-authored-by: Copilot <175728472+Copilot@users.noreply.github.com>',
     'Co-authored-by: Cursor <cursoragent@cursor.com>',
     'Co-authored-by: devin-ai-integration[bot] <devin-ai-integration[bot]@users.noreply.github.com>',
+    'Co-authored-by: claude[bot] <41898282+claude[bot]@users.noreply.github.com>',
+    'Co-authored-by: Copilot Autofix powered by AI <62310815+github-advanced-security[bot]@users.noreply.github.com>',
+    'Co-authored-by: Claude Sonnet 4.5 (1M context) <x@example.com>',
+    'Co-authored-by: devin-ai-integration <devin@example.com>',
+    'Co-authored-by: cursor[bot] <206951365+cursor[bot]@users.noreply.github.com>',
+    'Co-authored-by: gemini-code-assist[bot] <gemini-code-assist[bot]@users.noreply.github.com>',
+    'Co-authored-by: chatgpt-codex-connector[bot] <chatgpt-codex-connector[bot]@users.noreply.github.com>',
+    'Co-authored-by: Claude Opus 4.5 <claude@users.noreply.github.com>',
+    'Co-authored-by: Gemini 2.5 Pro <noreply@google.com>',
+    'Co-authored-by: OpenAI Codex <codex@openai.com>',
+    'Co-authored-by: Claude',
   ]) {
     assert.deepEqual(ruleIds(`feat: a\n\n${trailer}`, ALL_RULES), ['ai-attribution'], trailer);
   }
@@ -120,6 +131,9 @@ test('ai-attribution leaves human co-authors alone', () => {
     'Co-authored-by: Devin Moreno <devin.moreno@example.com>',
     'Co-authored-by: Claude Martin <claude.martin@example.fr>',
     'Co-authored-by: Ana Silva <ana@cursor.example>',
+    'Co-authored-by: Jane Doe <jane@anthropic.com>',
+    'Co-authored-by: Priya Shah <priya@cursor.com>',
+    'Co-authored-by: Devin <devin@example.com>',
   ]) {
     assert.deepEqual(ruleIds(`feat: a\n\n${trailer}`, ALL_RULES), [], trailer);
   }

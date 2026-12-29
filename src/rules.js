@@ -588,11 +588,14 @@ const CATCH_NAME_NO_BRACE = /\bcatch\s*\(([^)]*)\)\s*$/;
 const NEXT_CATCH_LINE = /^\}?\s*catch\b/;
 const NEXT_CATCH_SAME_LINE = /\{\s*throw\b[^}]*\}\s*catch\b/;
 
-const AI_TOOL_NAME = String.raw`(?:claude(?:\s+(?:code|sonnet|opus|haiku|instant|3(?:\.\d)?|4(?:\.\d)?))?|github copilot|copilot|cursor(?:\s+agent)?|chatgpt|openai|gemini(?:\s+(?:code assist|pro|flash))?|codeium|windsurf|devin-ai-integration(?:\[bot\])?)`;
+// The whole name must be the tool with its product, model and version words, so `Claude Opus 4.5`
+// is a tool and `Claude Martin` is a person.
+const AI_TOOL_NAME = String.raw`(?:github copilot|claude|copilot|cursor|chatgpt|openai|gemini|codeium|windsurf|devin(?: ai|-ai-integration))`;
+const AI_MODEL_WORDS = String.raw`(?:\s+(?:code|codex|agent|ai|assist|chat|autofix|fable|opus|sonnet|haiku|instant|pro|flash|v?\d+(?:\.\d+)*o?))*(?:\s+powered by ai)?(?:\s+\((?:anthropic|openai|[\d.]+[km] context)\))?`;
 const AI_ATTRIBUTION = [
-  new RegExp(String.raw`^co-authored-by:\s*${AI_TOOL_NAME}\s*<`, 'i'),
-  /^co-authored-by:.*<[^>]*@(?:anthropic\.com|cursor\.com|cognition\.ai|codeium\.com|windsurf\.ai)>/i,
-  /^co-authored-by:.*\b(?:copilot|devin-ai-integration)\b.*\[bot\]/i,
+  new RegExp(String.raw`^co-authored-by:\s*${AI_TOOL_NAME}${AI_MODEL_WORDS}\s*(?:<|$)`, 'i'),
+  /^co-authored-by:[^<]*<(?:no-?reply@(?:anthropic|openai|cursor|codeium|windsurf)\.(?:com|ai)|cursoragent@cursor\.com|codex@openai\.com)>/i,
+  /^co-authored-by:[^<]*\b(?:claude|copilot|cursor|chatgpt|openai|codex|gemini|codeium|windsurf|devin)(?:-[\w-]{0,40})?\[bot\]/i,
   /\bgenerated (?:with|by) \[?(?:claude|chatgpt|copilot|cursor|gemini|codex|windsurf)/i,
   /^(?:created|written|authored|powered) (?:with|by) \[?(?:claude|chatgpt|copilot|cursor|gemini|codex)/i,
 ];
