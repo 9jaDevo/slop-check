@@ -2,8 +2,9 @@
 import { constants, lstatSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { CONFIG_FILE, enabledRules, loadConfig, loadConfigFile, warnRules } from '../src/config.js';
+import { CONFIG_FILE, enabledRules, loadConfig, loadConfigFile, loadConfigIfInRepo, warnRules } from '../src/config.js';
 import { commitExists, findRepoRoot, parseRange, SlopCheckError } from '../src/git.js';
+import { checkLimits, SEVERITY_RANK } from '../src/limits.js';
 import { describeFile } from '../src/print-config.js';
 import { formatAnnotations, formatGitlab, formatJson, formatJunit, formatMarkdown, formatSarif, formatText, formatUnusedIgnores } from '../src/report.js';
 import { RULES } from '../src/rules.js';
@@ -94,15 +95,6 @@ function weightName(weight) {
 function readVersion() {
   const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   return packageJson.version;
-}
-
-// Outside a repo there is no config file, but --list-rules should still work.
-function loadConfigIfInRepo() {
-  try {
-    return loadConfig(findRepoRoot(process.cwd()));
-  } catch {
-    return loadConfig(process.cwd());
-  }
 }
 
 function initConfig() {
@@ -300,8 +292,6 @@ function parseCliArgs(argv) {
   return { flags: parsed.values, positionals: parsed.positionals, inlineCommitMsg };
 }
 
-const SEVERITY_RANK = { low: 1, medium: 2, high: 3 };
-
 function parseFailOn(value) {
   if (value === undefined) {
     return null;
@@ -313,19 +303,6 @@ function parseFailOn(value) {
     throw new SlopCheckError('--fail-on must be high, medium or low');
   }
   return level;
-}
-
-// The worst finding in the run, or null when nothing was flagged.
-function worstSeverity(findings) {
-  let worst = null;
-  for (const finding of findings) {
-    if (finding.level === 'warn') continue;
-    const level = finding.weight >= 5 ? 'high' : finding.weight >= 3 ? 'medium' : 'low';
-    if (worst === null || SEVERITY_RANK[level] > SEVERITY_RANK[worst]) {
-      worst = level;
-    }
-  }
-  return worst;
 }
 
 function selectedReport(result, flags, options) {
@@ -412,7 +389,7 @@ function main() {
         return 2;
       }
     }
-    process.stdout.write(listRules(flags.json, namedConfig || loadConfigIfInRepo()));
+    process.stdout.write(listRules(flags.json, namedConfig || loadConfigIfInRepo(process.cwd())));
     return 0;
   }
   if (flags.explain !== undefined) {
@@ -501,7 +478,7 @@ function main() {
   if (namedConfig) {
     config = namedConfig;
   } else if (flags['commit-msg'] || flags.stdin || flags['stdin-filename'] !== undefined) {
-    config = loadConfigIfInRepo();
+    config = loadConfigIfInRepo(process.cwd());
   } else {
     config = loadConfig(findRepoRoot(process.cwd()));
   }
@@ -559,10 +536,7 @@ function main() {
   }
   const maxScore = flagMaxScore === null ? config.maxScore : flagMaxScore;
   const failOn = flagFailOn === null ? config.failOn : flagFailOn;
-  const worst = worstSeverity(result.findings);
-  const failOnHit = failOn !== null && worst !== null && SEVERITY_RANK[worst] >= SEVERITY_RANK[failOn];
-  const scoreLimitHit = maxScore !== null && result.score > maxScore;
-  const passed = !scoreLimitHit && !failOnHit;
+  const { worst, failOnHit, scoreLimitHit, passed } = checkLimits(result, { maxScore, failOn });
   if (failOnHit) {
     process.stderr.write(`slop-check: a ${worst} finding is at or above --fail-on ${failOn}\n`);
   }

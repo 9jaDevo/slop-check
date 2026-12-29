@@ -738,6 +738,31 @@ not exceed `maxScore` and no finding is at or above `failOn`. Each finding has `
 `message`, and either `file` and `line` or `commit`. `severity` needs v1.10.0 or later.
 A finding of a rule set to `"warn"` also has `level: "warn"`.
 
+## Use it from Node
+
+A build script, a Danger file or an editor extension can call `check()` and needs no JSON parsing.
+Needs v1.11.0 or later.
+
+```js
+import { check } from '@tisankan/slop-check';
+
+const result = check({ cwd: '.', mode: 'staged' });
+console.log(result.score, result.findings);
+```
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `cwd` | the current folder | A folder in the repository to check |
+| `mode` | `branch` | `branch`, `staged`, `all` or `stdin` |
+| `base` | found as on the command line | With `branch`, the base or an `A..B` range |
+| `paths` | every file | A list with the same meaning as `--path` |
+| `diffText` | none | With `stdin`, the unified diff to check |
+
+The result has the same fields as `--json`, plus `warnings`, a list of the messages the command prints as warnings.
+`maxScore` and `failOn` come from `.slopcheckrc.json` and decide `passed`. `check()` prints nothing and sets no exit
+code. A broken config, a wrong option and a Git error throw a `SlopCheckError`, which the package exports too. The
+call blocks until the check is done. Other files in the package are internal and can change in any version.
+
 ## GitHub Actions annotations
 
 `--format github` prints the same annotations as the [Action](#github-action-check-every-pull-request), for a workflow that runs slop-check

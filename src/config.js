@@ -3,6 +3,7 @@
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { isBaselinePath } from './baseline.js';
+import { findRepoRoot } from './git.js';
 import { RULES } from './rules.js';
 
 export const CONFIG_FILE = '.slopcheckrc.json';
@@ -322,6 +323,15 @@ function mergeConfigs(configs) {
 export function loadConfig(rootDir) {
   const path = join(rootDir, CONFIG_FILE);
   return existsSync(path) ? loadConfigFile(path, CONFIG_FILE, rootDir) : defaultConfig();
+}
+
+// Outside a repository there is no config file at a root, but a diff or `--list-rules` still works.
+export function loadConfigIfInRepo(cwd) {
+  try {
+    return loadConfig(findRepoRoot(cwd));
+  } catch {
+    return loadConfig(cwd);
+  }
 }
 
 // Reads one config file and the base files it extends. A missing file is an error here, since
