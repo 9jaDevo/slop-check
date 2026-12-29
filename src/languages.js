@@ -15,7 +15,7 @@ export const STYLE_BY_EXTENSION = {
     'py', 'rb', 'sh', 'bash', 'zsh', 'ps1', 'psm1', 'yml', 'yaml', 'toml', 'tf', 'tfvars', 'r',
     'pl', 'pm', 'ex', 'exs', 'jl', 'dockerfile', 'containerfile', 'mk',
     'nim', 'cr', 'gd', 'fish',
-    'graphql', 'gql', 'hcl', 'cmake',
+    'graphql', 'gql', 'hcl', 'cmake', 'star',
   ],
   dash: ['sql', 'lua', 'hs'],
   text: ['md', 'mdx', 'txt'],
@@ -46,6 +46,9 @@ export function getRuleExtension(path) {
   }
   if (name === 'CMakeLists.txt') {
     return 'cmake';
+  }
+  if (name === 'BUILD' || name === 'BUILD.bazel' || name === 'WORKSPACE' || name === 'MODULE.bazel' || extension === 'bzl' || extension === 'star') {
+    return 'star';
   }
   if (RUBY_FILES.includes(name) || ['rake', 'gemspec', 'ru'].includes(extension)) {
     return 'rb';
