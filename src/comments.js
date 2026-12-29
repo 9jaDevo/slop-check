@@ -33,6 +33,7 @@ const PERL_HEREDOC = /^<<(~?)(?:[ \t]*'([^']+)'|[ \t]*"([^"]+)"|([A-Za-z_]\w*))/
 const TERRAFORM_HEREDOC = /^<<(-?)([\p{ID_Start}_][\p{ID_Continue}-]*)\s*$/u;
 // Kotlin and Scala have raw strings between triple quotes, which run over many lines.
 const RAW_TRIPLE_QUOTE_EXTENSIONS = new Set(['kt', 'kts', 'scala']);
+const GROOVY_EXTENSIONS = new Set(['groovy', 'gradle']);
 const NESTED_COMMENT_EXTENSIONS = new Set(['rs', 'kt', 'kts', 'scala']);
 export const PHP_EXTENSIONS = new Set(['php', 'phtml']);
 const BACKTICK_EXTENSIONS = new Set(['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'go']);
@@ -86,7 +87,7 @@ export function scanSlashBlock(text, start, extension, depth = 1) {
 
 export function tracksMultilineStrings(extension) {
   return extension === 'py' || extension === 'toml' || extension === 'jl' || extension === 'sql' || extension === 'java' || extension === 'swift' || extension === 'rs' || RAW_TRIPLE_QUOTE_EXTENSIONS.has(extension)
-    || POWERSHELL_EXTENSIONS.has(extension) || BACKTICK_EXTENSIONS.has(extension) || HEREDOC_EXTENSIONS.has(extension)
+    || GROOVY_EXTENSIONS.has(extension) || POWERSHELL_EXTENSIONS.has(extension) || BACKTICK_EXTENSIONS.has(extension) || HEREDOC_EXTENSIONS.has(extension)
     || TERRAFORM_EXTENSIONS.has(extension);
 }
 
@@ -714,7 +715,7 @@ function findInlineMarker(text, marker, extension, state, code) {
       }
       const triple = char.repeat(3);
       const multilineText = (extension === 'java' || extension === 'swift') && char === '"' && /^[ \t\f]*$/.test(text.slice(i + 3));
-      const tripleQuoted = extension === 'py' || extension === 'toml' ? char !== '`'
+      const tripleQuoted = extension === 'py' || extension === 'toml' || GROOVY_EXTENSIONS.has(extension) ? char !== '`'
         : multilineText || (RAW_TRIPLE_QUOTE_EXTENSIONS.has(extension) && char === '"');
       if (state && tripleQuoted && text.startsWith(triple, i)) {
         quote = triple;
