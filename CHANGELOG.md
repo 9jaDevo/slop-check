@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- `type-escape` also flags `@ts-nocheck`, `as unknown as T` and `any` as a type argument, such as
+  `Promise<any>`, so a score can go up
+  ([#632](https://github.com/tisankanj/slop-check/pull/632), [@tisankanj](https://github.com/tisankanj)).
 - A Node API: `check()` runs a check and returns the `--json` fields. The package now has `exports`,
   so an import of a file inside it, such as `src/run.js`, no longer works
   ([#631](https://github.com/tisankanj/slop-check/pull/631), [@tisankanj](https://github.com/tisankanj)).

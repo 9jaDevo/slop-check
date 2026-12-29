@@ -597,6 +597,44 @@ describe('debug-leftover', () => {
 });
 
 describe('type-escape', () => {
+  test('flags @ts-nocheck, a double cast and any as a type argument (#39)', () => {
+    for (const line of [
+      '// @ts-nocheck',
+      '/* @ts-nocheck */',
+      'const user = value as unknown as User;',
+      'let pending: Promise<any>;',
+      'const map: Record<string, any> = {};',
+      'const list: Array<any> = [];',
+      'const groups: Map<string, Array<any>> = new Map();',
+      'const [rows, setRows] = useState<any[]>([]);',
+      'let value: Foo<any | null>;',
+      'const user = <any>value;',
+      'const Panel: React.FC<{}, any> = render;',
+      'const [state] = useReducer<{ a: string }, any>(reduce);',
+      'const [value] = useState<null | any>(null);',
+    ]) {
+      assertFlags('type-escape', 'a.ts', line);
+    }
+    for (const line of [
+      'let value: unknown;',
+      'const value = input as unknown;',
+      'const company = getCompany();',
+      '// Promise<any> is what the old API returned',
+      "const label = 'Promise<any>';",
+      'if (count < any) stop();',
+      'if (count < any && ready) stop();',
+      'if (count < any || ready) stop();',
+      'run(first, any, last);',
+      'export function parse<T extends Schema<any>>(schema: T): T;',
+      'type Item<T> = T extends Array<any> ? 1 : 2;',
+      '// @ts-nocheckers',
+    ]) {
+      assertClean('type-escape', 'a.ts', line);
+    }
+    assertClean('type-escape', 'a.js', '// @ts-nocheck');
+  });
+
+
   test('flags silenced types', () => {
     assertFlags('type-escape', 'a.ts', 'const x = y as any;');
     assertFlags('type-escape', 'a.ts', 'const f = (a: any) => a;');
@@ -608,7 +646,6 @@ describe('type-escape', () => {
     assertClean('type-escape', 'a.js', 'const x = y as any;');
     assertClean('type-escape', 'a.ts', 'const company = getCompany();');
     assertClean('type-escape', 'a.ts', "const label = 'pick: any';");
-    assertClean('type-escape', 'a.tsx', 'const t = y as unknown as T;');
     assertClean('type-escape', 'test/hooks.ts', 'parent.extend((options: any) => {');
   });
   test('ignores JSX text and object values named any, while keeping real escapes (#481)', () => {

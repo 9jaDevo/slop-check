@@ -354,8 +354,9 @@ and `System.out.println("Run the test suite here")`.
 Medium. On by default. TypeScript and Python files, and `<script lang="ts">` or
 `<script lang="tsx">` blocks in Vue and Svelte files. Skips test files.
 
-Catches `as any`, `: any`, `// @ts-ignore` and Python `# type: ignore` with no
-error code.
+Catches `as any`, `: any`, `as unknown as T`, `any` as a type argument
+(`Promise<any>`, `Record<string, any>`), `// @ts-ignore`, `// @ts-nocheck` and
+Python `# type: ignore` with no error code.
 
 Why: the type checker found a problem and was told to be quiet.
 
@@ -369,7 +370,9 @@ export function saveUser(user: User) {}
 ```
 
 `# type: ignore[attr-defined]` is not flagged: naming the error shows it was a
-choice. `as unknown as T` is not flagged either.
+choice. `any` in a constraint such as `<T extends Schema<any>>` is not flagged
+either, since often no other type fits there. The rule reads one line, so it skips
+every type argument on a line with `extends`.
 
 In Python, `# type: ignore  # noqa` triggers both `type-escape` and
 [`lint-escape`](#lint-escape), in either order. A trailing reason like
