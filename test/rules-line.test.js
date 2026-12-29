@@ -1866,8 +1866,9 @@ test('debug-leftover catches debugger calls outside comments and strings', () =>
     ['a.dart', 'debugger();'],
     ['a.ps1', 'Wait-Debugger'],
     ['a.ps1', 'Set-PSBreakpoint -Line 10 -Script a.ps1'],
+    ['a.psm1', 'Wait-Debugger'],
   ]) {
-    const marker = file.endsWith('.ps1') ? '#' : '//';
+    const marker = /\.psm?1$/.test(file) ? '#' : '//';
     assertFlags('debug-leftover', file, call);
     assertClean('debug-leftover', file, 'x = 1 ' + marker + ' ' + call);
     assertClean('debug-leftover', file, 'x = "' + call + '"');

@@ -203,11 +203,13 @@ const DEBUG_OUTPUT_TEXT = [
   DEBUG_CONSOLE_LOG,
 ];
 
+const POWERSHELL_DEBUGGER = /(?:^|[;|{])\s*(?:Wait-Debugger|Set-PSBreakpoint)(?=\s|[;|}]|$)/i;
 const DEBUG_BY_EXTENSION = {
   cs: /\bDebugger\.(?:Break|Launch)\s*\(\s*\)/,
   go: /\bruntime\.Breakpoint\s*\(\s*\)/,
   dart: /^\s*debugger\s*\(\s*\)\s*;?\s*$/,
-  ps1: /(?:^|[;|{])\s*(?:Wait-Debugger|Set-PSBreakpoint)(?=\s|[;|}]|$)/i,
+  ps1: POWERSHELL_DEBUGGER,
+  psm1: POWERSHELL_DEBUGGER,
   // Python debug prints live inside string literals: the f-string `=` form
   // (`f"{x=}"`) and words such as `here` or `debug` in the printed text.
   py: DEBUG_PYTHON_PRINT,
@@ -1522,7 +1524,7 @@ export const RULES = [
         const code = codeBeforeComment(ctx.text, '#');
         return pattern.test(code) || (!ctx.startsInString && PYTHON_DEBUGGER_CALL.test(withoutStrings(code)));
       }
-      if (ctx.startsInString && ['rb', 'cs', 'go', 'dart', 'ps1'].includes(ctx.file.extension)) {
+      if (ctx.startsInString && ['rb', 'cs', 'go', 'dart', 'ps1', 'psm1'].includes(ctx.file.extension)) {
         return false;
       }
       const code = ctx.file.extension === 'php'
