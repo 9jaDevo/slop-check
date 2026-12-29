@@ -282,6 +282,32 @@ describe('sandbox-path', () => {
 });
 
 describe('focused-test', () => {
+  test('flags the { only: true } option on JS/TS and Deno test calls (#766)', () => {
+    for (const [path, line] of [
+      ['a.test.js', "test('adds', { only: true }, () => {});"],
+      ['a.test.ts', "it('adds', { only: true }, () => {});"],
+      ['a.test.ts', "describe('math', { only: true }, () => {});"],
+      ['a.test.ts', "suite('math', { only: true }, () => {});"],
+      ['cart.test.ts', "Deno.test({ name: 'adds', only: true, fn() {} });"],
+      ['a.test.js', "test('adds', { skip: true, only: true }, () => {});"],
+      ['cart.test.ts', "Deno.test('adds', { only: true }, () => {});"],
+      ['a.test.js', 'test(`adds`, { only: true }, () => {});'],
+      ['a.test.js', 'test(name, { only: true }, () => {});'],
+    ]) {
+      assertFlags('focused-test', path, line);
+    }
+    for (const line of [
+      "test('adds', () => { const opt = { only: true }; });",
+      "test('adds', function () { const opt = { only: true }; });",
+      "test('adds', { only: false }, () => {});",
+      "otherFn({ only: true });",
+      "menu.test('adds', { only: true });",
+      "test('adds', () => run({ only: true }));",
+      "Deno.test({ name: 'adds', fn() { const opt = { only: true }; } });",
+    ]) {
+      assertClean('focused-test', 'a.test.ts', line);
+    }
+  });
   test('flags focused RSpec blocks and metadata', () => {
     for (const line of [
       "fit 'adds an item' do", '  fdescribe Cart do', "fcontext('empty') {", 'fspecify do', 'fexample { add }',
@@ -1436,6 +1462,26 @@ describe('speed', () => {
 });
 
 describe('placeholder-test', () => {
+  test('flags assert.ok(true), toStrictEqual(true) and Chai literal true assertions (#748)', () => {
+    for (const line of [
+      "test('a', () => { assert.ok(true); });",
+      "test('b', () => { assert(true); });",
+      "test('c', () => { assert.isTrue(true); });",
+      "test('d', () => { expect(true).toStrictEqual(true); });",
+      "test('e', () => { expect(true).to.be.true; });",
+      "test('f', () => { expect(true).to.equal(true); });",
+    ]) {
+      assert.deepEqual(ruleIds('a.test.js', [line]), ['placeholder-test'], line);
+      assert.deepEqual(ruleIds('a.js', [line]), [], `non-test: ${line}`);
+    }
+    for (const line of [
+      "test('ok', () => { assert.ok(value); });",
+      "test('reached', () => { assert(true, 'reached'); });",
+      "test('prop', () => { expect(true).to.be.trueValue; });",
+    ]) {
+      assert.deepEqual(ruleIds('a.test.js', [line]), [], line);
+    }
+  });
   test('finds a test below an element that opens and closes on one line', () => {
     for (const element of ['<p>Hello</p>', '<p>{name}</p>', '<b>a</b><i>b</i>']) {
       const lines = ["it('shows it', () => {", `  render(${element});`, '});', "it('works', () => {", '  expect(true).toBe(true);', '});'];
@@ -1916,6 +1962,19 @@ describe('secret-fallback', () => {
     assertFlags('secret-fallback', 'd.py', "k = getenv('API_KEY', default=br'dev')");
     assertClean('secret-fallback', 'd.py', "k = os.getenv('SECRET_KEY', b'')");
     assertClean('secret-fallback', 'd.py', "k = os.getenv('PASSWORD_MIN_LENGTH', b'8')");
+  });
+  test('flags Deno.env.get, Bun.env and non-VITE import.meta.env fallbacks (#760)', () => {
+    assertFlags('secret-fallback', 'a.ts', 'const a = Deno.env.get("JWT_SECRET") ?? "dev-secret";');
+    assertFlags('secret-fallback', 'a.ts', 'const b = Bun.env.JWT_SECRET || "dev-secret";');
+    assertFlags('secret-fallback', 'a.ts', 'const c = import.meta.env.JWT_SECRET || "dev-secret";');
+    assertFlags('secret-fallback', 'a.ts', 'const d = process.env.JWT_SECRET || "dev-secret";');
+    assertClean('secret-fallback', 'a.ts', 'const e = import.meta.env.VITE_API_KEY || "public-key";');
+    assertClean('secret-fallback', 'a.ts', 'const e = import.meta.env.PUBLIC_API_KEY || "public-key";');
+    assertClean('secret-fallback', 'a.ts', 'const e = import.meta.env["VITE_API_KEY"] || "public-key";');
+    assertFlags('secret-fallback', 'a.ts', 'const { JWT_SECRET = "dev-secret" } = Bun.env;');
+    assertClean('secret-fallback', 'a.ts', 'const f = Deno.env.get("PORT") ?? "3000";');
+    assertClean('secret-fallback', 'a.ts', 'const g = Bun.env.NODE_ENV || "development";');
+    assertClean('secret-fallback', 'a.ts', 'const h = import.meta.env.MODE || "development";');
   });
   test('reads a 10,000-character line quickly (#427)', () => {
     const rule = RULES.find((entry) => entry.id === 'secret-fallback');
