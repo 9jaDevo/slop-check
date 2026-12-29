@@ -21,6 +21,24 @@ test('a wildcard --path does not backtrack on a long path', (t) => {
   assert.equal(filter(long), false);
 });
 
+test('notebook cell magics select their own language and preserve Python line magics', (t) => {
+  const dir = makeRepo(t);
+  const cells = [
+    { cell_type: 'code', source: '%%javascript\n// Let me check this\n' },
+    { cell_type: 'code', source: '%%js\n// Let me check this\n' },
+    { cell_type: 'code', source: '%%sql\n-- Let me check this\n' },
+    { cell_type: 'code', source: '%%writefile notes.md\n# Project notes\n' },
+    { cell_type: 'code', source: '%%time\n# Let me check this\n' },
+    { cell_type: 'code', source: '%%capture\n# Let me check this\n' },
+    { cell_type: 'code', source: '%%bash\n# Let me check this\n' },
+    { cell_type: 'code', source: '%%ruby\n# Let me check this\n' },
+    { cell_type: 'code', source: '%%perl\n# Let me check this\n' },
+  ];
+  commitFile(dir, 'magics.ipynb', JSON.stringify({ cells }));
+  const result = runCheck({ cwd: dir, mode: 'all', paths: ['magics.ipynb'], notebooks: true });
+  assert.deepEqual(result.findings.map(({ cell }) => cell), [1, 2, 3, 5, 6, 7, 8, 9]);
+});
+
 function makeRepo(t) {
   const dir = makeTempDir(t, 'slop-check-run-');
   initRepo(dir);

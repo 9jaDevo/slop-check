@@ -51,8 +51,26 @@ export function readNotebook(path, lines) {
       source = source.join('');
     }
     if (typeof source !== 'string') continue;
+    let languagePath = cellPath;
+    const magic = /^%%\s*([a-z][a-z0-9_-]*)(?:\s+(.*))?\s*$/i.exec(source.split(/\r?\n/, 1)[0]);
+    if (magic) {
+      const command = magic[1].toLowerCase();
+      const target = (magic[2] ?? '').trim();
+      const magicLanguages = {
+        javascript: 'js', js: 'js', bash: 'sh', sql: 'sql', ruby: 'rb', perl: 'pl',
+      };
+      if (command === 'writefile') {
+        if (!target) continue;
+        languagePath = target;
+      } else if (Object.hasOwn(magicLanguages, command)) {
+        languagePath = `${path}.${magicLanguages[command]}`;
+      } else if (!['time', 'capture'].includes(command)) {
+        continue;
+      }
+    }
+    if (!getLanguage(languagePath)) continue;
     const lines = source.split(/\r?\n/).map((text, index) => ({ text, number: index + 1 }));
-    files.push({ path: cellPath, lines, cell: index + 1 });
+    files.push({ path: languagePath, lines, cell: index + 1 });
   }
   return { files };
 }

@@ -5,6 +5,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ## [Unreleased]
 
+### Fixed
+
+- Jupyter code cells now use the language named by supported cell magics, and `%%writefile` uses its target extension. `%%time` and `%%capture` keep the notebook kernel language.
+
 ### Added
 
 - `placeholder-code` also flags Go `panic("implement me")` and `panic("TODO: implement")` stubs outside test files,

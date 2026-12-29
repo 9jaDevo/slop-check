@@ -294,7 +294,7 @@ For Jupyter notebooks (`.ipynb`), the CLI checks every code cell with `--all` or
 the code cells whose source changed when it checks a branch or a range. The GitHub Action does the same:
 every code cell with `scope: all`, and the changed ones with `scope: diff`. A notebook that was renamed and
 run again in the same change can count as new. `--path` works in all of them.
-It uses the kernel language, defaulting to Python if none is recorded. Text, Markdown and `--json`
+It uses the kernel language, defaulting to Python if none is recorded. Cell magics `%%javascript`, `%%js`, `%%bash`, `%%sql`, `%%ruby` and `%%perl` select the language for that cell; `%%writefile` uses the target file extension. `%%time` and `%%capture` keep the kernel language. Unsupported cell magics and `%%writefile` targets are skipped. Text, Markdown and `--json`
 reports use one-based cell and cell-local line numbers. `slop-check-ignore-file` in any code cell counts
 for the whole notebook. Markdown, cell output, and notebook metadata are not linted, and no cell is
 executed. The same 1 MiB source-file limit applies to notebooks.
