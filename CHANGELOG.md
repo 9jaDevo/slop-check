@@ -70,6 +70,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `--staged`, `A..B` ranges and the Action read all changed files with a few Git calls and not one
+  per file, so a change with hundreds of files is checked much faster
+  ([#628](https://github.com/tisankanj/slop-check/pull/628), [@tisankanj](https://github.com/tisankanj)).
 - Lua long bracket strings (`[[ ... ]]` and `[==[ ... ]==]`) are now tracked across lines with
   plain backslashes, so `--` lines inside them are no longer read as comments
   ([#624](https://github.com/tisankanj/slop-check/pull/624), [@omerdeb](https://github.com/omerdeb)).

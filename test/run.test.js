@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync, symlinkSync, chmodSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { makePathFilter, runCheck } from '../src/run.js';
-import { git as runGit, SlopCheckError } from '../src/git.js';
+import { git as runGit, readFilesAtRevision, SlopCheckError } from '../src/git.js';
 import { formatJson, formatText } from '../src/report.js';
 import { initRepo, makeTempDir } from './helpers.js';
 
@@ -1337,6 +1337,86 @@ test('notebook markers count hidden findings and skipped files (#476)', (t) => {
   assert.equal(skipped.suppressed, 0);
 });
 
+
+// A `git` that notes each call and then runs the real one.
+function countGitCalls(t, run) {
+  const folder = makeTempDir(t, 'slop-check-git-');
+  const log = join(folder, 'calls.txt');
+  const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+  writeFileSync(join(folder, 'git'), `#!/bin/sh\necho call >> "${log}"\nexec "${real}" "$@"\n`);
+  chmodSync(join(folder, 'git'), 0o755);
+  const path = process.env.PATH;
+  process.env.PATH = `${folder}:${path}`;
+  try {
+    run();
+  } finally {
+    process.env.PATH = path;
+  }
+  return readFileSync(log, 'utf8').trim().split('\n').length;
+}
+
+test('the number of git calls does not grow with the number of files (#465)', { skip: process.platform === 'win32' }, (t) => {
+  const callsFor = (count) => {
+    const dir = makeRepo(t);
+    git(dir, 'checkout', '-q', '-b', 'feature');
+    for (let i = 0; i < count; i += 1) {
+      writeFileSync(join(dir, `f${i}.js`), 'try {\n  run();\n} catch (e) {}\n');
+      writeFileSync(join(dir, `n${i}.ipynb`), JSON.stringify({ cells: [{ cell_type: 'code', source: 'x = 1' }] }));
+    }
+    git(dir, 'add', '.');
+    const staged = countGitCalls(t, () => {
+      assert.equal(runCheck({ cwd: dir, mode: 'staged', notebooks: true }).findings.length, count);
+    });
+    git(dir, 'commit', '-q', '-m', 'feat: add files');
+    const range = countGitCalls(t, () => {
+      assert.equal(runCheck({ cwd: dir, mode: 'branch', ref: 'main..feature', notebooks: true }).findings.length, count);
+    });
+    return { staged, range };
+  };
+  assert.deepEqual(callsFor(12), callsFor(2));
+});
+
+test('staged copies are read right for odd names, deleted, binary, large and empty files (#465)', (t) => {
+  const dir = makeRepo(t);
+  const slop = 'const s = `\n// your code here\n`;\n// your code here\n';
+  const names = ['a b.js', 'caf\u00e9.js', 'blob 12.js', 'empty.js', 'last.js'];
+  if (process.platform !== 'win32') names.push('line\nbreak.js');
+  for (const name of names) writeFileSync(join(dir, name), 'const a = 1;\n');
+  writeFileSync(join(dir, 'gone.js'), 'const a = 1;\n');
+  writeFileSync(join(dir, 'large.js'), 'const a = 1;\n');
+  git(dir, 'add', '.');
+  git(dir, 'commit', '-q', '-m', 'feat: base');
+  for (const name of names) writeFileSync(join(dir, name), name === 'empty.js' ? '' : slop);
+  writeFileSync(join(dir, 'binary.js'), 'a\0b\n');
+  writeFileSync(join(dir, 'large.js'), `${slop}${'// text\n'.repeat(140000)}`);
+  git(dir, 'rm', '-q', '--cached', 'gone.js');
+  git(dir, 'add', ...names, 'binary.js', 'large.js');
+  const files = readFilesAtRevision(dir, ':0', [...names, 'gone.js', 'binary.js', 'large.js']);
+  assert.deepEqual([...files.keys()], names);
+  for (const name of names) {
+    assert.equal(files.get(name).map((line) => line.text).join('\n'), readFileSync(join(dir, name), 'utf8'), name);
+  }
+  const found = runCheck({ cwd: dir, mode: 'staged' }).findings.filter((finding) => finding.file === 'a b.js');
+  assert.deepEqual(found.map((finding) => finding.line), [4]);
+});
+
+test('only what the caller reads from each file is kept (#465)', (t) => {
+  const dir = makeRepo(t);
+  writeFileSync(join(dir, 'a.js'), 'one\ntwo\n');
+  writeFileSync(join(dir, 'b.js'), 'three\n');
+  git(dir, 'add', '.');
+  const files = readFilesAtRevision(dir, ':0', ['a.js', 'b.js'], { read: (path, lines) => `${path} ${lines[0].text}` });
+  assert.deepEqual([...files], [['a.js', 'a.js one'], ['b.js', 'b.js three']]);
+});
+
+test('files of a revision are read in several calls when they are large (#465)', (t) => {
+  const dir = makeRepo(t);
+  const names = Array.from({ length: 70 }, (_, index) => `big${index}.js`);
+  for (const [index, name] of names.entries()) writeFileSync(join(dir, name), `// ${index}\n${'x'.repeat(1000000)}\n`);
+  git(dir, 'add', '.');
+  const files = readFilesAtRevision(dir, ':0', names);
+  assert.deepEqual(names.map((name) => files.get(name)[0].text), names.map((name, index) => `// ${index}`));
+});
 
 test('over-size files are counted when skipped in --all and untracked scans', (t) => {
   const dir = makeRepo(t);
