@@ -1922,6 +1922,23 @@ describe('secret-fallback', () => {
     assertClean('secret-fallback', 'a.py', "os.environ.get('PASSWORD_MIN_LENGTH', '8')");
     assertClean('secret-fallback', 'a.js', "// process.env.JWT_SECRET || 'x'");
   });
+  test('flags a fallback a formatter wrapped onto the next line', () => {
+    const flags = (lines) => ruleIds('a.js', lines).includes('secret-fallback');
+    // Prettier breaks a long line after the operator.
+    assert.ok(flags(['const sessionSecret = process.env.SESSION_SECRET ||', '  "keyboard cat";']), 'a wrapped ||');
+    assert.ok(flags(['const k = process.env.API_TOKEN ??', '  `dev`;']), 'a wrapped ??');
+    // A break before the operator is the same fallback.
+    assert.ok(flags(['const k = process.env.API_TOKEN', '  || "dev";']), 'a fallback that starts with ||');
+    assert.ok(flags(['const k = process.env.API_TOKEN', '  ?? "dev";']), 'a fallback that starts with ??');
+    // The next line must hold a string literal.
+    assert.ok(!flags(['const k = process.env.API_TOKEN ||', '  config.secret;']), 'a next line that is code');
+    assert.ok(!flags(['const k = process.env.API_TOKEN ||', '']), 'an empty next line');
+    // A wrapped placeholder is still a placeholder.
+    assert.ok(!flags(['const k = process.env.API_TOKEN ||', '  "changeme";']), 'a wrapped placeholder');
+    // The read itself must be code.
+    assert.ok(!flags(['const k = 1; // process.env.API_TOKEN ||', '  "dev";']), 'a read in a comment');
+  });
+
   test('flags the other spellings of a fallback', () => {
     assertFlags('secret-fallback', 'a.js', 'const secret = process.env.JWT_SECRET || `dev`;');
     assertFlags('secret-fallback', 'a.ts', "const secret = process.env.JWT_SECRET! || 'dev';");
