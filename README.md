@@ -229,7 +229,7 @@ slop-check checks these languages and file types:
 
 | Comment style | Languages |
 | --- | --- |
-| `//` | JavaScript, TypeScript, Java, Kotlin, Scala, Go, Rust, Swift, Dart, C, C++, Objective-C and Objective-C++ (.m, .mm), C#, PHP (also `#`, except `#[Attribute]`), Groovy (including `Jenkinsfile`), Zig, Solidity, SCSS, Less, F#, GLSL, HLSL |
+| `//` | JavaScript, TypeScript, Java, Kotlin, Scala, Go, Rust, Swift, Dart, C, C++, Objective-C and Objective-C++ (.m, .mm), C#, PHP (also `#`, except `#[Attribute]`), Groovy (including `Jenkinsfile`), Zig, Solidity, SCSS, Less, F#, GLSL, HLSL, WGSL, Metal |
 | `/* */` | CSS |
 | `<!-- -->`, plus `<script>` and `<style>` blocks | HTML, Vue, Svelte |
 | `#` | Python, Ruby (including the build files below), Shell (sh, bash, zsh), PowerShell, YAML, TOML, Terraform (also `//` and `/* */`), R, Perl, Elixir, Julia, Dockerfile, Containerfile, Makefile (.mk), Nim, Crystal, GDScript, fish |

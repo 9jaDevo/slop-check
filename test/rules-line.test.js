@@ -1548,6 +1548,40 @@ test('chat-citation reads HTML comments but not the page text (#396)', () => {
   assert.deepEqual(ruleIds('a.html', ['<p>' + 'turn0' + 'search3</p>']), []);
 });
 
+test('strings in the new languages do not hide or invent comments (#395)', () => {
+  const TODO = 'TODO: implement';
+  const cases = [
+    ['a.fs', ['let s = """', `// ${TODO}`, '"""', `// ${TODO}`], [4]],
+    ['a.fs', ['let s = "a', `// ${TODO}`, 'b"', `// ${TODO}`], [4]],
+    ['a.fs', [`let x' = f x' // ${TODO}`], [1]],
+    ['a.fs', [`let f (a: 'T) = a // ${TODO}`], [1]],
+    ['a.fs', [`let c = '"' // ${TODO}`], [1]],
+    ['a.nim', [`let x = 10'i32 # ${TODO}`], [1]],
+    ['a.nim', ['let s = """', `# ${TODO}`, '"""', `# ${TODO}`], [4]],
+    ['a.nim', ['#[ a #[ b ]#', `${TODO} ]#`, 'let a = 1'], [2]],
+    ['a.cr', ['q = <<-SQL', `# ${TODO}`, 'SQL', `# ${TODO}`], [4]],
+    ['a.fish', ["set x 'a", `# ${TODO}`, "b'", `# ${TODO}`], [4]],
+    ['a.gd', ['var s = """', `# ${TODO}`, '"""', `# ${TODO}`], [4]],
+    ['a.wgsl', [`let a = 1; // ${TODO}`], [1]],
+    ['a.metal', [`int a = 1; // ${TODO}`], [1]],
+  ];
+  for (const [path, text, expected] of cases) {
+    const file = { path, lines: text.map((line, index) => ({ number: index + 1, text: line })) };
+    const found = checkFile(file, new Set(['placeholder-code'])).map((finding) => finding.line);
+    assert.deepEqual(found, expected, `${path}: ${text[0]}`);
+  }
+});
+
+test('the catch and debug rules stay off for the new languages (#395)', () => {
+  assert.deepEqual(ruleIds('a.nim', ['breakpoint()']), []);
+  assert.deepEqual(ruleIds('a.fs', ['debugger;', 'try { } catch (e) {}']), []);
+});
+
+test('an escaped quote in fish and a quote in an F# comment open no string (#395)', () => {
+  assert.deepEqual(ruleIds('a.fish', ["echo it\\'s \\\"fine", '# TODO: implement']), ['placeholder-code']);
+  assert.deepEqual(ruleIds('a.fs', ['(* a " quote', '   and more *)', 'let y = (*) 2 3', '// TODO: implement']), ['placeholder-code']);
+});
+
 describe('secret-fallback', () => {
   test('flags a secret read from the environment with a literal fallback', () => {
     assertFlags('secret-fallback', 'a.js', "const secret = process.env.JWT_SECRET || 'your-secret-key';");

@@ -7,9 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
-- Check F#, GLSL and HLSL files as `//` comments and Nim, Crystal, GDScript and fish files as `#`
+- Check F#, GLSL, HLSL, WGSL and Metal files as `//` comments and Nim, Crystal, GDScript and fish files as `#`
   comments
-  ([#395](https://github.com/tisankanj/slop-check/issues/395)).
+  ([#583](https://github.com/tisankanj/slop-check/pull/583), [@shiwng](https://github.com/shiwng)).
 - New `chat-citation` rule flags citation markers pasted from a chat, such as
   `:contentReference[oaicite:2]`, `【4†source】` and `turn0search3` <!-- slop-check-ignore chat-citation -->
   ([#569](https://github.com/tisankanj/slop-check/pull/569), [@shiwng](https://github.com/shiwng)).

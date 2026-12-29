@@ -5,7 +5,7 @@ const STYLE_BY_EXTENSION = {
     'js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'java', 'kt', 'kts', 'scala',
     'go', 'rs', 'swift', 'dart', 'c', 'h', 'cc', 'cpp', 'cxx', 'hh', 'hpp', 'hxx', 'cs',
     'php', 'groovy', 'gradle', 'zig', 'sol', 'scss', 'less', 'm', 'mm',
-    'fs', 'fsx', 'fsi', 'glsl', 'hlsl',
+    'fs', 'fsx', 'fsi', 'glsl', 'hlsl', 'wgsl', 'metal',
   ],
   css: ['css'],
   html: ['html', 'htm'],
