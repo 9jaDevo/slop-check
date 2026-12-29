@@ -7,7 +7,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
-- Leading `/` or `./` now anchors plain file and folder names (such as `/index.js` or `./index.js`) to the repository root in `ignore`, `--ignore`, and `overrides` (#676).
+- Leading `/` or `./` now anchors plain file and folder names (such as `/index.js` or `./index.js`) to the repository root in `ignore`, `--ignore`, and `overrides` ([#697](https://github.com/tisankanj/slop-check/pull/697), [@omerdeb](https://github.com/omerdeb)).
 
 ## [1.11.0] - 2026-12-29
 
