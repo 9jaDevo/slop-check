@@ -79,6 +79,9 @@ test('chat-reply-commit flags pasted replies on the subject and body lines', () 
     '  Here’s the updated code:',
     'Let me know if you would like me to add tests.',
     'As an AI language model, I cannot run the tests.',
+    "Sure, here's a commit message for your changes:",
+    'Sure! Here is the commit message:',
+    "sure, here's the commit message:",
   ]) {
     assert.deepEqual(ruleIds(line, DEFAULT_RULES), ['chat-reply-commit'], line);
   }
@@ -95,6 +98,9 @@ test('chat-reply-commit leaves ordinary prose and quoted replies alone', () => {
     'The error says: Here is the commit message:',
     '> Certainly! Here is the commit message:',
     'fixup! I hope this helps!',
+    'Sure, this is slower, but it is safe.',
+    'sure, here the lock is held',
+    'Sure, here is the plan for the release.',
   ]) {
     assert.deepEqual(ruleIds(line, DEFAULT_RULES), [], line);
   }
