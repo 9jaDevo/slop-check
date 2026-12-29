@@ -207,6 +207,36 @@ test('all mode checks notebook code cells and reports one-based cell/line locati
   assert.match(text, /cell 3, line 5 {2}debug-leftover/);
 });
 
+test('notebooks use the comment syntax of C#, F#, PowerShell and C++ kernels (#713)', (t) => {
+  const dir = makeRepo(t);
+  const kernels = {
+    cs: 'C#', fs: 'F#', ps: 'PowerShell', cpp: 'C++',
+    cpp11: 'C++11', cpp14: 'C++14', cpp17: 'C++17', cpp20: 'C++20',
+  };
+  for (const [name, language] of Object.entries({ ...kernels, unknown: 'C++unknown' })) {
+    const source = language === 'PowerShell' ? '# Let me check this' : '// Let me check this';
+    writeFileSync(join(dir, `${name}.ipynb`), JSON.stringify({
+      metadata: { kernelspec: { language } },
+      cells: [{ cell_type: 'code', source }],
+    }));
+  }
+  git(dir, 'add', '.');
+  const result = runCheck({ cwd: dir, mode: 'all', notebooks: true });
+  const expected = Object.keys(kernels).map(name => `${name}.ipynb`);
+  assert.deepEqual(result.findings.map(f => f.file).sort(), expected.sort());
+  assert.deepEqual(result.notebookWarnings, ['unknown.ipynb: notebook language is not supported']);
+});
+
+test('the kernel sets the comment syntax but the notebook name still marks test code', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'Dockerfile.test.ipynb', JSON.stringify({
+    metadata: { language_info: { name: 'C#' } },
+    cells: [{ cell_type: 'code', source: '// Let me check this\nConsole.WriteLine("here");' }],
+  }));
+  const result = runCheck({ cwd: dir, mode: 'all', notebooks: true });
+  assert.deepEqual(ruleIds(result), ['narration-comment']);
+});
+
 test('staged notebooks read the index, not the worktree, and keep original path configuration', (t) => {
   const dir = makeRepo(t);
   const path = join(dir, 'staged.ipynb');

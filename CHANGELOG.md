@@ -44,6 +44,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- Notebooks with a C#, F#, PowerShell or C++ kernel are checked, including C++11, C++14, C++17 and C++20, so a score
+  can go up
+  ([#804](https://github.com/tisankanj/slop-check/pull/804), [@crick137](https://github.com/crick137)).
 - A clean `--format junit` run has one passing test case, so Jenkins no longer rejects the report as empty
   ([#802](https://github.com/tisankanj/slop-check/pull/802), [@crick137](https://github.com/crick137)).
 - `--output` refuses to overwrite the baseline that `.slopcheckrc.json` names, in every mode and from a subfolder

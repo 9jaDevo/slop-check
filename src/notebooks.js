@@ -1,9 +1,17 @@
 import { getLanguage } from './languages.js';
 
 const aliases = {
+  'c#': 'cs',
+  'c++': 'cpp',
+  'c++11': 'cpp',
+  'c++14': 'cpp',
+  'c++17': 'cpp',
+  'c++20': 'cpp',
+  'f#': 'fs',
   javascript: 'js',
   julia: 'jl',
   kotlin: 'kt',
+  powershell: 'ps1',
   python: 'py',
   python3: 'py',
   ruby: 'rb',
@@ -17,8 +25,8 @@ const magicExtensions = {
 };
 const kernelMagics = ['capture', 'prun', 'time', 'timeit'];
 
-// The path that names the language of a cell, or null when its magic is not known. It starts with the
-// path of the notebook, so a cell of a test notebook stays test code.
+// Keep the notebook's test markers when choosing a language for the cell.
+// An unknown magic skips the cell.
 function cellLanguagePath(path, kernelPath, firstLine) {
   if (!firstLine.startsWith('%%')) return kernelPath;
   const words = firstLine.slice(2).trim().split(/\s+/);
@@ -57,7 +65,9 @@ export function readNotebook(path, lines) {
   const kernel = notebook.metadata?.kernelspec?.language ?? notebook.metadata?.language_info?.name ?? 'python';
   const name = typeof kernel === 'string' ? kernel.trim().toLowerCase() : '';
   const extension = Object.hasOwn(aliases, name) ? aliases[name] : name;
-  const cellPath = `${path}.${extension}`;
+  // Keep markers like .test. without letting Dockerfile.ipynb override the kernel language.
+  const cellBase = getLanguage(path) ? path.replace(/[^/]+$/, 'cell-$&') : path;
+  const cellPath = `${cellBase}.${extension}`;
   if (!/^[a-z][a-z0-9]*$/.test(extension) || !getLanguage(cellPath)) {
     return { warning: `${path}: notebook language is not supported` };
   }
@@ -70,7 +80,7 @@ export function readNotebook(path, lines) {
       source = source.join('');
     }
     if (typeof source !== 'string') continue;
-    const languagePath = cellLanguagePath(path, cellPath, source.split(/\r?\n/, 1)[0]);
+    const languagePath = cellLanguagePath(cellBase, cellPath, source.split(/\r?\n/, 1)[0]);
     if (!languagePath || !getLanguage(languagePath)) continue;
     const lines = source.split(/\r?\n/).map((text, index) => ({ text, number: index + 1 }));
     files.push({ path: languagePath, lines, cell: index + 1 });
