@@ -578,7 +578,7 @@ df.to_csv(output_path)
 
 ## disclaimer-comment
 
-Medium. On by default.
+Medium. On by default. Skips example, sample and demo folders.
 
 Catches comments such as `// In a real application you would ...`,
 `// For demonstration purposes`, `// This is a simplified version`,

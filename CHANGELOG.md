@@ -62,6 +62,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `disclaimer-comment` skips example, sample and demo folders
+  ([#809](https://github.com/tisankanj/slop-check/pull/809), [@binaryguru101](https://github.com/binaryguru101)).
 - `lint-escape` flags `@Suppress("ALL")` and `@file:Suppress("ALL")` in Kotlin files, so a score can go up
   ([#808](https://github.com/tisankanj/slop-check/pull/808), [@binaryguru101](https://github.com/binaryguru101)).
 - `placeholder-test` flags a Python test with only `self.assertTrue(True)`, so a score can go up

@@ -2094,3 +2094,11 @@ test('lint-escape recognizes ALL in Kotlin annotation arguments', () => {
     assertClean('lint-escape', file, '@Suppress("UNUSED") val name = "ALL"');
   }
 });
+
+test('disclaimer-comment leaves teaching examples alone', () => {
+  const line = '// In a real application you would check permissions.';
+  for (const folder of ['examples', 'example', 'samples', 'sample', 'demo']) {
+    assertClean('disclaimer-comment', folder + '/a.go', line);
+  }
+  assertFlags('disclaimer-comment', 'src/a.go', line);
+});
