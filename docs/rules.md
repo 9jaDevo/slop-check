@@ -242,7 +242,7 @@ Catches a test whose body cannot fail:
   `test('adds', async () => {})`, or an empty callback that takes a parameter,
   such as `it('saves', async ({ page }) => {})` or `test('saves', t => {})`. A
   `done`, `cb` or `callback` parameter is not flagged, because the test waits for it;
-- Python: a `def test_...` whose only line is `assert True`, or a one-line
+- Python: a `def test_...` whose only line is `assert True` or `self.assertTrue(True)`, or a one-line
   `def test_total(): pass`. `assert True` in a helper, a fixture string or a test
   with more lines is not flagged, and a `pass` on its own line is not read.
 - Java, Kotlin, C#, Go, Rust and Swift: `assertTrue(true)`, `Assert.True(true)`,

@@ -2073,3 +2073,14 @@ test('lint-escape distinguishes blanket PHP suppressions from named rules', () =
     assertClean('lint-escape', file, '$x = "// phpcs:ignore";');
   }
 });
+
+test('placeholder-test checks a lone unittest assertion in a test method', () => {
+  const header = '    def test_price(self):';
+  const empty = '        self.assertTrue(True)';
+  const flags = (...body) => ruleIds('test_price.py', body).includes('placeholder-test');
+  assert.ok(flags(header, empty));
+  assert.ok(flags(header, '        self.assertTrue( True )  # temporary'));
+  assert.ok(!flags(header, '        self.assertTrue(result)'));
+  assert.ok(!flags(header, empty, '        check_price()'));
+  assert.ok(!flags('    def helper(self):', empty));
+});
