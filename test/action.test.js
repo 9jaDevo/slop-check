@@ -2236,3 +2236,94 @@ test('an empty token warns once when a PR comment was wanted (#656)', async (t) 
     assert.equal(calls.length, 0);
   }
 });
+
+test('first push or force push to the default branch fails with exit 2 instead of passing with nothing checked (#752)', async (t) => {
+  const cases = [
+    ['first push', '0'.repeat(40), /push to main has no start commit.*scope: all/],
+    ['force push', 'deadbeef'.repeat(5), /base commit deadbee is not in this clone.*main.*scope: all/],
+  ];
+  for (const [label, before, expected] of cases) {
+    const { repo, env } = setup(t, { eventName: 'push', inputs: { 'INPUT_MAX-SCORE': '0', INPUT_COMMENT: 'false' } });
+    git(repo, 'checkout', '-q', 'main');
+    commitFile(repo, 'main-slop.js', 'try {\n  run();\n} catch (e) {}\n');
+    const after = git(repo, 'rev-parse', 'HEAD').trim();
+    writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({
+      ref: 'refs/heads/main',
+      before,
+      after,
+      repository: { default_branch: 'main' },
+    }));
+    const { result, output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+    assert.deepEqual(result, { score: null, failed: true, exitCode: 2 }, label);
+    assert.match(output, new RegExp(`::error::slop-check: .*${expected.source}`), label);
+    assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), expected, label);
+    assert.equal(readFileSync(env.GITHUB_OUTPUT, 'utf8'), '', label);
+  }
+});
+
+test('first push or force push to a non-main default branch fails with scope: diff and checks every file with scope: all (#752)', async (t) => {
+  const { repo, env } = setup(t, { eventName: 'push', inputs: { 'INPUT_MAX-SCORE': '0', INPUT_COMMENT: 'false' } });
+  git(repo, 'branch', '-m', 'main', 'develop');
+  git(repo, 'checkout', '-q', 'develop');
+  commitFile(repo, 'dev-slop.js', 'try {\n  run();\n} catch (e) {}\n');
+  const after = git(repo, 'rev-parse', 'HEAD').trim();
+  writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({
+    ref: 'refs/heads/develop',
+    before: '0'.repeat(40),
+    after,
+    repository: { default_branch: 'develop' },
+  }));
+
+  const diffRun = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.deepEqual(diffRun.result, { score: null, failed: true, exitCode: 2 });
+  assert.match(diffRun.output, /push to develop has no start commit.*scope: all/);
+
+  env.INPUT_SCOPE = 'all';
+  const allRun = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.deepEqual(allRun.result, { score: 25, failed: true });
+  assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /empty-catch/);
+});
+
+test('force push to the default branch on a shallow clone mentions both fetch-depth and scope: all (#752)', async (t) => {
+  const source = makeDirtyBranch(t);
+  git(source, 'checkout', '-q', 'main');
+  commitFile(source, 'main-slop.js', 'try {\n  run();\n} catch (e) {}\n');
+  const work = makeTempDir(t, 'slop-check-shallow-752-');
+  git(work, 'clone', '-q', '--depth', '1', `file://${source}`, 'shallow');
+  const clone = join(work, 'shallow');
+  const event = {
+    ref: 'refs/heads/main',
+    before: 'deadbeef'.repeat(5),
+    after: git(clone, 'rev-parse', 'HEAD').trim(),
+    repository: { default_branch: 'main' },
+  };
+  const { env } = setup(t, { eventName: 'push', event, inputs: { 'INPUT_MAX-SCORE': '0', INPUT_COMMENT: 'false' } });
+  const { result, output } = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: clone }));
+  assert.deepEqual(result, { score: null, failed: true, exitCode: 2 });
+  assert.match(output, /::error::slop-check: .*fetch-depth: 0.*scope: all/);
+});
+
+test('force push of a feature branch still compares with the default branch and tag pushes stay unchanged (#752)', async (t) => {
+  const { repo, env } = setup(t, { eventName: 'push', inputs: { INPUT_COMMENT: 'false' } });
+  const after = git(repo, 'rev-parse', 'HEAD').trim();
+  writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({
+    ref: 'refs/heads/feature',
+    before: 'deadbeef'.repeat(5),
+    after,
+    repository: { default_branch: 'main' },
+  }));
+  const featureRun = await captureStdout(() => runAction({ env, fetchFn: fakeFetch([]).fetchFn, cwd: repo }));
+  assert.deepEqual(featureRun.result, { score: 25, failed: false });
+  assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /changes since main/);
+
+  const tagSetup = setup(t, { eventName: 'push', inputs: { INPUT_COMMENT: 'false' } });
+  git(tagSetup.repo, 'checkout', '-q', 'main');
+  writeFileSync(tagSetup.env.GITHUB_EVENT_PATH, JSON.stringify({
+    ref: 'refs/tags/v1.0.0',
+    before: '0'.repeat(40),
+    after: git(tagSetup.repo, 'rev-parse', 'HEAD').trim(),
+    repository: { default_branch: 'main' },
+  }));
+  const tagRun = await captureStdout(() => runAction({ env: tagSetup.env, fetchFn: fakeFetch([]).fetchFn, cwd: tagSetup.repo }));
+  assert.deepEqual(tagRun.result, { score: 0, failed: false });
+});

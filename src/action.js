@@ -108,6 +108,13 @@ function validDefaultBranch(event) {
     : null;
 }
 
+function isDefaultBranchPush(eventName, event) {
+  const defaultBranch = validDefaultBranch(event);
+  return eventName === 'push'
+    && defaultBranch !== null
+    && event.ref === `refs/heads/${defaultBranch}`;
+}
+
 function isNonDefaultBranchPush(eventName, event) {
   const defaultBranch = validDefaultBranch(event);
   return eventName === 'push'
@@ -154,17 +161,30 @@ function pickBase(eventName, event, root) {
   if (event.merge_group?.base_sha) {
     return { baseSha: event.merge_group.base_sha };
   }
-  if (eventName === 'push' && event.before && event.before !== ZERO_SHA) {
-    if (commitExists(root, event.before)) {
-      return { baseSha: event.before };
-    }
-    // The commit is missing. In a shallow clone that is the default checkout, and falling back
-    // to the default base would check nothing and pass with any max-score (#89). After a real
-    // force push on a full clone the commit is gone for another reason, and the default base is
-    // the right answer there.
-    if (isShallowRepository(root)) {
+  if (eventName === 'push') {
+    const defaultBranch = isDefaultBranchPush(eventName, event) ? validDefaultBranch(event) : null;
+    if (event.before && event.before !== ZERO_SHA) {
+      if (commitExists(root, event.before)) {
+        return { baseSha: event.before };
+      }
+      // The commit is missing. In a shallow clone that is the default checkout, and falling back
+      // to the default base would check nothing and pass with any max-score (#89). On the default
+      // branch itself there is no other base to fall back to (#752).
+      if (isShallowRepository(root)) {
+        const hint = defaultBranch
+          ? 'Use actions/checkout with fetch-depth: 0, or set scope: all to check every file.'
+          : 'Use actions/checkout with fetch-depth: 0.';
+        throw new SlopCheckError(`base commit ${event.before.slice(0, 7)} is not in this clone. ${hint}`);
+      }
+      if (defaultBranch) {
+        throw new SlopCheckError(
+          `base commit ${event.before.slice(0, 7)} is not in this clone, so this push to ${defaultBranch} cannot be diffed. `
+          + 'Set scope: all to check every file.',
+        );
+      }
+    } else if (defaultBranch) {
       throw new SlopCheckError(
-        `base commit ${event.before.slice(0, 7)} is not in this clone. Use actions/checkout with fetch-depth: 0.`,
+        `push to ${defaultBranch} has no start commit to compare with. Set scope: all to check every file.`,
       );
     }
   }

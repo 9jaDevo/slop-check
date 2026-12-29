@@ -177,7 +177,9 @@ commit. Links are omitted when `working-directory` is set.
 On `push`, a branch other than the default branch is compared with its merge base with
 the default branch, so every push scores the whole branch, not only the new commits.
 That needs the default branch in the checkout: use `actions/checkout` with
-`fetch-depth: 0`. A push to the default branch is compared with the commit before the push.
+`fetch-depth: 0`. A push to the default branch is compared with the commit before the push;
+on a first push or after a force push, when that commit is absent, the Action stops with
+exit 2 and asks for `scope: all` instead of passing with nothing checked.
 
 On a pull request, when the diff changes `.slopcheckrc.json` or a file it extends, the Action
 prints a warning and adds one line to the comment and job summary. The score and gates do not change.

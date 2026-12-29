@@ -53,6 +53,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- The Action fails with exit 2 on a first push or force push to the default branch when the start commit is missing.
+  It used to pass with nothing checked. Set `scope: all` to check every file
+  ([#790](https://github.com/tisankanj/slop-check/pull/790), [@j-w-i](https://github.com/j-w-i)).
 - `--format gitlab` keeps the fingerprint of a finding that only moves to another line. All fingerprints change once
   after this upgrade
   ([#789](https://github.com/tisankanj/slop-check/pull/789), [@omerdeb](https://github.com/omerdeb)).
