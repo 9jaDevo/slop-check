@@ -183,7 +183,8 @@ test('generated files are ignored by default', (t) => {
   assert.equal(isIgnored('src/api.generated.ts', config), true);
   // Toolchains commit these beside the code, so their lines are not a change anyone wrote (#40).
   const generated = [
-    'api/user.pb.go', 'api/user_pb2.py', 'api/user_pb2_grpc.py', 'lib/model.g.dart',
+    'api/user.pb.go', 'api/user_pb2.py', 'api/user_pb2_grpc.py', 'api/user_pb2.pyi',
+    'api/user_pb2_grpc.pyi', 'lib/model.g.dart',
     'lib/model.freezed.dart', 'lib/user.pb.dart', 'lib/user.pbenum.dart', 'lib/user.pbgrpc.dart',
     'lib/user.pbjson.dart',
   ];
