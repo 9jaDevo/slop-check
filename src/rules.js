@@ -339,12 +339,13 @@ const NARRATION = new RegExp(
 // Read whole lines in Markdown and commit messages. Both can start with
 // ordinary prose such as "Let me" or "I've added".
 const CHAT_REPLY = new RegExp(
-  String.raw`^(?:certainly!|absolutely!|sure(?:!|,)\s+here(?:[’']s|\s+is)\s+(?:a|the) commit message\b|sure! here\b|here(?:[’']s the|\s+is the|[’']s your) (?:updated|revised|complete|improved|polished) (?:version|readme|file|code|document|draft)\b|i hope this helps\b|let me know if you(?:[’']d| would) like (?:me to|any)\b|as an ai (?:language )?model\b)`,
+  String.raw`^(?:certainly!|absolutely!|sure! here\b|here(?:[’']s the|\s+is the|[’']s your) (?:updated|revised|complete|improved|polished) (?:version|readme|file|code|document|draft)\b|i hope this helps\b|let me know if you(?:[’']d| would) like (?:me to|any)\b|as an ai (?:language )?model\b)`,
   'i',
 );
 
-// The words end the line or lead to a colon, so `Here is the commit message parser` is prose.
-const COMMIT_MESSAGE_INTRO = /^(?:sure[,!]\s+)?here(?:[’']s| is) (?:the|a) commit message(?:\s*$|\b[^.:]*:)/i;
+// After `Sure,` it is always a reply. Without it, the words have to end the line or lead to a colon,
+// so `Here is the commit message parser` is prose.
+const COMMIT_MESSAGE_INTRO = /^(?:sure[,!]\s+here(?:[’']s| is) (?:the|a) commit message\b|here(?:[’']s| is) (?:the|a) commit message(?:\s*$|\b[^.:]*:))/i;
 
 const DISCLAIMERS = [
   /\bin a real(?:[- ]world)? (?:app|application|project|scenario|system|implementation)\b/i,

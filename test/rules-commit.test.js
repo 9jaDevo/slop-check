@@ -82,6 +82,7 @@ test('chat-reply-commit flags pasted replies on the subject and body lines', () 
     "Sure, here's a commit message for your changes:",
     'Sure! Here is the commit message:',
     "sure, here's the commit message:",
+    "Sure, here's a commit message that follows the convention",
   ]) {
     assert.deepEqual(ruleIds(line, DEFAULT_RULES), ['chat-reply-commit'], line);
   }
