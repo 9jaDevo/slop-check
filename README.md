@@ -882,7 +882,9 @@ line. The level is `error` for weight 5 and above, `warning` for 3 and above, el
 `high`, `medium` and `low`. Each rule links to its section in [docs/rules.md](docs/rules.md).
 
 Code scanning compares a pull request's alerts with the base branch's, so use the Action with `scope: all`, on
-pull requests and on pushes to the default branch:
+pull requests and on pushes to the default branch. Check out full history (`fetch-depth: 0`): with `scope: all`
+the Action still looks up the pull request's base SHA to detect changes to `.slopcheckrc.json`, and a depth-1
+checkout has no base history, so it warns that it cannot determine PR config changes and skips that notice.
 
 ```yaml
 name: slop-check
@@ -900,6 +902,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: tisankanj/slop-check@v1
         id: slop
         with:
@@ -913,7 +917,8 @@ jobs:
 ```
 
 `sarif-file` needs v1.8.0 or later; an older version ignores it and uploads nothing. The `if` uploads the report
-also when the score is above `max-score` and the Action fails the job.
+also when the score is above `max-score` and the Action fails the job. With the full checkout above, a pull
+request runs without the missing-history warning and still prints the notice when it changes the config.
 
 With an older version or on another CI system, run `npx @tisankan/slop-check --all --format sarif > slop-check.sarif`
 and upload that file. Without `--all`, slop-check finds no base branch in a one-commit checkout and the report
