@@ -2287,4 +2287,16 @@ describe('source-code-fence', () => {
       assert.deepEqual(checkFile({ path, lines: markerLines, markerLines, fenceKnown: true }, ALL_RULES), []);
     }
   });
+
+  test('flags leftover fences in HTML, Vue, Svelte and Astro files without waking other rules', () => {
+    const fence = '\x60\x60\x60';
+    assert.deepEqual(findings('page.html', [fence + 'html', '<p>Hello</p>', fence]), [1, 3]);
+    assert.deepEqual(findings('Card.vue', [fence + 'vue', '<template><p>Hi</p></template>', fence]), [1, 3]);
+    assert.deepEqual(findings('Card.svelte', [fence + 'svelte', '<p>Hi</p>', fence]), [1, 3]);
+    assert.deepEqual(findings('Page.astro', [fence + 'astro', '<p>Hi</p>', fence]), [1, 3]);
+    assert.deepEqual(findings('page.html', ['<pre>', fence + 'js', 'run();', fence, '</pre>']), []);
+    const allLines = [fence + 'html', 'debugger; // TODO', fence].map((text, index) => ({ number: index + 1, text }));
+    const result = checkFile({ path: 'page.html', lines: allLines, markerLines: allLines, fenceKnown: true }, new Set(['source-code-fence', 'debug-leftover', 'todo-comment']));
+    assert.deepEqual(result.map((f) => [f.rule, f.line]), [['source-code-fence', 1], ['source-code-fence', 3]]);
+  });
 });

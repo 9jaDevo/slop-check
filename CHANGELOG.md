@@ -73,7 +73,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 ### Fixed
 
 - `source-code-fence` also reads the first and last line of HTML, Vue, Svelte and Astro files, so a score can go up
-  ([#831](https://github.com/tisankanj/slop-check/pull/831), [@j-w-i](https://github.com/j-w-i)).
+  ([#831](https://github.com/tisankanj/slop-check/pull/831), [@j-w-i](https://github.com/j-w-i),
+  [#845](https://github.com/tisankanj/slop-check/pull/845), [@omerdeb](https://github.com/omerdeb)).
 - `placeholder-value` leaves a guard such as `if (secret === 'changeme')` alone. The same value in an assignment or a
   fallback is still flagged
   ([#839](https://github.com/tisankanj/slop-check/pull/839), [@DonFazen](https://github.com/DonFazen)).
