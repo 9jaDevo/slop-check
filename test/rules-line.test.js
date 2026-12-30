@@ -1124,6 +1124,27 @@ describe('placeholder-value', () => {
     assertClean('placeholder-value', 'deploy.sample.yml', 'token: <your-token>');
     assertClean('placeholder-value', 'a.js', 'const options = { password: changeme };');
   });
+  test('leaves a guard that compares with the placeholder alone (#645)', () => {
+    assertClean('placeholder-value', 'a.js', "if (secret === 'changeme') process.exit(1);");
+    assertClean('placeholder-value', 'a.js', "if (key !== 'your-api-key-here') start(key);");
+    assertClean('placeholder-value', 'a.js', "if ('changeme' == secret) process.exit(1);");
+    assertClean('placeholder-value', 'a.js', "const ready = header != 'Bearer YOUR_API_KEY';");
+    assertClean('placeholder-value', 'a.js', "if (key === 'changeme' || key === 'YOUR_API_KEY') stop();");
+    assertClean('placeholder-value', 'a.py', 'if SECRET_KEY == "changeme":');
+    assertClean('placeholder-value', 'a.py', 'if SECRET_KEY == b"changeme":');
+    assertClean('placeholder-value', 'a.sh', 'if [[ "$TOKEN" == "changeme" ]]; then exit 1; fi');
+
+    assertFlags('placeholder-value', 'a.js', "key = 'changeme';");
+    assertFlags('placeholder-value', 'a.js', "const key = input || 'changeme';");
+    assertFlags('placeholder-value', 'a.js', "const key = mode === 'dev' ? 'changeme' : input;");
+    // The line has a guard, but it also puts the placeholder in use.
+    assertFlags('placeholder-value', 'a.js', "if (key === '') key = 'changeme';");
+    assertFlags('placeholder-value', 'a.js', "if (key !== 'changeme') key = 'changeme';");
+    assertFlags('placeholder-value', 'a.js', "if (key === 'YOUR_API_KEY') key = 'YOUR_OTHER_KEY';");
+    // These equals signs belong to another string.
+    assertFlags('placeholder-value', 'a.js', "const auth = 'dXNlcg==' + YOUR_API_KEY;");
+    assertFlags('placeholder-value', 'a.js', "const url = '?mode==YOUR_API_KEY';");
+  });
   test('leaves names that only contain YOUR_ in the middle alone (#459)', () => {
     assertClean('placeholder-value', 'a.js', 'const title = t("CHANGE_YOUR_PASSWORD");');
     assertClean('placeholder-value', 'a.js', 'const url = routes.RESET_YOUR_PASSWORD;');

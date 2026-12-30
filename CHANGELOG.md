@@ -65,6 +65,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `placeholder-value` leaves a guard such as `if (secret === 'changeme')` alone. The same value in an assignment or a
+  fallback is still flagged
+  ([#839](https://github.com/tisankanj/slop-check/pull/839), [@DonFazen](https://github.com/DonFazen)).
 - `--format junit` puts all findings of a file or commit in one `<failure>`, so Jenkins shows them all
   ([#837](https://github.com/tisankanj/slop-check/pull/837), [@ccsdsg2001](https://github.com/ccsdsg2001)).
 - `debug-leftover` skips a print inside a multi-line string in Kotlin, Java, Go and PowerShell. A print after the
