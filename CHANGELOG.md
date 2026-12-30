@@ -65,6 +65,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- A shell `$'...'` string with `\'` in it no longer hides the comments after it, so a score can go up
+  ([#829](https://github.com/tisankanj/slop-check/pull/829), [@handcraftedbygod](https://github.com/handcraftedbygod)).
 - SARIF reports hold the explanation and the examples of each rule, the same text as `--explain`
   ([#828](https://github.com/tisankanj/slop-check/pull/828), [@SuNeK9](https://github.com/SuNeK9)).
 - `secret-fallback` flags a fallback that a formatter wrapped onto the next line, so a score can go up
