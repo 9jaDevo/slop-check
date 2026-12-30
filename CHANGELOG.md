@@ -7,7 +7,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
-- The Action accepts `stats: true` to show findings by rule and file in the log, summary and PR comment, without changing annotations, outputs or gates ([@9jaDevo](https://github.com/9jaDevo)).
+- The Action accepts `stats: true` to show findings by rule and file in the log, summary and PR comment, without changing annotations, outputs or gates
+  ([#866](https://github.com/tisankanj/slop-check/pull/866), [@9jaDevo](https://github.com/9jaDevo)).
 
 - New rule `model-control-tag` flags a line that is only a model control tag, such as `</thinking>` or `<|im_end|>`, so
   a score can go up. Strings, docstrings, code fences and paired `<thinking>` tags stay quiet
