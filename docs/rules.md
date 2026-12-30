@@ -516,6 +516,24 @@ const user = cache.get(id);
 const user = cache.get(id);
 ```
 
+## pointer-comment
+
+Medium. On by default.
+
+Catches comments that start with a pointer arrow or pointing hand (`<-`, `<--`, `←` or `👈`) followed by an edit marker word (`add`, `added`, `new`, `change`, `changed`, `fix`, `fixed`, `update`, `updated` or `modified`, in any case).
+
+Why: chat answers often point at the changed line with an arrow such as `// <-- add this line`. Once the line is in the codebase, that marker is noise.
+
+```js
+// Bad
+app.use(cors()); // <-- add this line
+
+// Good
+app.use(cors());
+```
+
+Not flagged: arrows used for data flow or direction, such as `// request <- response` or `# <- moves the cursor left`.
+
 ## narration-comment
 
 Medium. On by default.
