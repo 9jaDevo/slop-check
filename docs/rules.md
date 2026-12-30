@@ -213,7 +213,7 @@ Good: const a = 2;
 
 High. On by default. Skips fixtures. Checks only added lines that are the first or last
 non-blank line in a code file, when the whole file is known. With `--stdin` the rule stays
-quiet, and in HTML, Vue, Svelte and Astro files it does not read the markup.
+quiet.
 
 Why: a pasted Markdown backtick fence makes source code invalid. Remove the fence
 rather than the code inside it. Fences inside strings and docstrings elsewhere
