@@ -10,6 +10,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 - New rule `pointer-comment` flags a comment such as `// <-- add this line`, where an arrow or pointing hand marks an
   edit, so a score can go up
   ([#838](https://github.com/tisankanj/slop-check/pull/838), [@j-w-i](https://github.com/j-w-i)).
+- Markdown cells in Jupyter notebooks get the same checks as Markdown files, so a score can go up. A branch check
+  reads only cells whose type or source changed
+  ([#832](https://github.com/tisankanj/slop-check/pull/832), [@SatyaA27](https://github.com/SatyaA27)).
 - New option `--ignore-whitespace` skips whitespace-only edits in branch, range and staged checks
   ([#841](https://github.com/tisankanj/slop-check/pull/841), [@aprasad-atlassian](https://github.com/aprasad-atlassian)).
 - `placeholder-code` flags Rust `todo!()` calls outside test code, so a score can go up

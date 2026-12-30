@@ -196,7 +196,7 @@ test('all mode checks notebook code cells and reports one-based cell/line locati
   }));
   const result = runCheck({ cwd: dir, mode: 'all', paths: ['example.ipynb'], notebooks: true });
   assert.equal(result.files, 1);
-  assert.equal(result.addedLines, 10);
+  assert.equal(result.addedLines, 15);
   const json = JSON.parse(formatJson(result));
   const locations = json.findings.map(({ file, cell, line, rule }) => [file, cell, line, rule]);
   const sameRules = runCheck({ cwd: dir, mode: 'all', paths: ['same.py'] }).findings;
@@ -277,6 +277,39 @@ test('staged notebook deletion-only edits still check the whole index copy', (t)
 
 const cellPlaces = (result) => result.findings.map(({ file, cell, line, rule }) => [file, cell, line, rule]);
 
+test('notebook Markdown uses the same rules and fences as a Markdown file', (t) => {
+  const dir = makeRepo(t);
+  const source = ['I hope this helps!\n', ':contentReference[oaicite:2]\n', '```\n', 'I hope this helps!\n', '# slop-check-ignore-file\n', '```'];
+  commitFile(dir, 'notes.md', source.join(''));
+  commitFile(dir, 'notes.ipynb', JSON.stringify({ cells: [
+    { cell_type: 'raw', source },
+    { cell_type: 'markdown', source, attachments: { image: { 'image/png': source } } },
+    { cell_type: 'code', source: 'x = 1', outputs: [{ text: source }] },
+    { cell_type: 'markdown', source: 'I hope this helps!' },
+  ] }));
+  const check = (path) => runCheck({ cwd: dir, mode: 'all', paths: [path], notebooks: true });
+  const sameRules = check('notes.md').findings.map(({ line, rule }) => [line, rule]);
+  assert.deepEqual(sameRules, [[1, 'chat-reply-markdown'], [2, 'chat-citation']]);
+  assert.deepEqual(cellPlaces(check('notes.ipynb')), [
+    ...sameRules.map(([line, rule]) => ['notes.ipynb', 2, line, rule]),
+    ['notes.ipynb', 4, 1, 'chat-reply-markdown'],
+  ]);
+});
+
+test('branch mode compares notebook cells by type and source, even when reordered', (t) => {
+  const dir = makeRepo(t);
+  const text = (source) => ({ cell_type: 'markdown', source });
+  const reply = 'I hope this helps!';
+  const save = (...cells) => commitFile(dir, 'notes.ipynb', JSON.stringify({ cells }));
+  save(text(reply), { cell_type: 'code', source: reply }, text('Intro'));
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  save(text('Intro'), text(reply), text(reply), text('New\nI hope this helps!'));
+  const result = runCheck({ cwd: dir, mode: 'branch', ref: 'main', notebooks: true });
+  assert.deepEqual(cellPlaces(result), [
+    ['notes.ipynb', 3, 1, 'chat-reply-markdown'], ['notes.ipynb', 4, 2, 'chat-reply-markdown'],
+  ]);
+});
+
 test('branch mode checks only the notebook code cells whose source changed', (t) => {
   const dir = makeRepo(t);
   const code = (source, run = 1) => ({ cell_type: 'code', execution_count: run, source, outputs: [{ text: `run ${run}` }] });
@@ -286,8 +319,8 @@ test('branch mode checks only the notebook code cells whose source changed', (t)
   commitFile(dir, 'old.ipynb', notebook(text('Intro'), code('print("here")'), code('x = 1')));
   git(dir, 'checkout', '-q', '-b', 'feature');
 
-  // Outputs, execution counts and Markdown change, and a cell moves.
-  commitFile(dir, 'old.ipynb', notebook(code('x = 1', 7), text('New intro'), code('print("here")', 8)));
+  // Outputs and execution counts change, and a cell moves.
+  commitFile(dir, 'old.ipynb', notebook(code('x = 1', 7), text('Intro'), code('print("here")', 8)));
   const untouched = branch();
   assert.deepEqual([untouched.findings, untouched.files, untouched.addedLines], [[], 0, 0]);
 

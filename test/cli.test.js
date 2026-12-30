@@ -2000,7 +2000,7 @@ test('--print-config names the first reason a file is not checked (#385)', (t) =
     'binary.js': 'a\0b',
     'a.log.js': 'run();\n',
     'kept.log.js': 'run();\n',
-    'code.ipynb': JSON.stringify({ cells: [{ cell_type: 'markdown', source: 'text' }] }),
+    'code.ipynb': JSON.stringify({ cells: [{ cell_type: 'raw', source: 'text' }] }),
     'picture.png': 'x',
   };
   for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
@@ -2021,7 +2021,7 @@ test('--print-config names the first reason a file is not checked (#385)', (t) =
     'vendored.js': 'linguist-vendored in the Git attributes',
     'made.js': 'it has a generated-code header',
     'off.js': 'slop-check-ignore-file in the file',
-    'code.ipynb': 'the notebook has no code cells',
+    'code.ipynb': 'the notebook has no code or Markdown cells',
   };
   for (const [path, reason] of Object.entries(expected)) {
     assert.equal(reasonFor(path), `${path} is not checked: ${reason}`);
@@ -2056,6 +2056,13 @@ test('--print-config lists each rule with the setting that decides it (#385)', (
 
   writeFileSync(join(dir, 'n.ipynb'), JSON.stringify({ cells: [{ cell_type: 'code', source: 'x = 1' }] }));
   assert.match(run(dir, ['--print-config', 'n.ipynb']).stdout, /^n\.ipynb is checked as py\n/);
+  const prose = { cell_type: 'markdown', source: 'text' };
+  writeFileSync(join(dir, 'n.ipynb'), JSON.stringify({ cells: [prose] }));
+  assert.match(run(dir, ['--print-config', 'n.ipynb']).stdout, /^n\.ipynb is checked as md\n/);
+  writeFileSync(join(dir, 'n.ipynb'), JSON.stringify({ cells: [prose, { cell_type: 'code', source: 'x = 1' }] }));
+  const mixed = run(dir, ['--print-config', 'n.ipynb']).stdout;
+  assert.match(mixed, /^n\.ipynb is checked as py, md\n/);
+  assert.doesNotMatch(mixed, /chat-reply-markdown .*does not run/);
   // The first cell can be in another language than the notebook.
   writeFileSync(join(dir, 'n.ipynb'), JSON.stringify({ cells: ['%%bash\nls', 'x = 1'].map((source) => ({ cell_type: 'code', source })) }));
   assert.match(run(dir, ['--print-config', 'n.ipynb']).stdout, /^n\.ipynb is checked as py\n/);

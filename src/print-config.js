@@ -91,8 +91,8 @@ function contentReason(root, path, lines) {
   return isGeneratedFile(path, lines) ? 'it has a generated-code header' : null;
 }
 
-// `rulePath` names the language of a notebook's cells. The settings match the path of the notebook.
-function ruleRows(path, rulePath, config, ignoredByMarker, firstLine = '') {
+// `rulePaths` names the languages of a notebook's cells. The settings match the path of the notebook.
+function ruleRows(path, rulePaths, config, ignoredByMarker, firstLine = '') {
   const settings = ruleSettings(config, path);
   return allRules(config).map((rule) => {
     const { value, from } = settings.get(rule.id);
@@ -101,7 +101,7 @@ function ruleRows(path, rulePath, config, ignoredByMarker, firstLine = '') {
       notes.push('slop-check-ignore-file in the file hides it');
     } else if (value !== 'off' && rule.scope === 'commit') {
       notes.push('reads commit messages only');
-    } else if (value !== 'off' && !ruleRunsOn(rule, rulePath, firstLine)) {
+    } else if (value !== 'off' && !rulePaths.some((rulePath) => ruleRunsOn(rule, rulePath, firstLine))) {
       notes.push('does not run on this kind of file');
     }
     return `${value.padEnd(5)}${rule.id.padEnd(24)}${notes.filter(Boolean).join('; ')}`.trimEnd();
@@ -145,15 +145,18 @@ export function describeFile(root, path, config) {
   // The code cells of a notebook are checked as files of the notebook's language.
   const isNotebook = getExtension(path) === 'ipynb';
   // A notebook that is not there yet is read as Python, the language of one that names none.
-  let cellPath = isNotebook ? `${path}.py` : path;
+  const cellPath = isNotebook ? `${path}.py` : path;
   let parts = [{ path: cellPath, lines }];
+  let rulePaths = [cellPath];
   if (exists && isNotebook) {
     const notebook = readNotebook(path, lines);
     if (notebook.warning) {
       return notChecked(notebook.warning.slice(`${path}: `.length));
     }
     parts = notebook.files;
-    cellPath = notebook.path;
+    rulePaths = parts.some((part) => part.type === 'code') ? [notebook.path] : [];
+    const markdown = parts.find((part) => part.type === 'markdown');
+    if (markdown) rulePaths.push(markdown.path);
   }
   const knownRuleIds = knownIdsFor(customRulesOf(config));
   const ignored = ignoredRulesForFile(parts.flatMap((part) => markerContext(part.path, part.lines, true).lines), knownRuleIds);
@@ -161,8 +164,9 @@ export function describeFile(root, path, config) {
     return notChecked('slop-check-ignore-file in the file');
   }
   if (parts.length === 0) {
-    return notChecked('the notebook has no code cells');
+    return notChecked('the notebook has no code or Markdown cells');
   }
-  const heading = `${path} is checked as ${getRuleExtension(cellPath, firstLine) || 'dockerfile'}${exists ? '' : ' (there is no such file, so only its path was read)'}`;
-  return `${[heading, ...ruleRows(path, cellPath, config, ignored, firstLine)].join('\n')}\n`;
+  const languages = rulePaths.map((name) => getRuleExtension(name, firstLine) || 'dockerfile');
+  const heading = `${path} is checked as ${languages.join(', ')}${exists ? '' : ' (there is no such file, so only its path was read)'}`;
+  return `${[heading, ...ruleRows(path, rulePaths, config, ignored, firstLine)].join('\n')}\n`;
 }
