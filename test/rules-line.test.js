@@ -116,6 +116,23 @@ describe('placeholder-code', () => {
     assertClean('placeholder-code', 'a.js', '// [existing users] are migrated in step 2');
     assertClean('placeholder-code', 'a.js', '// Rest of the request stays the same size, see #12');
   });
+  test('flags Rust todo! calls outside test code (#660)', () => {
+    const path = 'src/cart.rs';
+    assertFlags('placeholder-code', path, '    todo!()');
+    assertFlags('placeholder-code', path, 'fn load() -> Cart { todo!("load cart") }');
+    assertFlags('placeholder-code', path, 'let item = std::todo! ();');
+    for (const line of [
+      'unimplemented!()', 'my_todo!()', 'macro_rules! todo { () => {} }',
+      '/// Example: todo!()', 'let x = 1; // todo!()', 'let x = 1; /* todo!() */',
+      'let message = "todo!()";', 'let example = r#"todo!("x")"#;',
+    ]) {
+      assertClean('placeholder-code', path, line);
+    }
+    assertClean('placeholder-code', 'tests/cart.rs', 'todo!()');
+    assertClean('placeholder-code', 'src/cart.js', 'todo!()');
+    const lines = ['#[cfg(test)]', 'mod tests {', '    fn fake() { todo!() }', '}'];
+    assert.deepEqual(ruleIds(path, lines, new Set(['placeholder-code'])), []);
+  });
   test('flags Kotlin TODO() and C# NotImplementedException stubs (#188)', () => {
     assertFlags('placeholder-code', 'src/Cart.kt', 'override fun load(): Cart = TODO("Not yet implemented")');
     assertFlags('placeholder-code', 'src/Cart.kt', '    TODO()');

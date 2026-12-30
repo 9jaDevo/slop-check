@@ -211,6 +211,7 @@ const KOTLIN_TODO_CALL = /(?<!\b(?:fun|class|object|interface|typealias)\s+)(?<!
 const PLACEHOLDER_STUB_BY_EXTENSION = {
   kt: KOTLIN_TODO_CALL,
   kts: KOTLIN_TODO_CALL,
+  rs: /(?<!\p{ID_Continue})todo\s*!\s*\(/u,
   cs: /\bthrow\s+new\s+(?:(?:global::)?System\.)?NotImplementedException\s*\(/,
 };
 
