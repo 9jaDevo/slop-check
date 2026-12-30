@@ -65,6 +65,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `debug-leftover` no longer flags a print inside a multi-line string in Kotlin, Java, Go or PowerShell, such as a usage
+  example, so a score can go up. A print after the closing quotes is still flagged.
 - `narration-comment` also flags chat text after a `Note:` label, so a score can go up. A human note after the label
   stays clean
   ([#822](https://github.com/tisankanj/slop-check/pull/822), [@jay23606](https://github.com/jay23606)).

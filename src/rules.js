@@ -267,6 +267,23 @@ const DEBUG_OUTPUT_TEXT = [
   DEBUG_CONSOLE_LOG,
 ];
 
+// The text that closes a multi-line string, for the languages where string state is tracked
+// but the string is not blanked. A PowerShell here-string closes with `"@` at the start of a line.
+const MULTILINE_STRING_CLOSERS = {
+  kt: /"""/,
+  kts: /"""/,
+  java: /"""/,
+  go: /`/,
+  ps1: /^["']@/,
+  psm1: /^["']@/,
+};
+
+// The code after the closing quotes of a multi-line string, or null when the string goes on.
+function textAfterMultilineString(text, extension) {
+  const match = MULTILINE_STRING_CLOSERS[extension].exec(text);
+  return match ? text.slice(match.index + match[0].length) : null;
+}
+
 const POWERSHELL_DEBUGGER = /(?:^|[;|{])\s*(?:Wait-Debugger|Set-PSBreakpoint)(?=\s|[;|}]|$)/i;
 const DEBUG_BY_EXTENSION = {
   cs: /\bDebugger\.(?:Break|Launch)\s*\(\s*\)/,
@@ -1654,9 +1671,18 @@ export const RULES = [
     message: 'Debug output left behind.',
     // An example prints to show its output, so its `console.log` is the point (#73).
     appliesTo: (file) => hasCatchAndDebugRules(file) && !file.isTest && !file.isExample && !isScriptFile(file),
-    check: (ctx) => {
-      if (ctx.isCommentLine || ctx.isStringLine) {
+    check: (rawCtx) => {
+      if (rawCtx.isCommentLine || rawCtx.isStringLine) {
         return false;
+      }
+      let ctx = rawCtx;
+      // A line that starts inside a string only runs what follows its closing quotes (#699).
+      if (ctx.startsInString && MULTILINE_STRING_CLOSERS[ctx.file.extension]) {
+        const tail = textAfterMultilineString(ctx.text, ctx.file.extension);
+        if (tail === null) {
+          return false;
+        }
+        ctx = { ...ctx, text: tail, code: undefined, startsInString: false };
       }
       if (matchesAny(ctx.text, DEBUG_OUTPUT_TEXT)) {
         return true;

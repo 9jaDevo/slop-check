@@ -1826,3 +1826,20 @@ test('empty-catch recognizes broad names in Python exception tuples', () => {
   assert.ok(!flags('except (MyException, pkg.Exception): pass'));
   assert.ok(!flags('except (KeyError, Exception):', '    raise'));
 });
+
+describe('debug-leftover in multiline strings (#699)', () => {
+  test('does not flag a print inside a Kotlin, Java, Go or PowerShell multi-line string, but flags one after the closing quotes', () => {
+    const cases = [
+      ['A.java', ['String usage = """', '    System.out.println("here");', '    """;']],
+      ['a.go', ['const usage = `', 'fmt.Println("here")', '`']],
+      ['a.kt', ['val usage = """', 'print("here")', '"""']],
+      ['a.ps1', ['$usage = @"', 'Write-Host "here"', '"@']],
+      ['a.kt', ['val usage = """', 'print("here")"""; print("here")']],
+    ];
+    for (const [path, texts] of cases) {
+      const lines = texts.map((text, i) => ({ number: i + 1, text }));
+      const found = checkFile({ path, lines }, new Set(['debug-leftover'])).map((finding) => finding.line);
+      assert.deepEqual(found, path === 'a.kt' && texts.length === 2 ? [2] : [], path);
+    }
+  });
+});
