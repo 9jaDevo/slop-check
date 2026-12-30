@@ -65,6 +65,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- C and C++ digit separators such as `10'000` no longer hide the comment after them, so a score can go up
+  ([#830](https://github.com/tisankanj/slop-check/pull/830), [@Brax99](https://github.com/Brax99)).
 - A shell `$'...'` string with `\'` in it no longer hides the comments after it, so a score can go up
   ([#829](https://github.com/tisankanj/slop-check/pull/829), [@handcraftedbygod](https://github.com/handcraftedbygod)).
 - SARIF reports hold the explanation and the examples of each rule, the same text as `--explain`

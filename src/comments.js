@@ -122,6 +122,18 @@ const CHAR_LITERAL = /^'(?:\\[^']+|[^\\'])'/u;
 function isQuoteInName(text, index) {
   return /\w/.test(text[index - 1] || '') || !CHAR_LITERAL.test(text.slice(index, index + 12));
 }
+const C_FAMILY_EXTENSIONS = new Set(['c', 'h', 'cc', 'cpp', 'cxx', 'hh', 'hpp', 'hxx']);
+
+// In 0xAB'CD'EF each group belongs to the same number. A prefix like u8 in u8'a' does not.
+function isDigitSeparator(text, index, previous) {
+  if (!/[0-9a-f]/i.test(text[index - 1] || '') || !/[0-9a-f]/i.test(text[index + 1] || '')) {
+    return false;
+  }
+  let start = index - 1;
+  while (start > 0 && /\w/.test(text[start - 1])) start -= 1;
+  return start - 1 === previous || /\d/.test(text[start]);
+}
+
 const JSX_EXTENSIONS = new Set(['jsx', 'tsx']);
 const REGEX_PREFIX_KEYWORDS = new Set([
   'return',
@@ -659,6 +671,7 @@ function findInlineMarker(text, marker, extension, state, code) {
   // can start another expression before the outer one ends.
   const interpolation = state?.interpolation;
   let continuedQuote = false;
+  let lastSeparator = null;
   // A `[[` inside a Lua `--[==[` comment opens no string.
   let luaCommentEnd = 0;
   if (state?.luaComment) {
@@ -759,6 +772,11 @@ function findInlineMarker(text, marker, extension, state, code) {
 
     // CMake has only `"` strings.
     if (QUOTES.includes(char) && (extension !== 'cmake' || char === '"')) {
+      if (char === "'" && C_FAMILY_EXTENSIONS.has(extension) && isDigitSeparator(text, i, lastSeparator)) {
+        lastSeparator = i;
+        code?.push(char);
+        continue;
+      }
       code?.push('""');
       if (char === "'" && extension === 'rs' && isRustLifetime(text, i)) {
         continue;
