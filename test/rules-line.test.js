@@ -2007,6 +2007,9 @@ describe('secret-fallback', () => {
     assert.ok(!flags(['const k = process.env.API_TOKEN ||', '  "changeme";']), 'a wrapped placeholder');
     // The read itself must be code.
     assert.ok(!flags(['const k = 1; // process.env.API_TOKEN ||', '  "dev";']), 'a read in a comment');
+    // The operator must belong to the secret.
+    assert.ok(!flags(['log(process.env.API_TOKEN, name ||', '  "anonymous");']), 'a fallback of another value');
+    assert.ok(flags(['const k = (process.env.API_TOKEN as string) ||', '  "dev";']), 'a cast before the operator');
   });
 
   test('flags the other spellings of a fallback', () => {

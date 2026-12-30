@@ -734,13 +734,9 @@ const DESTRUCTURED_SECRET_BINDING = new RegExp(
 );
 // Most lines do not read the environment. This check first keeps the rule fast.
 const READS_ENVIRONMENT = /(?:process|Bun|import\.meta|Deno)\??\.env|environ|getenv|ENV|\b(?:env(?:\.str)?|config)\(/;
-// A formatter can wrap a fallback onto the next line, with the operator that
-// joins them at the end of this line or at the start of the next one (#734).
-const WRAPPED_FALLBACK_OPERATOR = /(?:\|\||\?\?)=?\s*$/;
-const LEADING_FALLBACK_OPERATOR = /^\s*(?:\|\||\?\?)=?\s*/;
-const NEXT_LINE_FALLBACK = new RegExp(`^\\s*(?:(?:\\|\\||\\?\\?)=?\\s*)?${NON_EMPTY_STRING}`);
-const ENV_SECRET_ANYWHERE = new RegExp(JS_ENV_SECRET, 'g');
-const ENV_SECRET_AT_END = new RegExp(`${JS_ENV_SECRET}\\)?\\s*$`);
+// A formatter can break a fallback before or after its operator (#734).
+const ENDS_WITH_FALLBACK_OPERATOR = /(?:\|\||\?\?)=?\s*$/;
+const STARTS_WITH_FALLBACK_OPERATOR = /^\s*(?:\|\||\?\?)/;
 const SECRET_FALLBACK_EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'vue', 'svelte', 'astro', 'erb', 'ejs', 'py', 'rb'];
 
 // False when `index` is in a comment or in the text of a string, so a message that only names the
@@ -955,28 +951,20 @@ function hasSecretFallback(ctx) {
   return (isJs && hasDestructuredSecretFallback(ctx.text, ctx.startsInString)) || isWrappedSecretFallback(ctx);
 }
 
-// isWrappedSecretFallback reports whether the fallback of a secret read from the
-// environment sits on the next added line, where a formatter put it (#734). The
-// operator ends this line, or it starts the next one.
+// True when a formatter put the fallback of a secret on the next line. The two lines are read as
+// one, so the same patterns decide.
 function isWrappedSecretFallback(ctx) {
-  if (!ctx.next || !JAVASCRIPT_EXTENSIONS.includes(ctx.file.extension)) {
+  if (!ctx.next || !JAVASCRIPT_EXTENSIONS.includes(ctx.blockExtension || ctx.file.extension)) {
     return false;
   }
-  const isCodeAt = createCodeReader(ctx.text, '//', ctx.startsInString);
-  let readsEnv = false;
-  for (const match of ctx.text.matchAll(ENV_SECRET_ANYWHERE)) {
-    if (isCodeAt(match.index)) {
-      readsEnv = true;
-      break;
-    }
-  }
-  if (!readsEnv) {
+  if (!ENDS_WITH_FALLBACK_OPERATOR.test(ctx.text) && !STARTS_WITH_FALLBACK_OPERATOR.test(ctx.next.text)) {
     return false;
   }
-  if (WRAPPED_FALLBACK_OPERATOR.test(ctx.text)) {
-    return NEXT_LINE_FALLBACK.test(ctx.next.text);
-  }
-  return LEADING_FALLBACK_OPERATOR.test(ctx.next.text) && ENV_SECRET_AT_END.test(ctx.text);
+  const joined = `${ctx.text} ${ctx.next.text}`;
+  const isCodeAt = createCodeReader(joined, '//', ctx.startsInString);
+  return SECRET_FALLBACKS.some((pattern) => [...joined.matchAll(pattern)].some((match) => (
+    match.index < ctx.text.length && match.index + match[0].length > ctx.text.length && isCodeAt(match.index)
+  )));
 }
 
 // Text symbols count only when explicitly followed by the emoji variation selector.
@@ -2130,12 +2118,8 @@ export const RULES = [
       if (ctx.isCommentLine || !hasSecretFallback(ctx)) {
         return false;
       }
-      // A wrapped fallback is judged by its own line, so a wrapped placeholder
-      // stays clean (#734).
-      if (isPlaceholderValue(ctx.text)) {
-        return false;
-      }
-      return !(isWrappedSecretFallback(ctx) && isPlaceholderValue(ctx.next.text));
+      // `placeholder-value` reports a template value, also one that sits on the next line.
+      return !isPlaceholderValue(ctx.text) && !(isWrappedSecretFallback(ctx) && isPlaceholderValue(ctx.next.text));
     },
   },
   {
