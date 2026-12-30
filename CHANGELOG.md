@@ -66,7 +66,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 ### Fixed
 
 - `placeholder-code` now catches Rust `todo!()` calls outside test code
-  ([#660](https://github.com/tisankanj/slop-check/issues/660), [@aprasad-atlassian](https://github.com/aprasad-atlassian)).
+  ([#840](https://github.com/tisankanj/slop-check/pull/840), [@aprasad-atlassian](https://github.com/aprasad-atlassian)).
 
 - `narration-comment` also flags chat text after a `Note:` label, so a score can go up. A human note after the label
   stays clean
