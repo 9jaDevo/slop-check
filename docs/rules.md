@@ -673,6 +673,10 @@ In code, catches values like `your-api-key-here`, `YOUR_API_KEY`,
 verb such as `CHANGE`, `RESET`, `CONFIRM` or `VERIFY` comes before `YOUR_`, as in
 `CHANGE_YOUR_PASSWORD`, is a translation key and is left alone.
 
+A guard that compares with the placeholder is left alone, as in
+`if (secret === 'changeme') process.exit(1);`. This covers `==`, `===`, `!=` and `!==` on
+either side. The same value in an assignment or a fallback is still flagged.
+
 In YAML (`.yml`, `.yaml`), also catches unquoted whole mapping values such as
 `password: changeme` or `token: <your-token>`, with or without a trailing comment.
 A longer value, such as `description: changeme is the old default`, stays quiet.

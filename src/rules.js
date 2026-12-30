@@ -369,14 +369,14 @@ const NOTE_START = String.raw`(?:(?:@?[a-z]+(?: ?[([][^)\]]*[)\]])?:|@[a-z]+|(?:
 const TEST_DISCLAIMERS = [new RegExp(String.raw`^[\s!*([-]*${NOTE_START}{0,3}this is a (?:mock|placeholder)\b`, 'i')];
 
 const PLACEHOLDER_VALUES = [
-  /your[-_ ]?(?:api[-_ ]?key|secret|token|password)[-_ ]?here/i,
-  /(?<![A-Za-z0-9])(?:INSERT|ENTER|PUT|ADD)[-_][A-Z_-]*(?:KEY|TOKEN|SECRET|PASSWORD)[-_]HERE(?![A-Za-z0-9_])/,
+  /your[-_ ]?(?:api[-_ ]?key|secret|token|password)[-_ ]?here/gi,
+  /(?<![A-Za-z0-9])(?:INSERT|ENTER|PUT|ADD)[-_][A-Z_-]*(?:KEY|TOKEN|SECRET|PASSWORD)[-_]HERE(?![A-Za-z0-9_])/g,
   // A verb a screen uses before YOUR_ makes a translation key such as `CHANGE_YOUR_PASSWORD`, not
   // a blank (#459). `sk_live_YOUR_KEY` and `PASTE_YOUR_TOKEN` are still blanks.
-  /(?<![A-Za-z0-9])(?<!(?:CHANGE|CHECK|CHOOSE|CONFIRM|CREATE|DELETE|EDIT|FORGET|FORGOT|LOST|MANAGE|RECOVER|REMOVE|RESET|SAVE|SELECT|SHARE|SHOW|UPDATE|VERIFY|VIEW)[-_])YOUR[-_][A-Z_-]*(?:KEY|TOKEN|SECRET|PASSWORD|ID|URL)(?:[-_]HERE)?(?![A-Za-z0-9_])/,
-  /(['"`])<your[-_ ][^>]+>\1/i,
-  /\bREPLACE_ME\b/,
-  /(['"`])changeme\1/i,
+  /(?<![A-Za-z0-9])(?<!(?:CHANGE|CHECK|CHOOSE|CONFIRM|CREATE|DELETE|EDIT|FORGET|FORGOT|LOST|MANAGE|RECOVER|REMOVE|RESET|SAVE|SELECT|SHARE|SHOW|UPDATE|VERIFY|VIEW)[-_])YOUR[-_][A-Z_-]*(?:KEY|TOKEN|SECRET|PASSWORD|ID|URL)(?:[-_]HERE)?(?![A-Za-z0-9_])/g,
+  /(['"`])<your[-_ ][^>]+>\1/gi,
+  /\bREPLACE_ME\b/g,
+  /(['"`])changeme\1/gi,
 ];
 
 // YAML plain mapping values need neither quotes nor an equals sign. The whole scalar must match;
@@ -436,16 +436,33 @@ function isMarkdownPlaceholderValue(text) {
   return false;
 }
 
+// `if (secret === 'changeme')` rejects the template value, so it is a guard and not a blank (#645).
+const COMPARED_BEFORE = /[=!]==?\s*[A-Za-z]{0,2}$/;
+const COMPARED_AFTER = /^\s*[=!]==?/;
+
+// The comparison sits next to the whole string, not next to the words found inside it.
+function isCompared(text, match) {
+  let start = match.index;
+  let end = start + match[0].length;
+  for (const quoted of text.matchAll(QUOTED)) {
+    const quotedEnd = quoted.index + quoted[0].length;
+    if (quoted.index <= start && quotedEnd >= end) {
+      start = quoted.index;
+      end = quotedEnd;
+      break;
+    }
+  }
+  return COMPARED_BEFORE.test(text.slice(0, start)) || COMPARED_AFTER.test(text.slice(end));
+}
+
 function isPlaceholderValue(text) {
   for (const pattern of PLACEHOLDER_VALUES) {
-    const match = pattern.exec(text);
-    if (match === null) {
-      continue;
-    }
-    const before = text.slice(0, match.index);
-    const inSentence = match[0].includes(' ') && !ASSIGNED.test(before) && PROSE_BEFORE.test(before);
-    if (!inSentence) {
-      return true;
+    for (const match of text.matchAll(pattern)) {
+      const before = text.slice(0, match.index);
+      const inSentence = match[0].includes(' ') && !ASSIGNED.test(before) && PROSE_BEFORE.test(before);
+      if (!inSentence && !isCompared(text, match)) {
+        return true;
+      }
     }
   }
   return false;
