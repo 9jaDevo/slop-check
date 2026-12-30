@@ -1,7 +1,21 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
-import { findRepoRoot, SlopCheckError } from './git.js';
+import { readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { isAbsolute, normalize, relative, resolve, sep } from 'node:path';
+import { SlopCheckError } from './git.js';
+
+const HEX64 = /^[a-f0-9]{64}$/;
+
+export function baselineKey(rule, text) {
+  return createHash('sha256').update(JSON.stringify([rule, text.trim()])).digest('hex');
+}
+
+// Non-enumerable so --json and the Node API keep the same shape while rename matching can read it.
+export function attachBaselineKey(finding, key) {
+  if (typeof key === 'string') {
+    Object.defineProperty(finding, 'baselineKey', { value: key, enumerable: false });
+  }
+  return finding;
+}
 
 export function isBaselinePath(file) {
   if (typeof file !== 'string' || !file.trim() || isAbsolute(file)) return false;
@@ -27,18 +41,12 @@ export function openRepoBaseline(root, file) {
   return openBaseline({ cwd: root, mode: 'all', baseline: path });
 }
 
-function fingerprint(rule, file, text) {
-  // Keep source text out of the file and leave line numbers free to change.
-  return createHash('sha256').update(JSON.stringify([rule, file, text.trim()])).digest('hex');
-}
-
-function isFindingId(id) {
-  return typeof id === 'string' && /^[a-f0-9]{64}$/.test(id);
-}
-
-function isVersion2Entry(entry) {
-  return entry && typeof entry === 'object' && !Array.isArray(entry) && Object.keys(entry).length === 2
-    && isFindingId(entry.id) && isBaselinePath(entry.file);
+function isV2Entry(entry) {
+  return Boolean(entry) && typeof entry === 'object' && !Array.isArray(entry)
+    && Object.keys(entry).length === 3
+    && typeof entry.id === 'string' && HEX64.test(entry.id)
+    && typeof entry.file === 'string' && entry.file.length > 0
+    && typeof entry.key === 'string' && HEX64.test(entry.key);
 }
 
 function readBaseline(path, updating) {
@@ -46,27 +54,21 @@ function readBaseline(path, updating) {
   try {
     data = JSON.parse(readFileSync(path, 'utf8'));
   } catch (error) {
-    if (updating && error.code === 'ENOENT') return { version: 2, findings: [] };
+    if (updating && error.code === 'ENOENT') return { version: 2, entries: [] };
     if (error instanceof SyntaxError) {
       throw new SlopCheckError(`Invalid JSON in baseline ${path}. Choose a file made with --update-baseline.`);
     }
     throw new SlopCheckError(`Cannot read baseline ${path}: ${error.message}`);
   }
-  const keysOk = data && Object.keys(data).length === 2 && Array.isArray(data.findings);
-  const version1 = keysOk && data.version === 1 && data.findings.every(isFindingId);
-  const version2 = keysOk && data.version === 2 && data.findings.every(isVersion2Entry);
-  if (!version1 && !version2) {
-    throw new SlopCheckError(`Invalid baseline ${path}. Choose a file made with --update-baseline.`);
+  if (data?.version === 1 && Object.keys(data).length === 2 && Array.isArray(data.findings)
+      && data.findings.every((id) => typeof id === 'string' && HEX64.test(id))) {
+    return { version: 1, entries: data.findings.map((id) => ({ id, file: null, key: null })) };
   }
-  return data;
-}
-
-function sourceRoot(cwd) {
-  try {
-    return findRepoRoot(cwd);
-  } catch {
-    return cwd;
+  if (data?.version === 2 && Object.keys(data).length === 2 && Array.isArray(data.findings)
+      && data.findings.every(isV2Entry)) {
+    return { version: 2, entries: data.findings };
   }
+  throw new SlopCheckError(`Invalid baseline ${path}. Choose a file made with --update-baseline.`);
 }
 
 export function openBaseline({ cwd, mode, baseline, updateBaseline }) {
@@ -81,50 +83,59 @@ export function openBaseline({ cwd, mode, baseline, updateBaseline }) {
   const path = resolve(cwd, baseline ?? updateBaseline);
   const updating = updateBaseline !== undefined;
   const remaining = new Map();
-  const filesById = new Map();
+  const entriesById = new Map();
   // Validate an existing destination before replacing it, even on an update.
   const previous = readBaseline(path, updating);
   if (!updating) {
-    for (const entry of previous.findings) {
-      const id = typeof entry === 'string' ? entry : entry.id;
-      remaining.set(id, (remaining.get(id) || 0) + 1);
-      if (typeof entry !== 'string') filesById.set(id, entry.file);
+    for (const entry of previous.entries) {
+      remaining.set(entry.id, (remaining.get(entry.id) || 0) + 1);
+      if (!entriesById.has(entry.id)) entriesById.set(entry.id, entry);
     }
   }
   const findings = [];
-  const gone = new Map();
-  const root = sourceRoot(cwd);
-  const take = (state, id) => {
-    const count = remaining.get(id);
-    if (!count) return false;
-    remaining.set(id, count - 1);
-    state.hidden += 1;
-    return true;
-  };
-  const fileGone = (file) => {
-    if (!gone.has(file)) gone.set(file, !existsSync(join(root, file)));
-    return gone.get(file);
-  };
   return {
     hidden: 0,
     hides(rule, file, text) {
-      const id = fingerprint(rule, file, text);
+      // Keep source text out of the file and leave line numbers free to change.
+      const id = createHash('sha256').update(JSON.stringify([rule, file, text.trim()])).digest('hex');
+      const key = baselineKey(rule, text);
       if (updating) {
-        findings.push({ id, file });
+        findings.push({ id, file, key });
         return false;
       }
-      return take(this, id);
+      const count = remaining.get(id);
+      if (!count) return false;
+      remaining.set(id, count - 1);
+      this.hidden += 1;
+      return true;
     },
-    // After a path match fails for every finding, a gone file can still hide the same rule and line.
-    hidesMoved(rule, _file, text) {
-      if (updating || filesById.size === 0) return false;
+    applyRenames(currentFindings, fileExists) {
+      if (previous.version !== 2 || currentFindings.length === 0) return currentFindings;
+      const missingByKey = new Map();
       for (const [id, count] of remaining) {
-        if (!count) continue;
-        const oldFile = filesById.get(id);
-        if (!oldFile || !fileGone(oldFile)) continue;
-        if (fingerprint(rule, oldFile, text) === id) return take(this, id);
+        if (count <= 0) continue;
+        const entry = entriesById.get(id);
+        if (!entry || fileExists(entry.file)) continue;
+        let bucket = missingByKey.get(entry.key);
+        if (!bucket) {
+          bucket = [];
+          missingByKey.set(entry.key, bucket);
+        }
+        for (let i = 0; i < count; i += 1) bucket.push(id);
       }
-      return false;
+      if (missingByKey.size === 0) return currentFindings;
+      const kept = [];
+      for (const finding of currentFindings) {
+        const bucket = finding.baselineKey ? missingByKey.get(finding.baselineKey) : undefined;
+        if (bucket && bucket.length > 0) {
+          const id = bucket.pop();
+          remaining.set(id, remaining.get(id) - 1);
+          this.hidden += 1;
+          continue;
+        }
+        kept.push(finding);
+      }
+      return kept;
     },
     // Recorded findings that this run did not see. A line that comes back would be hidden again.
     countStale() {
@@ -138,9 +149,11 @@ export function openBaseline({ cwd, mode, baseline, updateBaseline }) {
       if (fileCount === 0) {
         throw new SlopCheckError(`no files were checked, so baseline ${path} was not saved`);
       }
+      const sorted = [...findings].sort((a, b) =>
+        a.file.localeCompare(b.file) || a.id.localeCompare(b.id) || a.key.localeCompare(b.key),
+      );
       try {
-        findings.sort((a, b) => a.id.localeCompare(b.id) || a.file.localeCompare(b.file));
-        writeFileSync(path, JSON.stringify({ version: 2, findings }, null, 2) + '\n');
+        writeFileSync(path, JSON.stringify({ version: 2, findings: sorted }, null, 2) + '\n');
       } catch (error) {
         throw new SlopCheckError(`Cannot write baseline ${path}: ${error.message}`);
       }

@@ -1,5 +1,6 @@
 // Runs the enabled rules over one file's added lines.
 
+import { attachBaselineKey, baselineKey } from './baseline.js';
 import { BLOCK_LINE_STAR, PHP_EXTENSIONS, consumeHeredocLine, findHtmlCommentEnd, getBlockCommentSyntax, getComment, readBladeComments, readBlockLine, readHtmlComments, readSlashComments, readTestCode, scanSlashBlock, trackAfterBlock, tracksMultilineStrings } from './comments.js';
 import { getLanguage, getRuleExtension, isBladeFile, isExampleFile, isFixtureFile, isTestFile } from './languages.js';
 import { RULES, isMarkdownFile, withoutJsxTextLines } from './rules.js';
@@ -1258,7 +1259,7 @@ export function checkFile(file, allEnabled, baseline, path = file.path, stats = 
         continue;
       }
       if (baseline?.hides(rule.id, path, line.text)) continue;
-      findings.push(attachLineText({ rule: rule.id, weight: rule.weight, message: rule.messageFor?.(activeInfo) ?? rule.message, file: file.path, line: line.number, ...(rule.custom && { custom: true }) }, line.text.trim()));
+      findings.push(attachLineText(attachBaselineKey({ rule: rule.id, weight: rule.weight, message: rule.messageFor?.(activeInfo) ?? rule.message, file: file.path, line: line.number, ...(rule.custom && { custom: true }) }, baselineKey(rule.id, line.text)), line.text.trim()));
     }
   }
 

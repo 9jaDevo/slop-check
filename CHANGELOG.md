@@ -77,7 +77,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 - A baseline keeps findings hidden after a file is renamed, when the old path is gone. A copy of a file is still
   reported. Run `--update-baseline` once to save the paths. An older baseline file still loads and matches by path
-  ([#836](https://github.com/tisankanj/slop-check/pull/836), [@thisha-me](https://github.com/thisha-me)).
+  ([#836](https://github.com/tisankanj/slop-check/pull/836), [@thisha-me](https://github.com/thisha-me),
+  [#844](https://github.com/tisankanj/slop-check/pull/844), [@omerdeb](https://github.com/omerdeb)).
 - `source-code-fence` also reads the first and last line of HTML, Vue, Svelte and Astro files, so a score can go up
   ([#831](https://github.com/tisankanj/slop-check/pull/831), [@j-w-i](https://github.com/j-w-i),
   [#845](https://github.com/tisankanj/slop-check/pull/845), [@omerdeb](https://github.com/omerdeb)).

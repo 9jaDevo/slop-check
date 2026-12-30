@@ -2223,3 +2223,36 @@ test('customRules match the path of a notebook and any lowercase id (#284)', (t)
   const shown = execFileSync(process.execPath, [bin, '--print-config', 'nb/a.ipynb'], { cwd: dir, encoding: 'utf8' });
   assert.match(shown, /^on\s+constructor\s+customRules of \.slopcheckrc\.json$/m);
 });
+
+test('baseline v2 keeps findings hidden on rename, reports copies and loads v1 files (#743)', (t) => {
+  const cwd = makeRepo(t);
+  const line = 'try { work(); } catch (e) {}\n';
+  commitFile(cwd, 'a.js', line, 'add a');
+  const scan = (extra = {}) => runCheck({ cwd, mode: 'all', ...extra });
+
+  const baseFile = 'base.json';
+  scan({ updateBaseline: baseFile });
+  const saved = JSON.parse(readFileSync(join(cwd, baseFile), 'utf8'));
+  assert.equal(saved.version, 2);
+  assert.equal(saved.findings.length, 1);
+
+  git(cwd, 'mv', 'a.js', 'b.js');
+  const renamed = scan({ baseline: baseFile });
+  assert.equal(renamed.findings.length, 0);
+  assert.equal(renamed.baselined, 1);
+  assert.equal(renamed.staleBaseline, undefined);
+  assert.equal(renamed.score, 0);
+
+  git(cwd, 'mv', 'b.js', 'a.js');
+  commitFile(cwd, '0_copy.js', line, 'copy before');
+  commitFile(cwd, 'z_copy.js', line, 'copy after');
+  const copied = scan({ baseline: baseFile });
+  assert.equal(copied.baselined, 1);
+  assert.deepEqual(copied.findings.map((f) => f.file).sort(), ['0_copy.js', 'z_copy.js']);
+
+  const v1File = 'v1.json';
+  writeFileSync(join(cwd, v1File), JSON.stringify({ version: 1, findings: [saved.findings[0].id] }, null, 2));
+  const fromV1 = scan({ baseline: v1File });
+  assert.equal(fromV1.baselined, 1);
+  assert.deepEqual(fromV1.findings.map((f) => f.file).sort(), ['0_copy.js', 'z_copy.js']);
+});
