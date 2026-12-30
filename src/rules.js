@@ -121,6 +121,36 @@ const CHAT_CITATIONS = [
   /\b(?:filecite|navlist|cite)?(?:turn\d+(?:search|view|news|file)\d+)+\b/i,
 ];
 
+// Model control tags and special tokens left behind when an agent writes output directly to a file.
+const THINKING_TAG = /^<\/?thinking>$/;
+const MODEL_CONTROL_TAG = /^(?:<\/?thinking>|<antArtifact(?:\s[^<>]*)?>|<\/antArtifact>|<\/function_calls>|<\|(?:im_start|im_end|endoftext|eot_id)\|>)$/;
+
+function isModelControlTag(ctx) {
+  if (ctx.isMarkup || ctx.isCommentLine || ctx.isDocstring || ctx.isDoc || ctx.startsInString || ctx.isStringLine) {
+    return false;
+  }
+  if (isMarkdownFile(ctx.file) && (ctx.fenceKnown === false || ctx.inFence)) {
+    return false;
+  }
+  const trimmed = ctx.text.trim();
+  if (trimmed[0] !== '<' || trimmed[trimmed.length - 1] !== '>') {
+    return false;
+  }
+  if (!MODEL_CONTROL_TAG.test(trimmed)) {
+    return false;
+  }
+  // An indented line in YAML is text of a block value, such as the chat template of a model.
+  if (['yml', 'yaml'].includes(ctx.file.extension) && /^\s/.test(ctx.text)) {
+    return false;
+  }
+  if (ctx.file.style === 'text' && THINKING_TAG.test(trimmed)) {
+    if (ctx.fenceKnown === false || ctx.hasPairedThinking) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // Links and paths into a chat code sandbox (ChatGPT /mnt/data, Claude /mnt/user-data/outputs).
 // Pasted into a project, the link is dead and the path does not exist.
 const SANDBOX_LINK = /\bsandbox:\/(?:\/\/)?mnt\//i;
@@ -182,6 +212,188 @@ function hasSandboxPath(text) {
   return SANDBOX_LINK.test(text) || hasQuotedSandboxPath(text);
 }
 
+// Absolute paths into one person's home folder fail on other machines and expose a user name.
+// Service, CI, container and built-in account names are excluded because configs use them on purpose.
+const HOME_PATH_SERVICE_USERS = new Set([
+  'runner', 'runneradmin', 'node', 'app', 'appuser', 'ubuntu', 'user', 'shared',
+  'root', 'admin', 'administrator', 'default', 'public', 'guest', 'nobody', 'nonroot',
+  'www-data', 'nginx', 'apache', 'postgres', 'mysql', 'redis', 'docker', 'vscode',
+  'codespace', 'devcontainer', 'gitpod', 'circleci', 'jenkins', 'gitlab-runner',
+  'appveyor', 'travis', 'vsts',
+  'ec2-user', 'azureuser', 'debian', 'alpine', 'centos', 'fedora', 'linuxbrew',
+  'vagrant', 'builder', 'build', 'ci', 'deploy', 'dev', 'test', 'worker', 'service',
+  'system', 'username', 'yourname', 'your-name', 'your_name', 'example',
+]);
+const FILE_URL_PREFIX = /^file:\/\/(?:localhost)?/i;
+const FILE_URL_TOKEN = /\bfile:\/\/(?:localhost)?[^\s"'`<>()[\]{};,]+/gi;
+const MACOS_HOME_PATH = /^\/Users\/([A-Za-z][A-Za-z0-9._-]{0,31})\//;
+const WINDOWS_HOME_PATH = /^[A-Za-z]:(?:\\\\|\\|\/)[Uu]sers(?:\\\\|\\|\/)([A-Za-z][A-Za-z0-9._-]{0,31})(?:\\\\|\\|\/)/;
+const LINUX_HOME_PATH = /^\/home\/([A-Za-z][A-Za-z0-9._-]{0,31})\/(.+)$/;
+const HOME_FILE_WITH_EXT = /^[^\s.?*<>|:"'\\][^?\r\n<>|:"'\\]*\.[A-Za-z][A-Za-z0-9]{0,9}$/;
+const HOME_CODE_END = /[;)\]{},]/;
+
+function mayHaveHomePath(text) {
+  return text.includes('/home/')
+    || text.includes('/Users/')
+    || ((text.includes(':\\') || text.includes(':/')) && /users/i.test(text));
+}
+
+function isPersonalHomePath(path) {
+  let raw = path;
+  if (FILE_URL_PREFIX.test(raw)) {
+    raw = raw.replace(FILE_URL_PREFIX, '');
+    if (/^\/[A-Za-z]:/.test(raw)) {
+      raw = raw.slice(1);
+    }
+  }
+  const mac = MACOS_HOME_PATH.exec(raw);
+  if (mac) {
+    return !HOME_PATH_SERVICE_USERS.has(mac[1].toLowerCase());
+  }
+  const win = WINDOWS_HOME_PATH.exec(raw);
+  if (win) {
+    return !HOME_PATH_SERVICE_USERS.has(win[1].toLowerCase());
+  }
+  const linux = LINUX_HOME_PATH.exec(raw);
+  if (!linux || HOME_PATH_SERVICE_USERS.has(linux[1].toLowerCase())) {
+    return false;
+  }
+  const rest = linux[2];
+  if (rest.includes('\n') || rest.includes('\r')) {
+    return false;
+  }
+  const lastSlash = rest.lastIndexOf('/');
+  const base = lastSlash === -1 ? rest : rest.slice(lastSlash + 1);
+  return HOME_FILE_WITH_EXT.test(base);
+}
+
+function findQuotedEnd(text, start, quote, openLen, verbatim) {
+  const delimiter = quote.repeat(openLen);
+  let j = start + openLen;
+  while (j < text.length) {
+    if (verbatim && text[j] === '"' && text[j + 1] === '"') {
+      j += 2;
+      continue;
+    }
+    if (!verbatim && quote !== '`' && openLen === 1 && text[j] === '\\') {
+      j += 2;
+      continue;
+    }
+    if (text.startsWith(delimiter, j)) {
+      return j;
+    }
+    j += 1;
+  }
+  return -1;
+}
+
+function stripTrailingComments(text, style, extension) {
+  const hasSlash = style === 'slash' || extension === 'tf' || extension === 'tfvars' || extension === 'hcl'
+    || (style !== 'hash' && style !== 'dash' && style !== 'css' && style !== 'text');
+  const hasBlock = hasSlash || style === 'css' || extension === 'sql';
+  const hasHash = style === 'hash' || extension === 'php' || extension === 'phtml' || extension === 'blade.php';
+  const hasDash = style === 'dash';
+  let out = '';
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch === '\'' || ch === '"' || ch === '`') {
+      const prev = i > 0 ? text[i - 1] : '';
+      if (ch === '\'' && /[A-Za-z0-9_&<]/.test(prev) && !QUOTE_PREFIX.test(text.slice(0, i))) {
+        out += ch;
+        continue;
+      }
+      const verbatim = ch === '"' && prev === '@';
+      const openLen = (ch === '"' || ch === '\'') && text.startsWith(ch.repeat(3), i) ? 3 : 1;
+      const end = findQuotedEnd(text, i, ch, openLen, verbatim);
+      if (end !== -1) {
+        out += text.slice(i, end + openLen);
+        i = end + openLen - 1;
+        continue;
+      }
+    }
+    if (hasSlash && ch === '/' && text[i + 1] === '/') {
+      const prev = i > 0 ? text[i - 1] : '';
+      if (i === 0 || /\s/.test(prev) || HOME_CODE_END.test(prev)) {
+        break;
+      }
+    }
+    if (hasBlock && ch === '/' && text[i + 1] === '*') {
+      const close = text.indexOf('*/', i + 2);
+      if (close === -1) {
+        break;
+      }
+      out += ' ';
+      i = close + 1;
+      continue;
+    }
+    if (hasHash && ch === '#' && !((extension === 'php' || extension === 'phtml' || extension === 'blade.php') && text[i + 1] === '[')) {
+      break;
+    }
+    if (hasDash && ch === '-' && text[i + 1] === '-') {
+      break;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function hasQuotedHomePath(text) {
+  if (!mayHaveHomePath(text)) {
+    return false;
+  }
+  for (let i = 0; i < text.length; i += 1) {
+    const quote = text[i];
+    if (quote !== '\'' && quote !== '"' && quote !== '`') {
+      continue;
+    }
+    if (quote === '\'' && i > 0 && /[A-Za-z]/.test(text[i - 1]) && !QUOTE_PREFIX.test(text.slice(0, i))) {
+      continue;
+    }
+    const verbatim = quote === '"' && i > 0 && text[i - 1] === '@';
+    let openLen = 1;
+    if (!verbatim && (quote === '"' || quote === '\'') && text.startsWith(quote.repeat(3), i)) {
+      openLen = 3;
+    } else if (quote === '`') {
+      while (text[i + openLen] === '`') {
+        openLen += 1;
+      }
+    }
+    const end = findQuotedEnd(text, i, quote, openLen, verbatim);
+    if (end === -1) {
+      continue;
+    }
+    const inner = text.slice(i + openLen, end);
+    if (isPersonalHomePath(inner) || hasQuotedHomePath(inner)) {
+      return true;
+    }
+    i = end + openLen - 1;
+  }
+  return false;
+}
+
+function hasHomePath(ctx) {
+  if (ctx.isCommentLine || ctx.isDocstring || ctx.isMarkup || !mayHaveHomePath(ctx.text)) {
+    return false;
+  }
+  const code = ctx.comment !== null
+    ? stripTrailingComments(ctx.text, ctx.file.style, ctx.blockExtension || ctx.file.extension)
+    : ctx.text;
+  if (!mayHaveHomePath(code)) {
+    return false;
+  }
+  if (hasQuotedHomePath(code)) {
+    return true;
+  }
+  if (code.includes('://')) {
+    for (const match of code.matchAll(FILE_URL_TOKEN)) {
+      if (isPersonalHomePath(match[0])) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 const PLACEHOLDER_CODE = [
   /^(?:\.{3}|…)\s*[([]?\s*(?:rest of|keep (?:the )?rest)\b/i,
   /^(?:\.{3}|…)\s*[([]?\s*(?:existing|remaining|other|previous|unchanged)\s+(?:code|methods?|functions?|fields?|properties|props|imports?|exports?|styles?|routes?|handlers?|tests?|cases?|steps?|items?|options?|config|configuration|setup|logic|implementation|helpers?|components?|modules?|classes?|types?|interfaces?|endpoints?|rules?|lines?|statements?|checks?|validators?|middleware|hooks?|reducers?|actions?|selectors?|columns?|rows?|tables?|queries|schemas?|models?|views?|templates?|blocks?|sections?|branches?|args?|arguments?|params?|parameters?|vars?|variables?|constants?|definitions?|declarations?|members?|attributes?|entries|values?|keys?|elements?|nodes?|tokens?|patterns?|callbacks?|listeners?|events?|commands?|tasks?|jobs?|stages?|targets?|deps|dependencies|plugins?|presets?|scripts?|files?|paths?|headers?|body|content|markup|html|css|jsx|tsx|stuff)(?:,?\s*[([]?(?:(?:remains?|stays?|is|are|goes)\s+)?(?:the same|unchanged|as[- ]is|here|above|below))?\s*[)\]]?\s*(?:\.{1,3}|…)?$/i,
@@ -211,6 +423,7 @@ const KOTLIN_TODO_CALL = /(?<!\b(?:fun|class|object|interface|typealias)\s+)(?<!
 const PLACEHOLDER_STUB_BY_EXTENSION = {
   kt: KOTLIN_TODO_CALL,
   kts: KOTLIN_TODO_CALL,
+  rs: /(?<!\p{ID_Continue})todo\s*!\s*\(/u,
   cs: /\bthrow\s+new\s+(?:(?:global::)?System\.)?NotImplementedException\s*\(/,
 };
 
@@ -266,6 +479,23 @@ const DEBUG_OUTPUT_TEXT = [
   /\bconsole\.log\(\s*(['"`])[A-Za-z]\w*:\s*\1\s*,/,
   DEBUG_CONSOLE_LOG,
 ];
+
+// The text that closes a multi-line string, for the languages where string state is tracked
+// but the string is not blanked. A PowerShell here-string closes with `"@` at the start of a line.
+const MULTILINE_STRING_CLOSERS = {
+  kt: /"""/,
+  kts: /"""/,
+  java: /"""/,
+  go: /`/,
+  ps1: /^["']@/,
+  psm1: /^["']@/,
+};
+
+// The code after the closing quotes of a multi-line string, or null when the string goes on.
+function textAfterMultilineString(text, extension) {
+  const match = MULTILINE_STRING_CLOSERS[extension].exec(text);
+  return match ? text.slice(match.index + match[0].length) : null;
+}
 
 const POWERSHELL_DEBUGGER = /(?:^|[;|{])\s*(?:Wait-Debugger|Set-PSBreakpoint)(?=\s|[;|}]|$)/i;
 const DEBUG_BY_EXTENSION = {
@@ -329,6 +559,10 @@ const HISTORY_NEXT_WORDS = [
 ];
 const HISTORY_ACTION_NOUNS = ['handling', 'logging', 'checking', 'caching', 'parsing', 'rendering', 'tracking', 'limiting', 'testing'];
 
+// Pointer comments copied from a chat answer mark which line to edit (#746).
+// ASCII arrows require whitespace before the keyword so channel receives such as `<-updated` stay quiet.
+const POINTER_COMMENT = /^(?:<-+\s+|(?:\u2190|\u{1F448}[\u{1F3FB}-\u{1F3FF}]?)\s*)(?:add|added|new|change|changed|fix|fixed|update|updated|modified)\b/iu;
+
 const NARRATION_PAST_VERBS = 'added|updated|fixed|removed|changed|implemented|created|refactored|modified|replaced|moved|adjusted|ensured|handled|wrapped|extracted|simplified|cleaned|restored|rewritten|switched|introduced|made|renamed|converted|included|optimized|corrected|improved';
 const NARRATION_FUTURE_VERBS = 'add|update|fix|remove|change|implement|create|refactor|modify|replace|move|adjust|ensure|handle|wrap|extract|simplify|clean|restore|rewrite|switch|introduce|make|rename|convert|include|optimize|correct|improve';
 // The assistant often puts a word such as "also" or "now" before the verb.
@@ -369,14 +603,14 @@ const NOTE_START = String.raw`(?:(?:@?[a-z]+(?: ?[([][^)\]]*[)\]])?:|@[a-z]+|(?:
 const TEST_DISCLAIMERS = [new RegExp(String.raw`^[\s!*([-]*${NOTE_START}{0,3}this is a (?:mock|placeholder)\b`, 'i')];
 
 const PLACEHOLDER_VALUES = [
-  /your[-_ ]?(?:api[-_ ]?key|secret|token|password)[-_ ]?here/i,
-  /(?<![A-Za-z0-9])(?:INSERT|ENTER|PUT|ADD)[-_][A-Z_-]*(?:KEY|TOKEN|SECRET|PASSWORD)[-_]HERE(?![A-Za-z0-9_])/,
+  /your[-_ ]?(?:api[-_ ]?key|secret|token|password)[-_ ]?here/gi,
+  /(?<![A-Za-z0-9])(?:INSERT|ENTER|PUT|ADD)[-_][A-Z_-]*(?:KEY|TOKEN|SECRET|PASSWORD)[-_]HERE(?![A-Za-z0-9_])/g,
   // A verb a screen uses before YOUR_ makes a translation key such as `CHANGE_YOUR_PASSWORD`, not
   // a blank (#459). `sk_live_YOUR_KEY` and `PASTE_YOUR_TOKEN` are still blanks.
-  /(?<![A-Za-z0-9])(?<!(?:CHANGE|CHECK|CHOOSE|CONFIRM|CREATE|DELETE|EDIT|FORGET|FORGOT|LOST|MANAGE|RECOVER|REMOVE|RESET|SAVE|SELECT|SHARE|SHOW|UPDATE|VERIFY|VIEW)[-_])YOUR[-_][A-Z_-]*(?:KEY|TOKEN|SECRET|PASSWORD|ID|URL)(?:[-_]HERE)?(?![A-Za-z0-9_])/,
-  /(['"`])<your[-_ ][^>]+>\1/i,
-  /\bREPLACE_ME\b/,
-  /(['"`])changeme\1/i,
+  /(?<![A-Za-z0-9])(?<!(?:CHANGE|CHECK|CHOOSE|CONFIRM|CREATE|DELETE|EDIT|FORGET|FORGOT|LOST|MANAGE|RECOVER|REMOVE|RESET|SAVE|SELECT|SHARE|SHOW|UPDATE|VERIFY|VIEW)[-_])YOUR[-_][A-Z_-]*(?:KEY|TOKEN|SECRET|PASSWORD|ID|URL)(?:[-_]HERE)?(?![A-Za-z0-9_])/g,
+  /(['"`])<your[-_ ][^>]+>\1/gi,
+  /\bREPLACE_ME\b/g,
+  /(['"`])changeme\1/gi,
 ];
 
 // YAML plain mapping values need neither quotes nor an equals sign. The whole scalar must match;
@@ -436,16 +670,33 @@ function isMarkdownPlaceholderValue(text) {
   return false;
 }
 
+// `if (secret === 'changeme')` rejects the template value, so it is a guard and not a blank (#645).
+const COMPARED_BEFORE = /[=!]==?\s*[A-Za-z]{0,2}$/;
+const COMPARED_AFTER = /^\s*[=!]==?/;
+
+// The comparison sits next to the whole string, not next to the words found inside it.
+function isCompared(text, match) {
+  let start = match.index;
+  let end = start + match[0].length;
+  for (const quoted of text.matchAll(QUOTED)) {
+    const quotedEnd = quoted.index + quoted[0].length;
+    if (quoted.index <= start && quotedEnd >= end) {
+      start = quoted.index;
+      end = quotedEnd;
+      break;
+    }
+  }
+  return COMPARED_BEFORE.test(text.slice(0, start)) || COMPARED_AFTER.test(text.slice(end));
+}
+
 function isPlaceholderValue(text) {
   for (const pattern of PLACEHOLDER_VALUES) {
-    const match = pattern.exec(text);
-    if (match === null) {
-      continue;
-    }
-    const before = text.slice(0, match.index);
-    const inSentence = match[0].includes(' ') && !ASSIGNED.test(before) && PROSE_BEFORE.test(before);
-    if (!inSentence) {
-      return true;
+    for (const match of text.matchAll(pattern)) {
+      const before = text.slice(0, match.index);
+      const inSentence = match[0].includes(' ') && !ASSIGNED.test(before) && PROSE_BEFORE.test(before);
+      if (!inSentence && !isCompared(text, match)) {
+        return true;
+      }
     }
   }
   return false;
@@ -488,7 +739,10 @@ const DESTRUCTURED_SECRET_BINDING = new RegExp(
 );
 // Most lines do not read the environment. This check first keeps the rule fast.
 const READS_ENVIRONMENT = /(?:process|Bun|import\.meta|Deno)\??\.env|environ|getenv|ENV|\b(?:env(?:\.str)?|config)\(/;
-const SECRET_FALLBACK_EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'vue', 'svelte', 'astro', 'py', 'rb'];
+// A formatter can break a fallback before or after its operator (#734).
+const ENDS_WITH_FALLBACK_OPERATOR = /(?:\|\||\?\?)=?\s*$/;
+const STARTS_WITH_FALLBACK_OPERATOR = /^\s*(?:\|\||\?\?)/;
+const SECRET_FALLBACK_EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'vue', 'svelte', 'astro', 'erb', 'ejs', 'py', 'rb'];
 
 // False when `index` is in a comment or in the text of a string, so a message that only names the
 // code does not count. Code inside `${...}` or `#{...}` does. Scanning left to right keeps
@@ -686,8 +940,9 @@ function hasSecretFallback(ctx) {
   if (!READS_ENVIRONMENT.test(ctx.text)) {
     return false;
   }
-  const isJs = JAVASCRIPT_EXTENSIONS.includes(ctx.file.extension);
-  const isPy = ctx.file.extension === 'py';
+  const extension = ctx.blockExtension || ctx.file.extension;
+  const isJs = JAVASCRIPT_EXTENSIONS.includes(extension);
+  const isPy = extension === 'py';
   const commentMarker = isJs ? '//' : '#';
   const patterns = isPy ? [...SECRET_FALLBACKS, PYTHON_SECRET_FALLBACK] : SECRET_FALLBACKS;
   for (const pattern of patterns) {
@@ -698,7 +953,23 @@ function hasSecretFallback(ctx) {
       }
     }
   }
-  return isJs && hasDestructuredSecretFallback(ctx.text, ctx.startsInString);
+  return (isJs && hasDestructuredSecretFallback(ctx.text, ctx.startsInString)) || isWrappedSecretFallback(ctx);
+}
+
+// True when a formatter put the fallback of a secret on the next line. The two lines are read as
+// one, so the same patterns decide.
+function isWrappedSecretFallback(ctx) {
+  if (!ctx.next || !JAVASCRIPT_EXTENSIONS.includes(ctx.blockExtension || ctx.file.extension)) {
+    return false;
+  }
+  if (!ENDS_WITH_FALLBACK_OPERATOR.test(ctx.text) && !STARTS_WITH_FALLBACK_OPERATOR.test(ctx.next.text)) {
+    return false;
+  }
+  const joined = `${ctx.text} ${ctx.next.text}`;
+  const isCodeAt = createCodeReader(joined, '//', ctx.startsInString);
+  return SECRET_FALLBACKS.some((pattern) => [...joined.matchAll(pattern)].some((match) => (
+    match.index < ctx.text.length && match.index + match[0].length > ctx.text.length && isCodeAt(match.index)
+  )));
 }
 
 // Text symbols count only when explicitly followed by the emoji variation selector.
@@ -1062,32 +1333,33 @@ function hasCommentAfterBrace(text, comment) {
 }
 
 function isEmptyCatch(ctx) {
-  if (ctx.isCommentLine || ctx.isStringLine) {
+  if (ctx.isCommentLine || ctx.isStringLine || ctx.isMarkup) {
     return false;
   }
+  const extension = ctx.blockExtension || ctx.file.extension;
   const code = withoutStrings(ctx.text);
   // Blank lines are not a body, so the block is read without them.
   const nonBlank = ctx.lookahead.filter((line) => line.text.trim() !== '');
   const [nextObj, afterNextObj] = nonBlank;
   const nextLine = nextObj?.text.trim() ?? '';
   const lineAfterNext = afterNextObj?.text.trim() ?? '';
-  if (ctx.file.extension === 'ps1' || ctx.file.extension === 'psm1') {
+  if (extension === 'ps1' || extension === 'psm1') {
     return emptyBroadCatch(ctx, code, POWERSHELL_BROAD_CATCH);
   }
-  if (ctx.file.extension === 'swift') {
+  if (extension === 'swift') {
     return emptyBroadCatch(ctx, code, SWIFT_BROAD_CATCH);
   }
-  if (ctx.file.extension === 'py') {
+  if (extension === 'py') {
     return PYTHON_EXCEPT_PASS.test(code) || (PYTHON_BROAD_EXCEPT_OPENS.test(code) && nextLine === 'pass');
   }
-  if (ctx.file.extension === 'go') {
+  if (extension === 'go') {
     return (GO_EMPTY_ERR_SAME_LINE.test(code) && !hasCommentAfterBrace(code, ctx.comment))
       || (GO_ERR_OPENS_BLOCK.test(code) && nextLine === '}');
   }
-  if (ctx.file.extension === 'rb') {
+  if (extension === 'rb') {
     return isEmptyRubyRescue(ctx, code);
   }
-  if (JAVASCRIPT_EXTENSIONS.includes(ctx.file.extension) && !ctx.previousIsComment && !ctx.previous?.isCommentLine && !JS_COMMENT_MARKER.test(code) &&
+  if (JAVASCRIPT_EXTENSIONS.includes(extension) && !ctx.previousIsComment && !ctx.previous?.isCommentLine && !JS_COMMENT_MARKER.test(code) &&
       !promiseResultIsUsed(code)) {
     if (EMPTY_PROMISE_CATCH.test(code) || (PROMISE_CATCH_OPENS_BLOCK.test(code) &&
         PROMISE_CATCH_CLOSES_BLOCK.test(nextLine) && !JS_COMMENT_MARKER.test(withoutStrings(nextLine)))) {
@@ -1095,16 +1367,16 @@ function isEmptyCatch(ctx) {
     }
   }
   const sameLine = EMPTY_CATCH_SAME_LINE.exec(code);
-  if (sameLine && !isDeliberateCatchName(sameLine[1], ctx.file.extension) && !hasCommentAfterBrace(code, ctx.comment)) {
+  if (sameLine && !isDeliberateCatchName(sameLine[1], extension) && !hasCommentAfterBrace(code, ctx.comment)) {
     return true;
   }
   const opensBlock = CATCH_OPENS_BLOCK.exec(code);
-  if (opensBlock !== null && !isDeliberateCatchName(opensBlock[1], ctx.file.extension) && nextLine.startsWith('}') && !hasCommentAfterBrace(nextLine, nextObj?.comment)) {
+  if (opensBlock !== null && !isDeliberateCatchName(opensBlock[1], extension) && nextLine.startsWith('}') && !hasCommentAfterBrace(nextLine, nextObj?.comment)) {
     return true;
   }
   // Allman style: `catch (...)` with `{` on the next line.
   const noBrace = CATCH_NO_BRACE.exec(code);
-  if (noBrace !== null && !isDeliberateCatchName(noBrace[1], ctx.file.extension)) {
+  if (noBrace !== null && !isDeliberateCatchName(noBrace[1], extension)) {
     return nextLine === '{' && lineAfterNext.startsWith('}') && !hasCommentAfterBrace(lineAfterNext, afterNextObj?.comment);
   }
   return false;
@@ -1606,6 +1878,15 @@ export const RULES = [
     check: (ctx) => matchesAny(ctx.isMarkup ? ctx.comment ?? '' : ctx.text, CHAT_CITATIONS),
   },
   {
+    id: 'model-control-tag',
+    weight: HIGH,
+    defaultOn: true,
+    scope: 'line',
+    message: 'Model control tag left in the file.',
+    appliesTo: (file) => !file.isTest && !file.isFixture,
+    check: isModelControlTag,
+  },
+  {
     id: 'placeholder-test',
     weight: MEDIUM,
     defaultOn: true,
@@ -1654,15 +1935,25 @@ export const RULES = [
     message: 'Debug output left behind.',
     // An example prints to show its output, so its `console.log` is the point (#73).
     appliesTo: (file) => hasCatchAndDebugRules(file) && !file.isTest && !file.isExample && !isScriptFile(file),
-    check: (ctx) => {
-      if (ctx.isCommentLine || ctx.isStringLine) {
+    check: (rawCtx) => {
+      if (rawCtx.isCommentLine || rawCtx.isStringLine || rawCtx.isMarkup) {
         return false;
+      }
+      let ctx = rawCtx;
+      // A line that starts inside a string only runs what follows its closing quotes (#699).
+      if (ctx.startsInString && MULTILINE_STRING_CLOSERS[ctx.file.extension]) {
+        const tail = textAfterMultilineString(ctx.text, ctx.file.extension);
+        if (tail === null) {
+          return false;
+        }
+        ctx = { ...ctx, text: tail, code: undefined, startsInString: false };
       }
       if (matchesAny(ctx.text, DEBUG_OUTPUT_TEXT)) {
         return true;
       }
-      const isPython = ctx.file.extension === 'py';
-      if (isPython || JAVASCRIPT_EXTENSIONS.includes(ctx.file.extension)) {
+      const extension = ctx.blockExtension || ctx.file.extension;
+      const isPython = extension === 'py';
+      if (isPython || JAVASCRIPT_EXTENSIONS.includes(extension)) {
         const code = codeBeforeComment(ctx.code ?? withoutStrings(ctx.text), isPython ? '#' : '//')
           .replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '');
         if (matchesAny(code, isPython ? DEBUG_OUTPUT_CODE_ONLY.py : DEBUG_OUTPUT_CODE_ONLY.js)) {
@@ -1671,34 +1962,34 @@ export const RULES = [
       } else if (matchesAny(ctx.text, DEBUG_OUTPUT_RAW)) {
         return true;
       }
-      const marker = ['rb', 'ps1', 'psm1'].includes(ctx.file.extension) ? '#' : '//';
-      const printCall = DEBUG_PRINT_BY_EXTENSION[ctx.file.extension];
+      const marker = ['rb', 'ps1', 'psm1'].includes(extension) ? '#' : '//';
+      const printCall = DEBUG_PRINT_BY_EXTENSION[extension];
       if (printCall && printCall.test(codeBeforeComment(ctx.text, marker))) {
         return true;
       }
-      const pattern = DEBUG_BY_EXTENSION[ctx.file.extension];
+      const pattern = DEBUG_BY_EXTENSION[extension];
       if (!pattern) {
         return false;
       }
       // Keep string contents for print(f"{x=}") and print("here"), but blank them
       // for debugger calls so a quoted example stays quiet.
-      if (ctx.file.extension === 'py') {
+      if (extension === 'py') {
         const code = codeBeforeComment(ctx.text, '#');
         return pattern.test(code) || (!ctx.startsInString && PYTHON_DEBUGGER_CALL.test(withoutStrings(code)));
       }
-      if (ctx.startsInString && ['rb', 'cs', 'go', 'dart', 'ps1', 'psm1'].includes(ctx.file.extension)) {
+      if (ctx.startsInString && ['rb', 'cs', 'go', 'dart', 'ps1', 'psm1'].includes(extension)) {
         return false;
       }
-      const code = ctx.file.extension === 'php'
+      const code = extension === 'php'
         ? maskStrings(ctx.text).split(marker)[0]
         : withoutStrings(ctx.text).split(marker)[0];
-      const source = ['cs', 'go', 'dart'].includes(ctx.file.extension)
+      const source = ['cs', 'go', 'dart'].includes(extension)
         ? code.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, ' ')
         : code;
       if (!pattern.test(source)) {
         return false;
       }
-      return ctx.file.extension !== 'php' || isPhpDebugCallOutsideWrapper(code, ctx.debugWrappers);
+      return extension !== 'php' || isPhpDebugCallOutsideWrapper(code, ctx.debugWrappers);
     },
   },
   {
@@ -1743,6 +2034,15 @@ export const RULES = [
     check: (ctx) => ctx.comment !== null && !ctx.isDocstring && !ctx.previousIsComment && isHistoryComment(ctx.comment),
   },
   {
+    id: 'pointer-comment',
+    weight: MEDIUM,
+    defaultOn: true,
+    scope: 'line',
+    message: 'Remove the pointer comment marking an edit from a chat answer.',
+    appliesTo: isCodeFile,
+    check: (ctx) => ctx.comment !== null && !ctx.isDocstring && POINTER_COMMENT.test(ctx.comment),
+  },
+  {
     id: 'narration-comment',
     weight: MEDIUM,
     defaultOn: true,
@@ -1771,6 +2071,15 @@ export const RULES = [
     appliesTo: (file) => !file.isTest && !file.isFixture,
     // The page text of an HTML file is content, so only its comments are read.
     check: (ctx) => hasSandboxPath(ctx.isMarkup ? ctx.comment ?? '' : ctx.text),
+  },
+  {
+    id: 'home-path',
+    weight: MEDIUM,
+    defaultOn: true,
+    scope: 'line',
+    message: 'Path into a local home folder. Use a relative path or an environment variable.',
+    appliesTo: (file) => isCodeFile(file) && !file.isTest && !file.isFixture,
+    check: hasHomePath,
   },
   {
     id: 'disclaimer-comment',
@@ -1807,11 +2116,15 @@ export const RULES = [
     message: 'Secret with a public fallback. Stop when the variable is missing.',
     appliesTo: (file) => SECRET_FALLBACK_EXTENSIONS.includes(file.extension) && !file.isTest && !file.isExample,
     check: (ctx) => {
-      if (['vue', 'svelte', 'astro'].includes(ctx.file.extension)
-        && (ctx.isMarkup || !JAVASCRIPT_EXTENSIONS.includes(ctx.blockExtension))) {
+      if (['vue', 'svelte', 'astro', 'erb', 'ejs'].includes(ctx.file.extension)
+        && (ctx.isMarkup || !SECRET_FALLBACK_EXTENSIONS.includes(ctx.blockExtension))) {
         return false;
       }
-      return !ctx.isCommentLine && hasSecretFallback(ctx) && !isPlaceholderValue(ctx.text);
+      if (ctx.isCommentLine || !hasSecretFallback(ctx)) {
+        return false;
+      }
+      // `placeholder-value` reports a template value, also one that sits on the next line.
+      return !isPlaceholderValue(ctx.text) && !(isWrappedSecretFallback(ctx) && isPlaceholderValue(ctx.next.text));
     },
   },
   {
@@ -1843,7 +2156,7 @@ export const RULES = [
       if (ctx.comment !== null && EMOJI_AT_START.test(ctx.comment)) {
         return true;
       }
-      const isLogCall = LOG_CALL.test(ctx.text) || LOG_STATEMENT_BY_EXTENSION[ctx.file.extension]?.test(ctx.text);
+      const isLogCall = LOG_CALL.test(ctx.text) || LOG_STATEMENT_BY_EXTENSION[ctx.blockExtension || ctx.file.extension]?.test(ctx.text);
       return !ctx.isCommentLine && isLogCall && EMOJI.test(ctx.text);
     },
   },

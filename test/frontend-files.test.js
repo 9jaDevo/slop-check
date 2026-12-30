@@ -363,3 +363,120 @@ test('reads a long line of script tags quickly', () => {
   checkFile(makeFile('a.html', '<script></script><!-- a -->'.repeat(6000)), ALL_ENABLED);
   assert.ok(performance.now() - start < 1500);
 });
+
+test('checks ERB and EJS templates without flagging page text or literal tags (#750)', () => {
+  assert.deepEqual(getLanguage('app/views/users/show.html.erb'), { style: 'html' });
+  assert.deepEqual(getLanguage('templates/email.erb'), { style: 'html' });
+  assert.deepEqual(getLanguage('views/index.ejs'), { style: 'html' });
+
+  const erb = checkFile(makeFile('app/views/a.html.erb', [
+    '<%# Updated to use the new cache API %>',
+    '',
+    '<!-- Updated to use the new cache API -->',
+    '<% binding.pry %>',
+    '<%= puts "debug: #{user}" %>',
+    '<%- byebug -%>',
+    '<%',
+    '  # TODO: implement',
+    '  binding.irb',
+    '%>',
+    '<p>Replace YOUR_' + 'API_KEY: <%= user.name %></p>',
+    '<p>binding.pry and console.debug(x)</p>',
+    '<p><%% binding.pry %></p>',
+    '<p><%%# Updated to use the new cache API %></p>',
+    '<%= ENV.fetch("API_KEY", "dev-secret") %>',
+  ].join('\n')), ALL_ENABLED);
+  assert.deepEqual(erb.map((f) => `${f.line}:${f.rule}`), [
+    '1:change-history-comment',
+    '3:change-history-comment',
+    '4:debug-leftover',
+    '5:debug-leftover',
+    '6:debug-leftover',
+    '8:placeholder-code',
+    '9:debug-leftover',
+    '15:secret-fallback',
+  ]);
+
+  const ejs = checkFile(makeFile('views/a.ejs', [
+    '<%# Updated to use the new cache API %>',
+    '',
+    '<!-- Updated to use the new cache API -->',
+    '<% console.log("debug", user); %>',
+    '<%_ debugger; _%>',
+    '<%',
+    '  // TODO: implement',
+    '  console.debug(items);',
+    '%>',
+    '<p>Replace YOUR_' + 'API_KEY: <%= user.name %></p>',
+    '<p>debugger; and console.log("debug", x)</p>',
+    '<p><%% debugger; %></p>',
+    '<p><%%# Updated to use the new cache API %></p>',
+    '<%= process.env.API_KEY || "dev-secret" %>',
+  ].join('\n')), ALL_ENABLED);
+  assert.deepEqual(ejs.map((f) => `${f.line}:${f.rule}`), [
+    '1:change-history-comment',
+    '3:change-history-comment',
+    '4:debug-leftover',
+    '5:debug-leftover',
+    '7:placeholder-code',
+    '8:debug-leftover',
+    '14:secret-fallback',
+  ]);
+});
+
+test('handles ERB and EJS multiline comments, strings, mixed lines, script blocks and ignore markers (#750)', () => {
+  const erbMixed = checkFile(makeFile('views/mixed.html.erb', [
+    '<%#',
+    '  Updated to use the new cache API',
+    '-%>',
+    '<p>YOUR_' + 'API_KEY</p> <%# TODO: implement %> <!-- Let me check -->',
+    '<% s = "%>"; binding.pry %>',
+    '<% # don\'t break %>',
+    '<% binding.pry %>',
+    '<%%<% binding.pry %>',
+    '<%#',
+    '<script>',
+    'console.log("debug", x);',
+    '</script>',
+    '%>',
+    '<% tag = "<script>" %>',
+    '<p>console.log("debug", x);</p>',
+    '<script>',
+    '  console.log("debug", y);',
+    '</script>',
+    '<%# slop-check-ignore-next-line debug-leftover %>',
+    '<% binding.pry %>',
+  ].join('\n')), ALL_ENABLED);
+  assert.deepEqual(erbMixed.map((f) => `${f.line}:${f.rule}`), [
+    '2:change-history-comment',
+    '4:placeholder-code',
+    '4:narration-comment',
+    '5:debug-leftover',
+    '7:debug-leftover',
+    '8:debug-leftover',
+    '17:debug-leftover',
+  ]);
+
+  const ejsMixed = checkFile(makeFile('views/mixed.ejs', [
+    '<% const s = "%>"; console.debug(s); %>',
+    '<% // don\'t break %>',
+    '<% console.debug(x); %>',
+    '<%# TODO: implement %> <% debugger; %>',
+    '<style>',
+    '  /* ... existing styles ... */',
+    '</style>',
+  ].join('\n')), ALL_ENABLED);
+  assert.deepEqual(ejsMixed.map((f) => `${f.line}:${f.rule}`), [
+    '1:debug-leftover',
+    '3:debug-leftover',
+    '4:placeholder-code',
+    '4:debug-leftover',
+    '6:placeholder-code',
+  ]);
+});
+
+test('page text between two template tags fills a catch block (#750)', () => {
+  const ids = (path, text) => checkFile(makeFile(path, text), ALL_ENABLED).map((finding) => finding.rule);
+  assert.deepEqual(ids('views/a.ejs', '<% } catch (e) { %><p>Error</p><% } %>'), []);
+  assert.deepEqual(ids('views/a.ejs', '<% } catch (e) { %> <% } %>'), ['empty-catch']);
+});

@@ -7,6 +7,26 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- New rule `model-control-tag` flags a line that is only a model control tag, such as `</thinking>` or `<|im_end|>`, so
+  a score can go up. Strings, docstrings, code fences and paired `<thinking>` tags stay quiet
+  ([#843](https://github.com/tisankanj/slop-check/pull/843), [@j-w-i](https://github.com/j-w-i)).
+- New rule `home-path` flags a quoted or `file://` path into one person's home folder, such as
+  `/home/jane/shop/data.csv`, so a score can go up
+  ([#842](https://github.com/tisankanj/slop-check/pull/842), [@j-w-i](https://github.com/j-w-i)).
+- New rule `pointer-comment` flags a comment such as `// <-- add this line`, where an arrow or pointing hand marks an
+  edit, so a score can go up
+  ([#838](https://github.com/tisankanj/slop-check/pull/838), [@j-w-i](https://github.com/j-w-i)).
+- ERB (`.erb`) and EJS (`.ejs`) templates are checked, so a score can go up. Comments are read, and code tags are read
+  as Ruby in ERB and JavaScript in EJS. Page text stays quiet. A `<script>` block in HTML gets the same `.catch()` check
+  as a JavaScript file
+  ([#833](https://github.com/tisankanj/slop-check/pull/833), [@j-w-i](https://github.com/j-w-i)).
+- Markdown cells in Jupyter notebooks get the same checks as Markdown files, so a score can go up. A branch check
+  reads only cells whose type or source changed
+  ([#832](https://github.com/tisankanj/slop-check/pull/832), [@SatyaA27](https://github.com/SatyaA27)).
+- New option `--ignore-whitespace` skips whitespace-only edits in branch, range and staged checks
+  ([#841](https://github.com/tisankanj/slop-check/pull/841), [@aprasad-atlassian](https://github.com/aprasad-atlassian)).
+- `placeholder-code` flags Rust `todo!()` calls outside test code, so a score can go up
+  ([#840](https://github.com/tisankanj/slop-check/pull/840), [@aprasad-atlassian](https://github.com/aprasad-atlassian)).
 - New rule `source-code-fence` flags a Markdown code fence left on the first or last non-blank line of a code file, so a
   score can go up
   ([#823](https://github.com/tisankanj/slop-check/pull/823), [@senarais](https://github.com/senarais)).
@@ -65,6 +85,31 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- A baseline keeps findings hidden after a file is renamed, when the old path is gone. A copy of a file is still
+  reported. Run `--update-baseline` once to save the paths. An older baseline file still loads and matches by path
+  ([#836](https://github.com/tisankanj/slop-check/pull/836), [@thisha-me](https://github.com/thisha-me),
+  [#844](https://github.com/tisankanj/slop-check/pull/844), [@omerdeb](https://github.com/omerdeb)).
+- `source-code-fence` also reads the first and last line of HTML, Vue, Svelte and Astro files, so a score can go up
+  ([#831](https://github.com/tisankanj/slop-check/pull/831), [@j-w-i](https://github.com/j-w-i),
+  [#845](https://github.com/tisankanj/slop-check/pull/845), [@omerdeb](https://github.com/omerdeb)).
+- `placeholder-value` leaves a guard such as `if (secret === 'changeme')` alone. The same value in an assignment or a
+  fallback is still flagged
+  ([#839](https://github.com/tisankanj/slop-check/pull/839), [@DonFazen](https://github.com/DonFazen)).
+- `--format junit` puts all findings of a file or commit in one `<failure>`, so Jenkins shows them all
+  ([#837](https://github.com/tisankanj/slop-check/pull/837), [@ccsdsg2001](https://github.com/ccsdsg2001)).
+- `debug-leftover` skips a print inside a multi-line string in Kotlin, Java, Go and PowerShell. A print after the
+  closing quotes is still flagged
+  ([#834](https://github.com/tisankanj/slop-check/pull/834), [@jay23606](https://github.com/jay23606)).
+- C and C++ digit separators such as `10'000` no longer hide the comment after them, so a score can go up
+  ([#830](https://github.com/tisankanj/slop-check/pull/830), [@Brax99](https://github.com/Brax99)).
+- A shell `$'...'` string with `\'` in it no longer hides the comments after it, so a score can go up
+  ([#829](https://github.com/tisankanj/slop-check/pull/829), [@handcraftedbygod](https://github.com/handcraftedbygod)).
+- SARIF reports hold the explanation and the examples of each rule, the same text as `--explain`
+  ([#828](https://github.com/tisankanj/slop-check/pull/828), [@SuNeK9](https://github.com/SuNeK9)).
+- `secret-fallback` flags a fallback that a formatter wrapped onto the next line, so a score can go up
+  ([#827](https://github.com/tisankanj/slop-check/pull/827), [@cxi09l](https://github.com/cxi09l)).
+- Files with the headers of six more generators are skipped, such as NAPI-RS and the FlatBuffers compiler
+  ([#826](https://github.com/tisankanj/slop-check/pull/826), [@monchorox](https://github.com/monchorox)).
 - `narration-comment` also flags chat text after a `Note:` label, so a score can go up. A human note after the label
   stays clean
   ([#822](https://github.com/tisankanj/slop-check/pull/822), [@jay23606](https://github.com/jay23606)).

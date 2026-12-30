@@ -234,19 +234,22 @@ posts nothing. A wrong input value stops the run before it reads the folder, so 
 | --- | --- | --- |
 | `empty-catch` | high | `catch (e) {}`, `except: pass`, `if err != nil {}` and empty Ruby, PowerShell or Swift catch-all handlers |
 | `focused-test` | high | Focused JavaScript and TypeScript tests (`it.only()`, `fit()`), RSpec examples and groups (`:focus`, `fdescribe`), and Ginkgo calls (`FIt`, `FDescribe`) |
-| `placeholder-code` | high | `// ... existing code ...`, `// code unchanged`, `// TODO: implement`, Kotlin `TODO()` and C# `throw new NotImplementedException()` outside test files |
+| `placeholder-code` | high | `// ... existing code ...`, `// code unchanged`, `// TODO: implement`, Kotlin `TODO()`, Rust `todo!()` and C# `throw new NotImplementedException()` outside test files |
 | `edit-marker` | high | `<<<<<<< SEARCH`, `>>>>>>> REPLACE`, `*** Begin Patch`, `*** Update File: ` |
 | `source-code-fence` | high | Markdown backtick fence on the first or last non-blank line of a code file |
 | `chat-citation` | high | `:contentReference[oaicite:2]`, `【4†source】`, `turn0search3` <!-- slop-check-ignore chat-citation --> |
+| `model-control-tag` | high | Standalone `<thinking>`, `</thinking>`, `<antArtifact ...>`, `</antArtifact>`, `</function_calls>`, `<\|im_start\|>`, `<\|im_end\|>`, `<\|endoftext\|>`, `<\|eot_id\|>` |
 | `placeholder-test` | medium | `expect(true).toBe(true)`, `it('...', () => {})`, `assert True`, `assertTrue(true)`, `assert!(true)`, `XCTAssertTrue(true)` |
 | `catch-rethrow` | medium | A catch block that only rethrows |
 | `debug-leftover` | medium | `debugger`, `console.log('user:', user)`, `breakpoint()`, `ipdb.set_trace()`, `dbg!`, `binding.pry`, `binding.break`, `var_dump()`, `print(f"{x=}")` |
 | `type-escape` | medium | `as any`, `: any`, `Promise<any>`, `as unknown as T`, `@ts-ignore`, `@ts-nocheck`, bare `# type: ignore` |
 | `lint-escape` | low | Bare `eslint-disable`, `# noqa`, `# flake8: noqa`, `# ruff: noqa`, `# pylint: disable=all`, `//nolint`, `@SuppressWarnings("all")`, `@Suppress("ALL")`, `#pragma warning disable`, `# rubocop:disable all`, `// swiftlint:disable all`, `# mypy: ignore-errors`, `#![allow(warnings)]`, `#[allow(clippy::all)]`, `phpcs:disable`, `@phpstan-ignore-line` |
 | `change-history-comment` | medium | `// Updated to use ...`, `// Added error handling` |
+| `pointer-comment` | medium | `// <-- add this line`, `# <-- CHANGED`, `// ← fixed`, `// 👈 new` |
 | `narration-comment` | medium | `// Let me ...`, `// I've added ...`, `// As requested` |
 | `chat-reply-markdown` | medium | `Certainly! Here is the updated README:`, `I hope this helps!` in a Markdown line, outside code fences |
 | `sandbox-path` | medium | `sandbox:/mnt/data/report.csv`, `'/mnt/data/report.csv'`, `'/mnt/user-data/outputs/...'` <!-- slop-check-ignore sandbox-path --> |
+| `home-path` | medium | `'/home/jane/projects/shop/data.csv'`, `'/Users/jane/shop'`, `'C:\\Users\\jane\\shop'`, `file:///Users/jane/shop` |
 | `disclaimer-comment` | medium | `// In a real application you would ...`, `// This is a placeholder` outside tests |
 | `placeholder-value` | medium | `'your-api-key-here'`, `YOUR_API_KEY`, `REPLACE_ME`, unquoted YAML placeholders, and Markdown template blanks |
 | `secret-fallback` | medium | `process.env.JWT_SECRET \|\| 'secret'`, `os.environ.get('SECRET_KEY', 'x')`, `ENV.fetch('API_TOKEN', 'x')` in JS, TS, Vue, Svelte, Python and Ruby |
@@ -268,18 +271,21 @@ slop-check checks these languages and file types:
 | --- | --- |
 | `//` | JavaScript, TypeScript, Java, Kotlin, Scala, Go, Rust, Swift, Dart, C, C++ (also `.ipp`, `.tpp`, `.inl`, `.cppm`, `.ixx`, `.c++`, `.h++`, `.ino`), Objective-C and Objective-C++ (.m, .mm), C# (also `.csx`), PHP (also `#`, except `#[Attribute]`, and `{{-- --}}` in `.blade.php`), Groovy (including `Jenkinsfile`), Zig, Solidity, SCSS, Less, F#, GLSL, HLSL, WGSL, Metal, Protobuf, Prisma, Bicep |
 | `/* */` | CSS |
-| `<!-- -->`, plus `<script>` and `<style>` blocks | HTML, Vue, Svelte, Astro |
+| `<!-- -->`, plus `<script>` and `<style>` blocks | HTML, Vue, Svelte, Astro, ERB (`.erb`, plus `<%# %>` comments and Ruby `<% %>` / `<%= %>` tags), EJS (`.ejs`, plus `<%# %>` comments and JavaScript `<% %>` / `<%= %>` tags) |
 | `#` | Python (also `.pyw` and `.pyi`), Ruby (including the build files below), Shell (sh, bash, zsh, ksh, `.bashrc`, `.zshrc`, `.zshenv`), PowerShell (`.ps1`, `.psm1`, `.psd1`), YAML, TOML, Terraform and HCL (also `//` and `/* */`), R, Perl, Elixir, Julia, Dockerfile, Containerfile, Makefile (.mk), Nim, Crystal, GDScript, fish, GraphQL, CMake, Bazel and Starlark (`BUILD`, `WORKSPACE`, `.bazel`, `.bzl`, `.star`) |
 | `--` | SQL (also `/* */`, except `/*+ */` hints), Lua, Haskell |
 | Extensionless scripts | Files without an extension whose first line is a `#!` shebang for `sh`, `bash`, `zsh`, `node`, `python`, `python3`, `ruby`, `perl`, `fish` or `pwsh` (with or without `env`) |
-| Text | Markdown (`.md`, `.markdown`), MDX and plain text (buzzwords, chat citations (`chat-citation`) and sandbox paths (`sandbox-path`), plus template placeholders and chat replies (`chat-reply-markdown`) in Markdown) |
-| Code cells | Jupyter notebooks (`.ipynb`) |
+| Text | Markdown (`.md`, `.markdown`), MDX and plain text (buzzwords, chat citations (`chat-citation`), model control tags (`model-control-tag`) and sandbox paths (`sandbox-path`), plus template placeholders and chat replies (`chat-reply-markdown`) in Markdown) |
+| Code and Markdown cells | Jupyter notebooks (`.ipynb`) |
 
 In HTML, Vue and Svelte files, a `<script>` block is read as JavaScript (TypeScript with
 `lang="ts"`) and a `<style>` block as CSS (SCSS or Less with `lang="scss"` or `lang="less"`).
 In Astro files, the frontmatter between the first two `---` lines and `<script>` blocks are read
 as TypeScript, and `<style>` blocks as CSS.
-Text and tags on the page are content, so only their `<!-- -->` comments are read.
+In ERB (`.erb`) and EJS (`.ejs`) templates, `<!-- -->` and `<%# %>` comments are read, `<% %>` and
+`<%= %>` code tags are read as Ruby in ERB and JavaScript in EJS, and literal `<%%` tags stay
+page text.
+Text and tags on the page are content, so only their comments are read.
 The block a change sits in is found from the whole file. With `--stdin` only the diff's added
 lines are seen, so a change inside a `<script>` or `<style>` block is read as script or style
 only when the diff adds its opening tag too.
@@ -297,16 +303,16 @@ Ruby checks also cover `Rakefile`, `Gemfile`, `Vagrantfile`, `Podfile`, `Fastfil
 files, and PHP checks also cover `.phtml` templates. Files in other languages
 are skipped.
 
-For Jupyter notebooks (`.ipynb`), the CLI checks every code cell with `--all` or `--staged`, and only
-the code cells whose source changed when it checks a branch or a range. The GitHub Action does the same:
-every code cell with `scope: all`, and the changed ones with `scope: diff`. A notebook that was renamed and
+For Jupyter notebooks (`.ipynb`), the CLI checks every code and Markdown cell with `--all` or `--staged`, and only
+cells whose type or source changed when it checks a branch or a range. The GitHub Action does the same:
+both kinds with `scope: all`, and the changed ones with `scope: diff`. A notebook that was renamed and
 run again in the same change can count as new. `--path` works in all of them.
-It uses the kernel language, defaulting to Python if none is recorded. A cell that starts with `%%javascript`,
+Markdown cells use the same rules as `.md` files. Code cells use the kernel language, defaulting to Python if none is recorded. A cell that starts with `%%javascript`,
 `%%js`, `%%bash`, `%%sh`, `%%sql`, `%%ruby`, `%%perl` or `%%python` is read in that language, and a `%%writefile`
 cell in the language of its file. `%%time`, `%%timeit`, `%%prun` and `%%capture` keep the kernel language. A cell
 with another magic, or a file type that slop-check does not read, is skipped. Text, Markdown and `--json`
-reports use one-based cell and cell-local line numbers. `slop-check-ignore-file` in any code cell counts
-for the whole notebook. Markdown, cell output, and notebook metadata are not linted, and no cell is
+reports use one-based cell and cell-local line numbers. `slop-check-ignore-file` in either kind of cell counts
+for the whole notebook. Raw cells, attachments, outputs and notebook metadata are not linted, and no cell is
 executed. The same 1 MiB source-file limit applies to notebooks.
 Stdin diffs and the `github`, `sarif` and `gitlab` formats do not check notebooks. The Action lists
 notebook findings in the job log, the job summary and the PR comment, and counts them in the score. It
@@ -440,7 +446,7 @@ Dependencies, build output, lockfiles, minified files and generated code (`*.pb.
 Files that `.gitattributes` marks `linguist-generated` or `linguist-vendored` (bare or `=true`) are skipped as well. `=false` on a narrower pattern takes a file back out of that mark, but not out of the built-in list above. `--stdin` does not read `.gitattributes`. In the GitHub Action a pull request check needs Git 2.40 or later for this; with an older Git the marked files are still checked.
 A Go file whose header holds the [generated-code marker](https://go.dev/s/generatedcode) (`// Code generated ... DO NOT EDIT.`) is skipped too, whatever its name.
 In every other language a file is skipped when a `//`, `/* */` or `#` comment at its top is that line, or is `@generated`, alone or as in `@generated by protoc-gen-es`.
-The same applies when a header comment line starts with `This file is auto-generated.`, `This file is automatically generated`, `Generated by the protocol buffer compiler.  DO NOT EDIT!`, `<auto-generated>` or `<auto-generated />`.
+The same applies when a header comment line starts with `This file is auto-generated.`, `This file is auto generated.`, `This file is automatically generated`, `This file was automatically generated`, `auto-generated by NAPI-RS`, `automatically generated by the FlatBuffers compiler, do not modify`, `Generated by the protocol buffer compiler.  DO NOT EDIT!`, `<auto-generated>` or `<auto-generated />`, or is exactly `GENERATED SOURCE. DO NOT MODIFY.` or `GENERATED FILE. DO NOT EDIT.`.
 Mentions in the middle of a sentence or after the first line of code do not count.
 Add `slop-check-ignore` anywhere on a line to skip that line, or list rule ids after it (`slop-check-ignore empty-catch` or `slop-check-ignore empty-catch, restating-comment`) to skip only those rules. Separate rule ids with commas or spaces. Any other text after the marker (such as `slop-check-ignore: test fixture`) still skips the whole line.
 Put `slop-check-ignore-next-line` on the line above to skip only the next line, or list rule ids after it (`slop-check-ignore-next-line empty-catch`) to skip only those rules on the next line.
@@ -481,11 +487,15 @@ Then run this in CI:
 slop-check --all --baseline .slop-baseline.json --max-score 0
 ```
 
-The baseline stores a fingerprint of each rule, file path and trimmed line.
-Moving a line or changing its indentation keeps the match. Adding a second
-copy still raises a finding. The text report shows how many findings were
-hidden, and `--json` includes that count in `baselined`. Both `--max-score`
-and `--fail-on` check the remaining findings.
+The baseline stores a fingerprint of each rule, file path and trimmed line,
+and the path of that entry. Moving a line or changing its indentation keeps
+the match. Adding a second copy still raises a finding. If a file is renamed
+and the old path is gone, the same rule and trimmed line stay hidden, once
+per recorded copy. A copy of a file is still reported, because the old path
+is still there. Run `--update-baseline` once so an older file keeps each path.
+An older file still loads and still matches by path. The text report shows how
+many findings were hidden, and `--json` includes that count in `baselined`.
+Both `--max-score` and `--fail-on` check the remaining findings.
 
 When a recorded finding is fixed, its entry stays in the file and would hide the
 same line if it came back. The report counts such entries (`1 baseline entry no
@@ -731,6 +741,7 @@ and the wrapper) avoids that.
 slop-check [base]          check the current branch against base
 slop-check <A>..<B>        check the commits from the merge base of A and B up to B
   --staged                 check staged changes only
+  --ignore-whitespace      ignore whitespace-only edits in git diffs
   --commit-msg <file>      check a commit message file (for a commit-msg hook)
   --all                    check every tracked file
   --baseline <file>        with --all, hide findings recorded in a baseline
@@ -763,6 +774,11 @@ slop-check <A>..<B>        check the commits from the merge base of A and B up t
   -h, --help               show help
   -v, --version            show the version
 ```
+
+`--ignore-whitespace` passes `--ignore-all-space` to `git diff` for branch, range and `--staged` checks.
+Use it after reformatting to avoid scoring old lines again. It is off by default because whitespace can
+change the meaning of Python, YAML and string literals. It cannot be combined with `--all`, `--stdin`,
+`--stdin-filename` or `--commit-msg`.
 
 In branch mode slop-check also reads the files git does not track yet (an assistant just wrote them), so an
 untracked file is checked as if every line were new. Files in `.gitignore` and your `ignore` patterns stay
@@ -979,7 +995,11 @@ comes out empty. Commit-level findings have no file and line, so they are not in
 
 ## JUnit XML report
 
-`--format junit` prints a JUnit XML report for Jenkins, CircleCI, Azure Pipelines and other CI servers that read test results. Each file with findings is one test case, with one `<failure>` per finding: the rule in `type`, the message in `message`, and `file:line` in the text. Commit findings go in one test case named after the short commit id. A `"warn"` finding does not fail its test case and is listed in `<system-out>`. A run with no findings includes one passing test case named `slop-check` so Jenkins sees a nonempty report. The exit code still comes from `--max-score` and `--fail-on`.
+`--format junit` prints a JUnit XML report for Jenkins, CircleCI, Azure Pipelines and other CI servers that read test results. Each file or commit with findings is one test case, named after the file path or short commit id.
+
+Each failing case has one `<failure>` so Jenkins shows every finding. A single finding keeps its rule in `type` and its message in `message`. For several findings, `type` is `slop-check` and `message` gives the count. The text lists each location, rule and message on its own line. A `"warn"` finding goes in `<system-out>` and does not fail the case or count toward the failure message.
+
+A run with no findings includes one passing test case named `slop-check` so Jenkins sees a nonempty report. The exit code still comes from `--max-score` and `--fail-on`.
 
 ```bash
 npx @tisankan/slop-check --all --format junit --output slop-check.xml

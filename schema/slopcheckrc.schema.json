@@ -199,6 +199,15 @@
           ],
           "description": "Citation marker pasted from a chat."
         },
+        "model-control-tag": {
+          "type": "string",
+          "enum": [
+            "on",
+            "off",
+            "warn"
+          ],
+          "description": "Model control tag left in the file."
+        },
         "placeholder-test": {
           "type": "string",
           "enum": [
@@ -253,6 +262,15 @@
           ],
           "description": "Comments describe the code, not your edit. Put history in the commit."
         },
+        "pointer-comment": {
+          "type": "string",
+          "enum": [
+            "on",
+            "off",
+            "warn"
+          ],
+          "description": "Remove the pointer comment marking an edit from a chat answer."
+        },
         "narration-comment": {
           "type": "string",
           "enum": [
@@ -279,6 +297,15 @@
             "warn"
           ],
           "description": "Link or path into a chat sandbox."
+        },
+        "home-path": {
+          "type": "string",
+          "enum": [
+            "on",
+            "off",
+            "warn"
+          ],
+          "description": "Path into a local home folder. Use a relative path or an environment variable."
         },
         "disclaimer-comment": {
           "type": "string",

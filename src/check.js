@@ -17,8 +17,8 @@ export function attachLineText(finding, text) {
   return finding;
 }
 const KNOWN_RULE_IDS = new Set(RULES.map((rule) => rule.id));
-// Stops before `-->` or `--}}` so a block comment closing without a space keeps the last rule id.
-const RULE_WORD = String.raw`([a-z0-9]+(?:-[a-z0-9]+)*)(?=-->|--\}\}|$|[^a-z0-9-])`;
+// Stops before `-->`, `--}}`, or `%>` so a block comment closing without a space keeps the last rule id.
+const RULE_WORD = String.raw`([a-z0-9]+(?:-[a-z0-9]+)*)(?=-->|--\}\}|[-_]?%>|$|[^a-z0-9-])`;
 const FIRST_RULE_WORD = new RegExp(`^\\s+${RULE_WORD}`);
 // A next-line marker skips the line below it, not its own line.
 const NEXT_LINE_MARKER = new RegExp(`${IGNORE_MARKER}-next-line(?![\\w-])`, 'g');
@@ -74,12 +74,12 @@ function ignoredRulesFor(text, knownRuleIds = KNOWN_RULE_IDS) {
 }
 
 // A file or block marker is read only where it starts a line or follows a comment opener
-// (`//`, `/*`, `*`, `#`, `--`, `<!--`, `{-`, `{{--`), and only as a whole word. Prose that names the marker
+// (`//`, `/*`, `*`, `#`, `--`, `<!--`, `{-`, `{{--`, `<%#`), and only as a whole word. Prose that names the marker
 // ("use slop-check-ignore-file to skip"), bold text, quoted names and look-alikes such as
 // `slop-check-ignore-endpoint` are not markers. An opener right after a quote or backtick is
 // text that talks about a comment (`'// slop-check-ignore-file'`), not a comment (#49).
 const AFTER_QUOTE = String.raw`(?<!['"\`][\/*#<!{\[-]{0,4})`;
-const COMMENT_OPENER = String.raw`(?:^[ \t]*|${AFTER_QUOTE}(?:\/\/|\/\*|#|--\[\[|--|<!--|\{-|\{\{--)[ \t]*|${AFTER_QUOTE}\*[ \t]+)`;
+const COMMENT_OPENER = String.raw`(?:^[ \t]*|${AFTER_QUOTE}(?:\/\/|\/\*|#|--\[\[|--|<!--|\{-|\{\{--|\<%#)[ \t]*|${AFTER_QUOTE}\*[ \t]+)`;
 const markerPattern = (kind) => new RegExp(`${COMMENT_OPENER}${IGNORE_MARKER}-${kind}(?![\\w-])`);
 const IGNORE_FILE_PATTERN = markerPattern('file');
 const IGNORE_START_PATTERN = markerPattern('start');
@@ -88,8 +88,8 @@ const IGNORE_NEXT_LINE_PATTERN = markerPattern('next-line');
 // A line marker works anywhere on its line, also in prose that names it. Only one that is written
 // like the others is reported as unused.
 const IGNORE_LINE_PATTERN = new RegExp(`${COMMENT_OPENER}${IGNORE_MARKER}(?![\\w-])`);
-const MARKER_COMMENT = new RegExp(`(?:\\/\\*+[ \\t]*|${COMMENT_OPENER})${IGNORE_MARKER}(?:-(?:file|start|end|next-line))?(?![\\w-]).*?(?:\\*/|--!?>|--\\}\\}|$)`, 'g');
-const BLOCK_COMMENTS = [['/*', '*/'], ['<!--', '-->'], ['--[[', ']]'], ['{-', '-}'], ['{{--', '--}}']];
+const MARKER_COMMENT = new RegExp(`(?:\\/\\*+[ \\t]*|${COMMENT_OPENER})${IGNORE_MARKER}(?:-(?:file|start|end|next-line))?(?![\\w-]).*?(?:\\*/|--!?>|--\\}\\}|[-_]?%>|$)`, 'g');
+const BLOCK_COMMENTS = [['/*', '*/'], ['<!--', '-->'], ['--[[', ']]'], ['{-', '-}'], ['{{--', '--}}'], ['<%#', '%>']];
 // A start and an end word on one line open no block, even when the end has no opener of its own.
 const IGNORE_END_WORD = new RegExp(`${IGNORE_MARKER}-end(?![\\w-])`);
 
@@ -994,7 +994,285 @@ function findMarkupSections(lines, extension = '') {
   return sections;
 }
 
+const TEMPLATE_LANGS = {
+  erb: { style: 'hash', extension: 'rb' },
+  ejs: { style: 'slash', extension: 'js' },
+};
+
+function templateCloseLength(text, at, isErb) {
+  if (text.startsWith('%>', at)) return 2;
+  if ((text[at] === '-' || (!isErb && text[at] === '_')) && text.startsWith('%>', at + 1)) return 3;
+  return 0;
+}
+
+// Splits ERB and EJS template lines into HTML markup (with tags blanked to spaces),
+// `<%# ... %>` comments, and `<% ... %>` / `<%= ... %>` code spans. `<%%` stays literal text.
+function scanTemplateTags(lines, extension) {
+  const isErb = extension === 'erb';
+  let mode = null;
+  let quote = null;
+  let inSlashBlock = false;
+  let previousNumber = null;
+
+  return lines.map((line) => {
+    if (previousNumber !== null && line.number !== previousNumber + 1) {
+      mode = null;
+      quote = null;
+      inSlashBlock = false;
+    }
+    previousNumber = line.number;
+    const text = line.text;
+    const startedInComment = mode === 'comment';
+    let htmlText = '';
+    let commentMask = '';
+    const codeSpans = [];
+    const templateComments = [];
+    let hasCode = mode === 'code';
+    let hasMarkupOutsideTag = false;
+    let textSinceCode = false;
+    let inLineComment = false;
+    let i = 0;
+
+    while (i < text.length) {
+      if (mode === 'comment') {
+        const end = text.indexOf('%>', i);
+        if (end === -1) {
+          const raw = text.slice(i);
+          templateComments.push(raw.trim());
+          htmlText += ' '.repeat(raw.length);
+          commentMask += raw;
+          i = text.length;
+          break;
+        }
+        const bodyEnd = end > i && (text[end - 1] === '-' || (!isErb && text[end - 1] === '_')) ? end - 1 : end;
+        const inner = text.slice(i, bodyEnd).trim();
+        if (inner !== '' || startedInComment) {
+          templateComments.push(inner);
+        }
+        const raw = text.slice(i, end + 2);
+        htmlText += ' '.repeat(raw.length);
+        commentMask += raw;
+        mode = null;
+        i = end + 2;
+        continue;
+      }
+
+      if (mode === 'code') {
+        const codeStart = i;
+        while (i < text.length) {
+          if (inSlashBlock) {
+            if (text.startsWith('*/', i)) {
+              inSlashBlock = false;
+              i += 2;
+            } else {
+              const closeLen = templateCloseLength(text, i, isErb);
+              if (closeLen > 0) break;
+              i += 1;
+            }
+          } else if (quote) {
+            if (text[i] === '\\') {
+              i = Math.min(text.length, i + 2);
+            } else if (text[i] === quote) {
+              quote = null;
+              i += 1;
+            } else {
+              i += 1;
+            }
+          } else if (inLineComment) {
+            const closeLen = templateCloseLength(text, i, isErb);
+            if (closeLen > 0) break;
+            i += 1;
+          } else {
+            const closeLen = templateCloseLength(text, i, isErb);
+            if (closeLen > 0) break;
+            if (isErb && text[i] === '#') {
+              inLineComment = true;
+              i += 1;
+            } else if (!isErb && text.startsWith('//', i)) {
+              inLineComment = true;
+              i += 2;
+            } else if (!isErb && text.startsWith('/*', i)) {
+              inSlashBlock = true;
+              i += 2;
+            } else if (text[i] === "'" || text[i] === '"' || (!isErb && text[i] === '`')) {
+              quote = text[i];
+              i += 1;
+            } else {
+              i += 1;
+            }
+          }
+        }
+        const closeLen = i < text.length ? templateCloseLength(text, i, isErb) : 0;
+        // Page text between two tags is output, so `{ %><p>Error</p><% }` is not an empty block.
+        if (textSinceCode && codeSpans.length > 0) codeSpans.push('page_text');
+        textSinceCode = false;
+        codeSpans.push(text.slice(codeStart, i));
+        const spanLen = i + closeLen - codeStart;
+        htmlText += ' '.repeat(spanLen);
+        commentMask += ' '.repeat(spanLen);
+        if (closeLen > 0) {
+          mode = null;
+          inLineComment = false;
+          inSlashBlock = false;
+          i += closeLen;
+        }
+        continue;
+      }
+
+      const open = text.indexOf('<%', i);
+      const stop = open === -1 ? text.length : open;
+      const plain = text.slice(i, stop);
+      if (plain.trim() !== '') {
+        hasMarkupOutsideTag = true;
+        textSinceCode = true;
+      }
+      htmlText += plain;
+      commentMask += ' '.repeat(plain.length);
+      if (open === -1) {
+        break;
+      }
+      if (text[open + 2] === '%') {
+        hasMarkupOutsideTag = true;
+        htmlText += '<%%';
+        commentMask += '   ';
+        i = open + 3;
+      } else if (text[open + 2] === '#') {
+        mode = 'comment';
+        htmlText += '   ';
+        commentMask += '<%#';
+        i = open + 3;
+      } else {
+        let openLen = 2;
+        if (isErb && text[open + 2] === '=' && text[open + 3] === '=') {
+          openLen = 4;
+        } else if (text[open + 2] === '=' || text[open + 2] === '-' || text[open + 2] === '_') {
+          openLen = 3;
+        }
+        mode = 'code';
+        hasCode = true;
+        htmlText += ' '.repeat(openLen);
+        commentMask += ' '.repeat(openLen);
+        i = open + openLen;
+      }
+    }
+
+    return {
+      htmlLine: { number: line.number, text: htmlText },
+      codeText: codeSpans.join(' '),
+      hasCode,
+      templateComments,
+      commentMask,
+      startedInComment,
+      hasMarkupOutsideTag,
+    };
+  });
+}
+
+function mergeCommentText(htmlText, templateMask) {
+  if (!templateMask.trim()) return htmlText;
+  if (!htmlText.trim()) return templateMask;
+  let out = '';
+  for (let i = 0; i < htmlText.length; i += 1) {
+    out += templateMask[i] !== ' ' ? templateMask[i] : htmlText[i];
+  }
+  return out;
+}
+
+function readTemplateLineData(lines, needsCode, extension) {
+  const scanned = scanTemplateTags(lines, extension);
+  const htmlLines = scanned.map((entry) => entry.htmlLine);
+  const sections = findMarkupSections(htmlLines, extension);
+  const templateLang = TEMPLATE_LANGS[extension];
+  const data = new Array(lines.length);
+
+  let start = 0;
+  for (let end = 1; end <= lines.length; end += 1) {
+    if (end < lines.length && sections[end] === sections[start]) {
+      continue;
+    }
+    const { style, extension: blockExt, isMarkup } = sections[start];
+    const part = (isMarkup ? htmlLines : lines).slice(start, end);
+    const partData = readComments(part, style, blockExt);
+    const isScript = !isMarkup && style === 'slash';
+    const code = needsCode && isScript ? readTestCode(part, blockExt) : null;
+    const jsxCode = code ? withoutJsxTextLines(code, blockExt) : null;
+    for (let j = 0; j < partData.length; j += 1) {
+      const i = start + j;
+      const entry = partData[j];
+      if (!isMarkup) {
+        data[i] = needsCode
+          ? { ...entry, isMarkup, blockExtension: blockExt, code: code ? code[j] : '', jsxCode: jsxCode ? jsxCode[j] : '' }
+          : { ...entry, isMarkup, blockExtension: blockExt };
+        continue;
+      }
+      const scan = scanned[i];
+      const allComments = [...scan.templateComments, ...(entry.comments || [])];
+      const hasTemplateComment = scan.templateComments.length > 0;
+      const comment = allComments[0] ?? entry.comment;
+      const isCommentLine = hasTemplateComment
+        ? (scan.startedInComment || (!scan.hasMarkupOutsideTag && (entry.comment === null || entry.isCommentLine)))
+        : entry.isCommentLine;
+      const markupText = hasTemplateComment ? mergeCommentText(entry.markupText, scan.commentMask) : entry.markupText;
+      data[i] = {
+        ...entry,
+        comment,
+        comments: allComments,
+        markupText,
+        isCommentLine,
+        isMarkup: true,
+        blockExtension: blockExt,
+        ...(needsCode ? { code: '', jsxCode: '' } : {}),
+      };
+    }
+    start = end;
+  }
+
+  let runStart = 0;
+  while (runStart < lines.length) {
+    if (!sections[runStart].isMarkup || !scanned[runStart].hasCode) {
+      runStart += 1;
+      continue;
+    }
+    let runEnd = runStart + 1;
+    while (runEnd < lines.length && sections[runEnd].isMarkup && scanned[runEnd].hasCode) {
+      runEnd += 1;
+    }
+    const codePart = [];
+    for (let i = runStart; i < runEnd; i += 1) {
+      codePart.push({ number: lines[i].number, text: scanned[i].codeText });
+    }
+    const codeData = readComments(codePart, templateLang.style, templateLang.extension);
+    const isJs = templateLang.style === 'slash';
+    const code = needsCode && isJs ? readTestCode(codePart, templateLang.extension) : null;
+    const jsxCode = code ? withoutJsxTextLines(code, templateLang.extension) : null;
+    for (let j = 0; j < codeData.length; j += 1) {
+      const i = runStart + j;
+      const codeEntry = codeData[j];
+      const htmlEntry = data[i];
+      const codeComments = codeEntry.comments?.length
+        ? codeEntry.comments
+        : (codeEntry.comment !== null ? [codeEntry.comment] : []);
+      const allComments = [...(htmlEntry.comments || []), ...codeComments];
+      data[i] = {
+        ...codeEntry,
+        text: scanned[i].codeText,
+        comment: allComments[0] ?? null,
+        comments: allComments.length > 1 ? allComments : undefined,
+        isMarkup: false,
+        blockExtension: templateLang.extension,
+        ...(needsCode ? { code: code ? code[j] : '', jsxCode: jsxCode ? jsxCode[j] : '' } : {}),
+      };
+    }
+    runStart = runEnd;
+  }
+
+  return data;
+}
+
 function readMarkupLineData(lines, needsCode, extension = '') {
+  if (Object.hasOwn(TEMPLATE_LANGS, extension)) {
+    return readTemplateLineData(lines, needsCode, extension);
+  }
   const sections = findMarkupSections(lines, extension);
   const data = [];
   let start = 0;
@@ -1147,9 +1425,36 @@ export function checkFile(file, allEnabled, baseline, path = file.path, stats = 
   const nextLine = findNextLineIgnored(ignoreLines, knownRuleIds);
 
   const info = fileInfo(file.path, firstLine);
+  let hasPairedThinking = false;
+  if (allEnabled.has('model-control-tag') && info.style === 'text' && file.fenceKnown !== false
+    && file.lines.some((line) => {
+      const trimmed = line.text.trim();
+      return trimmed === '<thinking>' || trimmed === '</thinking>';
+    })) {
+    let hasOpen = false;
+    let hasClose = false;
+    for (const line of markerLines) {
+      if (fenced?.has(line.number)) {
+        continue;
+      }
+      const trimmed = line.text.trim();
+      if (trimmed === '<thinking>') {
+        hasOpen = true;
+      } else if (trimmed === '</thinking>') {
+        hasClose = true;
+      }
+      if (hasOpen && hasClose) {
+        hasPairedThinking = true;
+        break;
+      }
+    }
+  }
   const docInfo = { ...info, style: 'text' };
   const allRules = customRules.length > 0 ? [...RULES, ...customRules] : RULES;
   const rules = allRules.filter((rule) => rule.scope === 'line' && allEnabled.has(rule.id) && rule.appliesTo(info));
+  const boundaryMarkupRules = MARKUP_STYLES.has(info.style) && boundaryLines.size > 0
+    ? rules.filter((rule) => rule.id === 'source-code-fence')
+    : [];
   const docRules = rules.filter((rule) => rule.appliesTo(docInfo));
   const testInfo = { ...info, isTest: true };
   const testRules = allRules.filter((rule) => rule.scope === 'line' && allEnabled.has(rule.id) && rule.appliesTo(testInfo));
@@ -1185,7 +1490,9 @@ export function checkFile(file, allEnabled, baseline, path = file.path, stats = 
     if (line.text.length > MAX_LINE_LENGTH) {
       continue;
     }
-    if (comments[i].isMarkup && comments[i].comment === null) {
+    const isBoundaryMarkup = comments[i].isMarkup && comments[i].comment === null
+      && boundaryMarkupRules.length > 0 && boundaryLines.has(line.number);
+    if (comments[i].isMarkup && comments[i].comment === null && !isBoundaryMarkup) {
       continue;
     }
 
@@ -1207,6 +1514,10 @@ export function checkFile(file, allEnabled, baseline, path = file.path, stats = 
       activeInfo = testInfo;
       activeRules = testRules;
     }
+    // Only `source-code-fence` reads comment-free markup boundaries so other rules never read page text.
+    if (isBoundaryMarkup) {
+      activeRules = boundaryMarkupRules;
+    }
     // The line right above in the whole file, when the caller has it. A rule that reads a
     // header (a Python `def test_...:`) needs it; of the comment data it only says if the line is a comment.
     const contextIndex = contextIndexByNumber ? contextIndexByNumber.get(line.number) : i;
@@ -1224,8 +1535,8 @@ export function checkFile(file, allEnabled, baseline, path = file.path, stats = 
     const commentBlock = () => (contextIndex === undefined
       ? readCommentBlock(file.lines, comments, i, isNewLine)
       : readCommentBlock(contextLines, contextComments, contextIndex, isNewLine));
-    const text = comments[i].markupText ?? line.text;
-    const baseCtx = { text, ...comments[i], previousIsComment, previous: above, next, lookahead, codeBelow, commentBlock, file: activeInfo, debugWrappers: debugWrappers ? debugWrappers[i] : null, inFence: Boolean(fenced && fenced.has(line.number)), fenceKnown: file.fenceKnown, isFileBoundary: boundaryLines.has(line.number) };
+    const text = isBoundaryMarkup ? line.text : (comments[i].markupText ?? line.text);
+    const baseCtx = { text, ...comments[i], previousIsComment, previous: above, next, lookahead, codeBelow, commentBlock, file: activeInfo, debugWrappers: debugWrappers ? debugWrappers[i] : null, inFence: Boolean(fenced && fenced.has(line.number)), fenceKnown: file.fenceKnown, isFileBoundary: boundaryLines.has(line.number), hasPairedThinking };
     const lineComments = comments[i].comments;
     const contexts = lineComments && lineComments.length > 1
       ? lineComments.map((comment) => ({ ...baseCtx, comment }))

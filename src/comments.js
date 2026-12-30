@@ -122,6 +122,18 @@ const CHAR_LITERAL = /^'(?:\\[^']+|[^\\'])'/u;
 function isQuoteInName(text, index) {
   return /\w/.test(text[index - 1] || '') || !CHAR_LITERAL.test(text.slice(index, index + 12));
 }
+const C_FAMILY_EXTENSIONS = new Set(['c', 'h', 'cc', 'cpp', 'cxx', 'hh', 'hpp', 'hxx']);
+
+// In 0xAB'CD'EF each group belongs to the same number. A prefix like u8 in u8'a' does not.
+function isDigitSeparator(text, index, previous) {
+  if (!/[0-9a-f]/i.test(text[index - 1] || '') || !/[0-9a-f]/i.test(text[index + 1] || '')) {
+    return false;
+  }
+  let start = index - 1;
+  while (start > 0 && /\w/.test(text[start - 1])) start -= 1;
+  return start - 1 === previous || /\d/.test(text[start]);
+}
+
 const JSX_EXTENSIONS = new Set(['jsx', 'tsx']);
 const REGEX_PREFIX_KEYWORDS = new Set([
   'return',
@@ -651,6 +663,7 @@ function findInlineMarker(text, marker, extension, state, code) {
   let rustRaw = state?.rustRaw ?? false;
   let dartRaw = false;
   let verbatim = state?.verbatim ?? false;
+  let shellEscapes = state?.shellEscapes ?? false;
   const line = newLineMemory(text);
   // A line without `<` holds no tag, so it holds no JSX text either.
   const jsx = JSX_EXTENSIONS.has(extension) && text.includes('<') ? readJsxText(text) : null;
@@ -658,6 +671,7 @@ function findInlineMarker(text, marker, extension, state, code) {
   // can start another expression before the outer one ends.
   const interpolation = state?.interpolation;
   let continuedQuote = false;
+  let lastSeparator = null;
   // A `[[` inside a Lua `--[==[` comment opens no string.
   let luaCommentEnd = 0;
   if (state?.luaComment) {
@@ -670,8 +684,8 @@ function findInlineMarker(text, marker, extension, state, code) {
     const char = text[i];
 
     if (quote) {
-      // A backslash is plain text in a Go raw string and in shell single quotes.
-      const literal = char === '\\' && ((extension === 'go' && quote === '`') || (quote === "'" && SHELL_EXTENSIONS.has(extension))
+      // A backslash is plain text in a Go raw string and in shell single quotes, but not in `$'...'`.
+      const literal = char === '\\' && ((extension === 'go' && quote === '`') || (quote === "'" && SHELL_EXTENSIONS.has(extension) && !shellEscapes)
         || quote === '*)' || (quote.startsWith('"""') && RAW_TRIPLE_QUOTE_EXTENSIONS.has(extension)) || (quote[0] === "'" && extension === 'toml') || (quote === "'''" && extension === 'bicep') || quote[0] === ']' || rustRaw || dartRaw || verbatim);
       if (char === '\\' && !literal) {
         continuedQuote = i === text.length - 1;
@@ -758,6 +772,11 @@ function findInlineMarker(text, marker, extension, state, code) {
 
     // CMake has only `"` strings.
     if (QUOTES.includes(char) && (extension !== 'cmake' || char === '"')) {
+      if (char === "'" && C_FAMILY_EXTENSIONS.has(extension) && isDigitSeparator(text, i, lastSeparator)) {
+        lastSeparator = i;
+        code?.push(char);
+        continue;
+      }
       code?.push('""');
       if (char === "'" && extension === 'rs' && isRustLifetime(text, i)) {
         continue;
@@ -789,6 +808,8 @@ function findInlineMarker(text, marker, extension, state, code) {
         quote = char;
         dartRaw = extension === 'dart' && (char === "'" || char === '"') && text[i - 1] === 'r' && !/\w/.test(text[i - 2] || '');
         verbatim = opensVerbatim;
+        // `$$'x'` is the process id and a plain string.
+        shellEscapes = char === "'" && text[i - 1] === '$' && !/[\\$]/.test(text[i - 2] || '');
         if (state) {
           state.jsxBacktick = false;
         }
@@ -879,6 +900,7 @@ function findInlineMarker(text, marker, extension, state, code) {
     state.quote = multiline || (code && continuedQuote) ? quote : null;
     if (extension === 'rs') state.rustRaw = rustRaw;
     state.verbatim = verbatim;
+    state.shellEscapes = shellEscapes;
     // A backtick skipped in JSX text waits for its partner on a later line only while
     // the text is still open. A line whose elements all closed has seen the whole text
     // node, so a leftover backtick must not swallow the next real template opener.

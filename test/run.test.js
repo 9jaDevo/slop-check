@@ -196,7 +196,7 @@ test('all mode checks notebook code cells and reports one-based cell/line locati
   }));
   const result = runCheck({ cwd: dir, mode: 'all', paths: ['example.ipynb'], notebooks: true });
   assert.equal(result.files, 1);
-  assert.equal(result.addedLines, 10);
+  assert.equal(result.addedLines, 15);
   const json = JSON.parse(formatJson(result));
   const locations = json.findings.map(({ file, cell, line, rule }) => [file, cell, line, rule]);
   const sameRules = runCheck({ cwd: dir, mode: 'all', paths: ['same.py'] }).findings;
@@ -277,6 +277,39 @@ test('staged notebook deletion-only edits still check the whole index copy', (t)
 
 const cellPlaces = (result) => result.findings.map(({ file, cell, line, rule }) => [file, cell, line, rule]);
 
+test('notebook Markdown uses the same rules and fences as a Markdown file', (t) => {
+  const dir = makeRepo(t);
+  const source = ['I hope this helps!\n', ':contentReference[oaicite:2]\n', '```\n', 'I hope this helps!\n', '# slop-check-ignore-file\n', '```'];
+  commitFile(dir, 'notes.md', source.join(''));
+  commitFile(dir, 'notes.ipynb', JSON.stringify({ cells: [
+    { cell_type: 'raw', source },
+    { cell_type: 'markdown', source, attachments: { image: { 'image/png': source } } },
+    { cell_type: 'code', source: 'x = 1', outputs: [{ text: source }] },
+    { cell_type: 'markdown', source: 'I hope this helps!' },
+  ] }));
+  const check = (path) => runCheck({ cwd: dir, mode: 'all', paths: [path], notebooks: true });
+  const sameRules = check('notes.md').findings.map(({ line, rule }) => [line, rule]);
+  assert.deepEqual(sameRules, [[1, 'chat-reply-markdown'], [2, 'chat-citation']]);
+  assert.deepEqual(cellPlaces(check('notes.ipynb')), [
+    ...sameRules.map(([line, rule]) => ['notes.ipynb', 2, line, rule]),
+    ['notes.ipynb', 4, 1, 'chat-reply-markdown'],
+  ]);
+});
+
+test('branch mode compares notebook cells by type and source, even when reordered', (t) => {
+  const dir = makeRepo(t);
+  const text = (source) => ({ cell_type: 'markdown', source });
+  const reply = 'I hope this helps!';
+  const save = (...cells) => commitFile(dir, 'notes.ipynb', JSON.stringify({ cells }));
+  save(text(reply), { cell_type: 'code', source: reply }, text('Intro'));
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  save(text('Intro'), text(reply), text(reply), text('New\nI hope this helps!'));
+  const result = runCheck({ cwd: dir, mode: 'branch', ref: 'main', notebooks: true });
+  assert.deepEqual(cellPlaces(result), [
+    ['notes.ipynb', 3, 1, 'chat-reply-markdown'], ['notes.ipynb', 4, 2, 'chat-reply-markdown'],
+  ]);
+});
+
 test('branch mode checks only the notebook code cells whose source changed', (t) => {
   const dir = makeRepo(t);
   const code = (source, run = 1) => ({ cell_type: 'code', execution_count: run, source, outputs: [{ text: `run ${run}` }] });
@@ -286,8 +319,8 @@ test('branch mode checks only the notebook code cells whose source changed', (t)
   commitFile(dir, 'old.ipynb', notebook(text('Intro'), code('print("here")'), code('x = 1')));
   git(dir, 'checkout', '-q', '-b', 'feature');
 
-  // Outputs, execution counts and Markdown change, and a cell moves.
-  commitFile(dir, 'old.ipynb', notebook(code('x = 1', 7), text('New intro'), code('print("here")', 8)));
+  // Outputs and execution counts change, and a cell moves.
+  commitFile(dir, 'old.ipynb', notebook(code('x = 1', 7), text('Intro'), code('print("here")', 8)));
   const untouched = branch();
   assert.deepEqual([untouched.findings, untouched.files, untouched.addedLines], [[], 0, 0]);
 
@@ -1623,6 +1656,58 @@ test('all scans and baseline updates count a conflicted path once (#458)', (t) =
   ]);
 });
 
+test('a baseline still hides findings after a plain rename', (t) => {
+  const cwd = makeRepo(t);
+  writeFileSync(join(cwd, 'a.js'), '} catch (err) {}\n');
+  git(cwd, 'add', 'a.js');
+  const baseline = 'known.json';
+  const scan = (flags) => runCheck({ cwd, mode: 'all', ...flags });
+  assert.equal(scan({ updateBaseline: baseline }).findings.length, 1);
+  git(cwd, 'mv', 'a.js', 'b.js');
+  const result = scan({ baseline });
+  assert.equal(result.baselined, 1);
+  assert.deepEqual(result.findings, []);
+  assert.equal(result.score, 0);
+});
+
+test('a baseline reports a copied file', (t) => {
+  const cwd = makeRepo(t);
+  writeFileSync(join(cwd, 'a.js'), '} catch (err) {}\n');
+  git(cwd, 'add', 'a.js');
+  const baseline = 'known.json';
+  const scan = (flags) => runCheck({ cwd, mode: 'all', ...flags });
+  assert.equal(scan({ updateBaseline: baseline }).findings.length, 1);
+  writeFileSync(join(cwd, 'b.js'), readFileSync(join(cwd, 'a.js')));
+  git(cwd, 'add', 'b.js');
+  const result = scan({ baseline });
+  assert.equal(result.baselined, 1);
+  assert.deepEqual(result.findings.map(({ rule, file, line }) => [rule, file, line]), [
+    ['empty-catch', 'b.js', 1],
+  ]);
+});
+
+test('a version 1 baseline file still loads', (t) => {
+  const cwd = makeRepo(t);
+  writeFileSync(join(cwd, 'a.js'), '} catch (err) {}\n');
+  git(cwd, 'add', 'a.js');
+  const baseline = 'known.json';
+  const scan = (flags) => runCheck({ cwd, mode: 'all', ...flags });
+  scan({ updateBaseline: baseline });
+  const saved = JSON.parse(readFileSync(join(cwd, baseline), 'utf8'));
+  writeFileSync(join(cwd, baseline), JSON.stringify({
+    version: 1,
+    findings: saved.findings.map((entry) => entry.id),
+  }, null, 2) + '\n');
+  const result = scan({ baseline });
+  assert.equal(result.baselined, 1);
+  assert.deepEqual(result.findings, []);
+  assert.equal(result.score, 0);
+  git(cwd, 'mv', 'a.js', 'b.js');
+  const renamed = scan({ baseline });
+  assert.equal(renamed.baselined, 0);
+  assert.equal(renamed.findings.length, 1);
+});
+
 test('a baseline matches trimmed lines by rule and file, once per recorded copy', (t) => {
   const cwd = makeRepo(t);
   const file = join(cwd, 'clean.js');
@@ -2137,4 +2222,54 @@ test('customRules match the path of a notebook and any lowercase id (#284)', (t)
   const bin = join(fileURLToPath(new URL('..', import.meta.url)), 'bin', 'slop-check.js');
   const shown = execFileSync(process.execPath, [bin, '--print-config', 'nb/a.ipynb'], { cwd: dir, encoding: 'utf8' });
   assert.match(shown, /^on\s+constructor\s+customRules of \.slopcheckrc\.json$/m);
+});
+
+test('baseline v2 keeps findings hidden on rename, reports copies and loads v1 files (#743)', (t) => {
+  const cwd = makeRepo(t);
+  const line = 'try { work(); } catch (e) {}\n';
+  commitFile(cwd, 'a.js', line, 'add a');
+  const scan = (extra = {}) => runCheck({ cwd, mode: 'all', ...extra });
+
+  const baseFile = 'base.json';
+  scan({ updateBaseline: baseFile });
+  const saved = JSON.parse(readFileSync(join(cwd, baseFile), 'utf8'));
+  assert.equal(saved.version, 2);
+  assert.equal(saved.findings.length, 1);
+
+  git(cwd, 'mv', 'a.js', 'b.js');
+  const renamed = scan({ baseline: baseFile });
+  assert.equal(renamed.findings.length, 0);
+  assert.equal(renamed.baselined, 1);
+  assert.equal(renamed.staleBaseline, undefined);
+  assert.equal(renamed.score, 0);
+
+  git(cwd, 'mv', 'b.js', 'a.js');
+  commitFile(cwd, '0_copy.js', line, 'copy before');
+  commitFile(cwd, 'z_copy.js', line, 'copy after');
+  const copied = scan({ baseline: baseFile });
+  assert.equal(copied.baselined, 1);
+  assert.deepEqual(copied.findings.map((f) => f.file).sort(), ['0_copy.js', 'z_copy.js']);
+
+  const v1File = 'v1.json';
+  writeFileSync(join(cwd, v1File), JSON.stringify({ version: 1, findings: [saved.findings[0].id] }, null, 2));
+  const fromV1 = scan({ baseline: v1File });
+  assert.equal(fromV1.baselined, 1);
+  assert.deepEqual(fromV1.findings.map((f) => f.file).sort(), ['0_copy.js', 'z_copy.js']);
+});
+
+test('a renamed file uses each baseline entry once, and the saved order is stable (#743)', (t) => {
+  const cwd = makeRepo(t);
+  const line = 'try { work(); } catch (e) {}\n';
+  commitFile(cwd, 'b.js', line, 'add b');
+  commitFile(cwd, 'a.js', line + line, 'add a');
+  const scan = (extra) => runCheck({ cwd, mode: 'all', ...extra });
+  scan({ updateBaseline: 'base.json' });
+  const saved = JSON.parse(readFileSync(join(cwd, 'base.json'), 'utf8'));
+  assert.deepEqual(saved.findings.map((entry) => entry.file), ['a.js', 'a.js', 'b.js']);
+
+  git(cwd, 'mv', 'a.js', 'c.js');
+  commitFile(cwd, 'c.js', line + line + line, 'rename a and add one line');
+  const result = scan({ baseline: 'base.json' });
+  assert.equal(result.baselined, 3);
+  assert.deepEqual(result.findings.map(({ file, line: number }) => [file, number]), [['c.js', 3]]);
 });

@@ -116,6 +116,23 @@ describe('placeholder-code', () => {
     assertClean('placeholder-code', 'a.js', '// [existing users] are migrated in step 2');
     assertClean('placeholder-code', 'a.js', '// Rest of the request stays the same size, see #12');
   });
+  test('flags Rust todo! calls outside test code (#660)', () => {
+    const path = 'src/cart.rs';
+    assertFlags('placeholder-code', path, '    todo!()');
+    assertFlags('placeholder-code', path, 'fn load() -> Cart { todo!("load cart") }');
+    assertFlags('placeholder-code', path, 'let item = std::todo! ();');
+    for (const line of [
+      'unimplemented!()', 'my_todo!()', 'macro_rules! todo { () => {} }',
+      '/// Example: todo!()', 'let x = 1; // todo!()', 'let x = 1; /* todo!() */',
+      'let message = "todo!()";', 'let example = r#"todo!("x")"#;',
+    ]) {
+      assertClean('placeholder-code', path, line);
+    }
+    assertClean('placeholder-code', 'tests/cart.rs', 'todo!()');
+    assertClean('placeholder-code', 'src/cart.js', 'todo!()');
+    const lines = ['#[cfg(test)]', 'mod tests {', '    fn fake() { todo!() }', '}'];
+    assert.deepEqual(ruleIds(path, lines, new Set(['placeholder-code'])), []);
+  });
   test('flags Kotlin TODO() and C# NotImplementedException stubs (#188)', () => {
     assertFlags('placeholder-code', 'src/Cart.kt', 'override fun load(): Cart = TODO("Not yet implemented")');
     assertFlags('placeholder-code', 'src/Cart.kt', '    TODO()');
@@ -965,6 +982,38 @@ describe('change-history-comment', () => {
   });
 });
 
+describe('pointer-comment', () => {
+  test('flags pointer comments that mark an edit (#746)', () => {
+    assertFlags('pointer-comment', 'a.js', 'app.use(cors()); // <-- add this line');
+    assertFlags('pointer-comment', 'b.py', 'timeout = 30  # <-- CHANGED');
+    assertFlags('pointer-comment', 'a.js', '// <- added');
+    assertFlags('pointer-comment', 'a.js', '// <--- New line');
+    assertFlags('pointer-comment', 'a.ts', 'return ok; // \u2190 fix');
+    assertFlags('pointer-comment', 'a.py', 'retries = 3  # \u2190 FIXED');
+    assertFlags('pointer-comment', 'a.go', 'port := 8080 // \u{1F448} update this');
+    assertFlags('pointer-comment', 'a.rb', 'ssl = true # \u{1F448} updated');
+    assertFlags('pointer-comment', 'a.js', '// \u{1F448}\u{1F3FD} modified');
+    assertFlags('pointer-comment', 'a.js', '// <-- change this value');
+    assert.ok(ruleIds('a.js', ['app.use(cors()); // <-- add this line'], DEFAULT_RULES).includes('pointer-comment'));
+    assert.ok(ruleIds('a.js', ['// Enable CORS', 'app.use(cors()); // <-- add this line']).includes('pointer-comment'));
+  });
+
+  test('does not flag direction arrows, data flow, strings or non-edit words (#746)', () => {
+    assertClean('pointer-comment', 'c.js', '// request <- response');
+    assertClean('pointer-comment', 'd.py', 'move()  # <- moves the cursor left');
+    assertClean('pointer-comment', 'a.go', '// <-updated');
+    assertClean('pointer-comment', 'a.js', '// <-- address of the buffer');
+    assertClean('pointer-comment', 'a.js', '// <-- newline separates entries');
+    assertClean('pointer-comment', 'a.js', '// <-- fixture data');
+    assertClean('pointer-comment', 'a.js', '// <-- retry count');
+    assertClean('pointer-comment', 'a.js', '// \u2190 back to the previous step');
+    assertClean('pointer-comment', 'a.js', 'const note = "// <-- add this line";');
+    assertClean('pointer-comment', 'README.md', '// <-- add this line');
+    const docstring = ['def f():', '    """', '    <-- add this line', '    """', '    return 1'];
+    assert.deepEqual(ruleIds('a.py', docstring, new Set(['pointer-comment'])), []);
+  });
+});
+
 describe('narration-comment', () => {
   test('checks build file comments but leaves quoted text alone', () => {
     assertFlags('narration-comment', 'Podfile', '# Let me add this');
@@ -1123,6 +1172,27 @@ describe('placeholder-value', () => {
     assertClean('placeholder-value', 'examples/deploy.yaml', 'password: changeme');
     assertClean('placeholder-value', 'deploy.sample.yml', 'token: <your-token>');
     assertClean('placeholder-value', 'a.js', 'const options = { password: changeme };');
+  });
+  test('leaves a guard that compares with the placeholder alone (#645)', () => {
+    assertClean('placeholder-value', 'a.js', "if (secret === 'changeme') process.exit(1);");
+    assertClean('placeholder-value', 'a.js', "if (key !== 'your-api-key-here') start(key);");
+    assertClean('placeholder-value', 'a.js', "if ('changeme' == secret) process.exit(1);");
+    assertClean('placeholder-value', 'a.js', "const ready = header != 'Bearer YOUR_API_KEY';");
+    assertClean('placeholder-value', 'a.js', "if (key === 'changeme' || key === 'YOUR_API_KEY') stop();");
+    assertClean('placeholder-value', 'a.py', 'if SECRET_KEY == "changeme":');
+    assertClean('placeholder-value', 'a.py', 'if SECRET_KEY == b"changeme":');
+    assertClean('placeholder-value', 'a.sh', 'if [[ "$TOKEN" == "changeme" ]]; then exit 1; fi');
+
+    assertFlags('placeholder-value', 'a.js', "key = 'changeme';");
+    assertFlags('placeholder-value', 'a.js', "const key = input || 'changeme';");
+    assertFlags('placeholder-value', 'a.js', "const key = mode === 'dev' ? 'changeme' : input;");
+    // The line has a guard, but it also puts the placeholder in use.
+    assertFlags('placeholder-value', 'a.js', "if (key === '') key = 'changeme';");
+    assertFlags('placeholder-value', 'a.js', "if (key !== 'changeme') key = 'changeme';");
+    assertFlags('placeholder-value', 'a.js', "if (key === 'YOUR_API_KEY') key = 'YOUR_OTHER_KEY';");
+    // These equals signs belong to another string.
+    assertFlags('placeholder-value', 'a.js', "const auth = 'dXNlcg==' + YOUR_API_KEY;");
+    assertFlags('placeholder-value', 'a.js', "const url = '?mode==YOUR_API_KEY';");
   });
   test('leaves names that only contain YOUR_ in the middle alone (#459)', () => {
     assertClean('placeholder-value', 'a.js', 'const title = t("CHANGE_YOUR_PASSWORD");');
@@ -1922,6 +1992,26 @@ describe('secret-fallback', () => {
     assertClean('secret-fallback', 'a.py', "os.environ.get('PASSWORD_MIN_LENGTH', '8')");
     assertClean('secret-fallback', 'a.js', "// process.env.JWT_SECRET || 'x'");
   });
+  test('flags a fallback a formatter wrapped onto the next line', () => {
+    const flags = (lines) => ruleIds('a.js', lines).includes('secret-fallback');
+    // Prettier breaks a long line after the operator.
+    assert.ok(flags(['const sessionSecret = process.env.SESSION_SECRET ||', '  "keyboard cat";']), 'a wrapped ||');
+    assert.ok(flags(['const k = process.env.API_TOKEN ??', '  `dev`;']), 'a wrapped ??');
+    // A break before the operator is the same fallback.
+    assert.ok(flags(['const k = process.env.API_TOKEN', '  || "dev";']), 'a fallback that starts with ||');
+    assert.ok(flags(['const k = process.env.API_TOKEN', '  ?? "dev";']), 'a fallback that starts with ??');
+    // The next line must hold a string literal.
+    assert.ok(!flags(['const k = process.env.API_TOKEN ||', '  config.secret;']), 'a next line that is code');
+    assert.ok(!flags(['const k = process.env.API_TOKEN ||', '']), 'an empty next line');
+    // A wrapped placeholder is still a placeholder.
+    assert.ok(!flags(['const k = process.env.API_TOKEN ||', '  "changeme";']), 'a wrapped placeholder');
+    // The read itself must be code.
+    assert.ok(!flags(['const k = 1; // process.env.API_TOKEN ||', '  "dev";']), 'a read in a comment');
+    // The operator must belong to the secret.
+    assert.ok(!flags(['log(process.env.API_TOKEN, name ||', '  "anonymous");']), 'a fallback of another value');
+    assert.ok(flags(['const k = (process.env.API_TOKEN as string) ||', '  "dev";']), 'a cast before the operator');
+  });
+
   test('flags the other spellings of a fallback', () => {
     assertFlags('secret-fallback', 'a.js', 'const secret = process.env.JWT_SECRET || `dev`;');
     assertFlags('secret-fallback', 'a.ts', "const secret = process.env.JWT_SECRET! || 'dev';");
@@ -2181,5 +2271,195 @@ describe('source-code-fence', () => {
     assert.deepEqual(findings('a.ts', ['const a = 1;', fence, 'const b = 2;']), []);
     assert.deepEqual(findings('a.ts', [fence + 'ts'], undefined, false), []);
     assert.deepEqual(findings('test/fixtures/answer.ts', [fence + 'ts', 'run();', fence]), []);
+  });
+  test('flags boundary fences in HTML, Vue, Svelte and Astro without running other rules on markup', () => {
+    const fence = '\x60\x60\x60';
+    assert.deepEqual(findings('page.html', [fence + 'html', '<p>Hello</p>', fence]), [1, 3]);
+    assert.deepEqual(findings('Card.vue', [fence + 'vue', '<template><p>Hi</p></template>', fence]), [1, 3]);
+    assert.deepEqual(findings('Card.svelte', ['', fence + 'svelte', '<p>Hi</p>', fence, '']), [2, 4]);
+    assert.deepEqual(findings('Page.astro', [fence + 'astro', '<p>Hi</p>', fence]), [1, 3]);
+    assert.deepEqual(findings('Page.astro', ['---', 'const a = 1;', '---', '<p>{a}</p>', fence]), [5]);
+    assert.deepEqual(findings('page.html', [fence + 'html', '<p>Hello</p>', fence], [3]), [3]);
+    assert.deepEqual(findings('page.html', ['<pre>', fence + 'html', '<p>Hello</p>', fence, '</pre>']), []);
+    assert.deepEqual(findings('page.html', [fence + 'html', '<p>Hello</p>', fence], undefined, false), []);
+    assert.deepEqual(findings('test/fixtures/page.html', [fence + 'html', '<p>Hello</p>', fence]), []);
+
+    const text = ['<p>YOUR_' + 'API_KEY ' + EM_DASH + ' ' + String.fromCodePoint(0x1f680) + '</p>', '<p>body</p>', '<p>sandbox' + ':/mnt/data/a.txt</p>'];
+    const markerLines = text.map((line, index) => ({ number: index + 1, text: line }));
+    for (const path of ['page.html', 'Card.vue', 'Card.svelte', 'Page.astro']) {
+      assert.deepEqual(checkFile({ path, lines: markerLines, markerLines, fenceKnown: true }, ALL_RULES), []);
+    }
+  });
+
+  test('flags leftover fences in HTML, Vue, Svelte and Astro files without waking other rules', () => {
+    const fence = '\x60\x60\x60';
+    assert.deepEqual(findings('page.html', [fence + 'html', '<p>Hello</p>', fence]), [1, 3]);
+    assert.deepEqual(findings('Card.vue', [fence + 'vue', '<template><p>Hi</p></template>', fence]), [1, 3]);
+    assert.deepEqual(findings('Card.svelte', [fence + 'svelte', '<p>Hi</p>', fence]), [1, 3]);
+    assert.deepEqual(findings('Page.astro', [fence + 'astro', '<p>Hi</p>', fence]), [1, 3]);
+    assert.deepEqual(findings('page.html', ['<pre>', fence + 'js', 'run();', fence, '</pre>']), []);
+    const allLines = [fence + 'html', 'debugger; // TODO', fence].map((text, index) => ({ number: index + 1, text }));
+    const result = checkFile({ path: 'page.html', lines: allLines, markerLines: allLines, fenceKnown: true }, new Set(['source-code-fence', 'debug-leftover', 'todo-comment']));
+    assert.deepEqual(result.map((f) => [f.rule, f.line]), [['source-code-fence', 1], ['source-code-fence', 3]]);
+  });
+});
+
+describe('home-path', () => {
+  test('flags quoted and file:// home folder paths in code files', () => {
+    for (const [path, line] of [
+      ['src/a.py', "DATA = '/home/jane/projects/shop/data.csv'"],
+      ['src/a.py', 'DATA = "/home/jane/data.csv"'],
+      ['src/a.py', "DATA = '/home/jane/projects/shop/data.csv'  # local copy"],
+      ['src/a.py', "ROOT = '/Users/jane/projects/shop'"],
+      ['src/a.py', "ROOT = '/Users/jane/'"],
+      ['src/b.js', "const root = 'C:\\\\Users\\\\jane\\\\shop';"],
+      ['src/b.js', 'const root = "C:/Users/jane/shop";'],
+      ['src/b.js', 'const root = `C:\\Users\\jane\\shop`;'],
+      ['src/b.py', "ROOT = r'C:\\Users\\jane\\shop'"],
+      ['src/b.cs', 'var root = @"C:\\Users\\jane\\";'],
+      ['src/b.js', "const url = 'file:///Users/jane/projects/shop';"],
+      ['src/b.js', "const url = 'file:///home/jane/projects/shop/data.csv';"],
+      ['src/b.js', "const url = 'file:///C:/Users/jane/shop';"],
+      ['src/b.sh', 'curl file:///Users/jane/projects/shop'],
+      ['src/b.sh', 'curl file:///home/jane/projects/shop/data.csv'],
+      ['src/b.css', 'background: url(file:///Users/jane/bg.png);'],
+      ['src/b.js', 'const p = `/Users/jane/${repo}`; // local'],
+      ['src/b.py', `exec("cat '/home/jane/data.csv'")`],
+    ]) {
+      assertFlags('home-path', path, line);
+    }
+    const findings = checkFile({ path: 'src/a.py', lines: [{ number: 1, text: "DATA = '/home/jane/projects/shop/data.csv'" }] }, DEFAULT_RULES);
+    assert.deepEqual(findings.map((finding) => finding.rule), ['home-path']);
+    assert.ok(!findings[0].message.includes('jane'));
+    assert.deepEqual(ruleIds('src/a.vue', ['<script>', "const p = '/Users/jane/shop';", '</script>'], DEFAULT_RULES), ['home-path']);
+  });
+
+  test('does not flag service names, /home/ routes without extension, env vars, URL routes, comments, docstrings, tests or fixtures', () => {
+    for (const [path, line] of [
+      ['src/c.py', "HOME = '/home/runner/work'"],
+      ['src/c.py', "DATA = '/home/runner/work/data.csv'"],
+      ['src/c.py', "DATA = '/home/node/app/index.js'"],
+      ['src/c.py', "DATA = '/home/app/config.json'"],
+      ['src/c.py', "DATA = '/home/ubuntu/server.py'"],
+      ['src/c.py', "DATA = '/home/user/data.csv'"],
+      ['src/c.js', "const dir = '/Users/Shared/config';"],
+      ['src/c.js', "const dir = 'C:\\\\Users\\\\Public\\\\Documents';"],
+      ['src/c.js', "const dir = 'C:\\\\Users\\\\Default\\\\AppData';"],
+      ['src/c.js', "const dir = 'C:\\\\Users\\\\runneradmin\\\\work';"],
+      ['src/d.sh', '# logs went to /home/alice/logs/app.log'],
+      ['src/d.sh', 'cache="$HOME/.cache/shop"'],
+      ['src/e.js', "app.get('/users/:id', show);"],
+      ['src/e.js', "app.get('/Users/:id/profile', show);"],
+      ['src/e.js', "app.get('/home/jane/projects/shop', show);"],
+      ['src/e.js', "app.get('/home/dashboard/settings', show);"],
+      ['src/e.js', "const url = 'https://example.com/home/jane/data.csv';"],
+      ['src/e.js', "const p = '/home/jane/.bashrc';"],
+      ['src/e.js', "const p = '/Users/${name}/shop';"],
+      ['src/e.js', "const p = 'C:\\\\Users\\\\%USERNAME%\\\\shop';"],
+      ['src/e.js', "// const p = '/Users/jane/shop';"],
+      ['src/e.js', "const x = 1; // '/Users/jane/shop'"],
+      ['src/e.js', "const x = 1; /* '/Users/jane/shop' */"],
+      ['src/e.py', "x = 1  # '/home/jane/data.csv'"],
+      ['src/e.sh', 'curl file:///home/jane/projects/shop'],
+      ['src/e.sh', 'curl file:///home/runner/data.csv'],
+      ['src/e.html', '<a href="file:///Users/jane/shop">shop</a>'],
+      ['src/e.html', '<!-- /Users/jane/shop -->'],
+      ['README.md', "DATA = '/home/jane/projects/shop/data.csv'"],
+      ['test/a.py', "DATA = '/home/jane/projects/shop/data.csv'"],
+      ['src/a.test.js', "const root = 'C:\\\\Users\\\\jane\\\\shop';"],
+      ['test/fixtures/a.py', "DATA = '/home/jane/projects/shop/data.csv'"],
+    ]) {
+      assertClean('home-path', path, line);
+    }
+    assert.deepEqual(
+      ruleIds('src/a.py', ['def load():', '    """', "    Example: '/home/jane/projects/shop/data.csv'", '    """', '    return 1'], new Set(['home-path'])),
+      [],
+    );
+  });
+});
+
+describe('model-control-tag', () => {
+  const rule = new Set(['model-control-tag']);
+  function findings(path, text, changed, fenceKnown = true) {
+    const markerLines = text.map((lineText, index) => ({ number: index + 1, text: lineText }));
+    const lines = changed ? markerLines.filter((line) => changed.includes(line.number)) : markerLines;
+    return checkFile({ path, lines, sourceLines: fenceKnown ? markerLines : null, markerLines: fenceKnown ? markerLines : null, fenceKnown }, rule)
+      .map((finding) => finding.line);
+  }
+
+  test('skips an indented tag in YAML, where a block value holds a chat template', () => {
+    for (const path of ['model.yml', 'model.yaml']) {
+      assert.deepEqual(findings(path, ['template: |', '  <|im_start|>', '  {{ .Prompt }}', '  <|im_end|>']), []);
+      assert.deepEqual(findings(path, ['name: demo', '<|im_end|>']), [2]);
+    }
+  });
+
+  test('flags standalone model control tags in code, Markdown and text files', () => {
+    for (const line of [
+      '<thinking>',
+      '</thinking>',
+      '  </thinking>  ',
+      '<antArtifact identifier="plan" type="text/markdown" title="Plan">',
+      '<antArtifact>',
+      '</antArtifact>',
+      '</function_calls>',
+      '<|im_start|>',
+      '<|im_end|>',
+      '<|endoftext|>',
+      '<|eot_id|>',
+    ]) {
+      assertFlags('model-control-tag', 'src/a.py', line);
+      assertFlags('model-control-tag', 'src/a.js', line);
+      assertFlags('model-control-tag', 'README.md', line);
+      assertFlags('model-control-tag', 'notes.txt', line);
+    }
+    assert.deepEqual(ruleIds('README.md', ['## Setup', '</thinking>', 'Run npm install.'], DEFAULT_RULES), ['model-control-tag']);
+    assert.deepEqual(ruleIds('src/a.py', ['total = 1', '<|im_end|>'], DEFAULT_RULES), ['model-control-tag']);
+    // Paired <thinking> / </thinking> is only skipped in Markdown and text files, not code files.
+    assert.deepEqual(findings('src/a.py', ['<thinking>', 'total = 1', '</thinking>']), [1, 3]);
+    // A <thinking> inside a Markdown code fence does not pair with a stray </thinking> outside.
+    const fence = '\x60\x60\x60';
+    assert.deepEqual(findings('README.md', [fence + 'xml', '<thinking>', fence, '</thinking>']), [4]);
+    // Paired thinking tags do not hide other control tags in the same prompt file.
+    assert.deepEqual(findings('prompts/review.md', ['<thinking>', 'step', '</thinking>', '<|im_end|>']), [4]);
+    assert.deepEqual(ruleIds('src/a.vue', ['<script>', '<|im_end|>', '</script>'], DEFAULT_RULES), ['model-control-tag']);
+  });
+
+  test('does not flag tokens in strings, docstrings, inline code, fences, paired thinking in Markdown/text, tests or fixtures', () => {
+    const fence = '\x60\x60\x60';
+    for (const [path, line] of [
+      ['src/b.py', "STOP = '<|im_end|>'"],
+      ['src/b.js', "const tag = '</thinking>';"],
+      ['src/b.js', '// </thinking>'],
+      ['src/b.py', '# <|im_end|>'],
+      ['README.md', 'Reasoning models wrap text in `<thinking>` tags.'],
+      ['README.md', 'Stop token: `<|im_end|>`'],
+      ['README.md', 'Some text </thinking> more text'],
+      ['src/a.html', '<div></thinking></div>'],
+      ['src/a.html', '<!-- </thinking> -->'],
+      ['test/a.py', '<|im_end|>'],
+      ['src/a.test.js', '</thinking>'],
+      ['test/fixtures/a.md', '</thinking>'],
+    ]) {
+      assertClean('model-control-tag', path, line);
+    }
+    // Multiline strings and docstrings stay quiet.
+    assert.deepEqual(findings('src/a.py', ['PROMPT = """', '<thinking>', '<|im_end|>', '"""']), []);
+    assert.deepEqual(findings('src/a.py', ['def f():', '    """', '    </thinking>', '    """', '    return 1']), []);
+    assert.deepEqual(findings('src/a.js', ['const p = `', '</thinking>', '<|im_end|>', '`;']), []);
+    assert.deepEqual(findings('src/a.js', ['/*', '</thinking>', '*/']), []);
+    // Markdown code fences stay quiet.
+    assert.deepEqual(findings('README.md', [fence + 'text', '</thinking>', '<|im_end|>', fence]), []);
+    // Paired <thinking> and </thinking> in Markdown and text files stay quiet, even on partial diffs.
+    assert.deepEqual(findings('prompts/review.md', ['<thinking>', 'reason here', '</thinking>']), []);
+    assert.deepEqual(findings('prompts/review.md', ['<thinking>', 'reason here', '</thinking>'], [1]), []);
+    assert.deepEqual(findings('prompts/review.txt', ['<thinking>', 'reason here', '</thinking>']), []);
+    assert.deepEqual(findings('prompts/review.txt', ['<thinking>', 'reason here', '</thinking>'], [3]), []);
+    // With unknown file context (--stdin), Markdown stays quiet and thinking tags in text stay quiet.
+    assert.deepEqual(findings('README.md', ['</thinking>'], undefined, false), []);
+    assert.deepEqual(findings('README.md', ['<|im_end|>'], undefined, false), []);
+    assert.deepEqual(findings('prompts/review.txt', ['</thinking>'], undefined, false), []);
+    assert.deepEqual(findings('prompts/review.txt', ['<|im_end|>'], undefined, false), [1]);
+    assert.deepEqual(findings('src/a.py', ['<|im_end|>'], undefined, false), [1]);
   });
 });

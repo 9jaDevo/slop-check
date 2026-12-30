@@ -226,7 +226,7 @@ export function runCheck(options) {
     files = getAllFiles(root, isChecked, scanStats)
       .map((file) => (isExtensionlessPath(file.path) ? { ...file, firstLine: firstLineOf(file.path, file.lines) } : file));
   } else if (options.mode === 'staged') {
-    files = parseDiff(getDiffText(root, { mode: 'staged' }))
+    files = parseDiff(getDiffText(root, { mode: 'staged', ignoreWhitespace: options.ignoreWhitespace }))
       .filter((file) => !isNotebook(file.path) && isChecked(file.path, file.lines))
       .map((file) => (isExtensionlessPath(file.path) ? { ...file, firstLine: firstLineOf(file.path, file.lines) } : file));
     if (readsNotebooks) {
@@ -266,6 +266,7 @@ export function runCheck(options) {
       base: base ? base.sha : null,
       head: range ? head : undefined,
       committedOnly: options.committedOnly,
+      ignoreWhitespace: options.ignoreWhitespace,
     });
     files = parseDiff(diffText)
       .filter((file) => !isNotebook(file.path) && isChecked(file.path, file.lines))
@@ -333,7 +334,7 @@ export function runCheck(options) {
     const rules = hasOverrides ? enabledRules(config, path) : enabled;
     unusedIgnores.push(...findUnusedIgnores(parts, rules, customRules).map((marker) => ({ file: path, ...marker })));
   };
-  const findings = [];
+  let findings = [];
   const checkedFiles = [];
   const notebookWarnings = [];
   const stats = { suppressed: 0 };
@@ -349,7 +350,7 @@ export function runCheck(options) {
       const fileEnabled = hasOverrides ? enabledRules(config, file.path) : enabled;
       const fileWarned = hasOverrides ? warnRules(config, file.path) : warned;
       if (unusedIgnores) collectUnusedIgnores(file.path, notebook.files);
-      const allLines = notebook.files.flatMap((cell) => cell.lines);
+      const allLines = notebook.files.flatMap((cell) => markerContext(cell.path, cell.lines).lines);
       // A file marker in one cell counts for the whole notebook, as it does for a source file.
       const ignored = ignoredRulesForFile(allLines, knownRuleIds);
       if (ignored === 'all') {
@@ -414,6 +415,10 @@ export function runCheck(options) {
   const addedLines = countScannedLines(checkedFiles);
   baseline?.save(checkedFiles.length);
   const readsBaseline = baseline && options.updateBaseline === undefined;
+  if (readsBaseline) {
+    const checkedPaths = new Set(checkedFiles.map((file) => file.path));
+    findings = baseline.hideRenamed(findings, (path) => checkedPaths.has(path) || existsSync(join(root, path)));
+  }
   // An entry for a file or a rule this run left out looks stale and is not.
   const checksAll = !hasPaths && !options.extraIgnores && !config.onlyRules && options.notebooks
     && !scanStats.skippedLarge && !scanStats.missing && notebookWarnings.length === 0;

@@ -152,10 +152,12 @@ Catches comments such as `// ... existing code ...`, `// ... rest of the code`,
 `// [existing code]`, `// ... keep the rest as is`, `// TODO: implement`,
 `// your code here` and `# implementation goes here`. Also catches Kotlin `TODO()`
 stubs (in `.kt` and `.kts` files), C# `throw new NotImplementedException()`
-stubs (in `.cs` files) and Go `panic("implement me")` and
+stubs (in `.cs` files), Rust `todo!()` and `todo!("reason")` calls (in `.rs` files),
+and Go `panic("implement me")` and
 `panic("TODO: implement")` stubs (in `.go` files) outside test files. A Go
 `panic("unimplemented")` or `panic("not implemented")` is left alone, because
-people write those on purpose for methods that must never run.
+people write those on purpose for methods that must never run. Rust `unimplemented!()`
+and calls inside `#[cfg(test)]` modules are also left alone.
 
 Also flags notes like `// error handling omitted for brevity`, `// imports elided
 for clarity`, `// (code unchanged)`, `// implementation same as above` and
@@ -176,6 +178,14 @@ export function saveUser(user) {
 export function saveUser(user) {
   return db.users.save(user);
 }
+```
+
+```rust
+// Bad
+fn total(items: &[u32]) -> u32 { todo!("sum the cart") }
+
+// Good
+fn total(items: &[u32]) -> u32 { items.iter().sum() }
 ```
 
 ```kotlin
@@ -213,7 +223,7 @@ Good: const a = 2;
 
 High. On by default. Skips fixtures. Checks only added lines that are the first or last
 non-blank line in a code file, when the whole file is known. With `--stdin` the rule stays
-quiet, and in HTML, Vue, Svelte and Astro files it does not read the markup.
+quiet.
 
 Why: a pasted Markdown backtick fence makes source code invalid. Remove the fence
 rather than the code inside it. Fences inside strings and docstrings elsewhere
@@ -246,6 +256,49 @@ Why: these markers mean nothing outside the chat, no person types them, and they
 ```text
 Bad:  Node 20 is supported :contentReference[oaicite:2]{index=2}.
 Good: Node 20 is supported.
+```
+
+## model-control-tag
+
+High. On by default. Skips strings, docstrings, test files, fixtures and Markdown code fences.
+Reads code, Markdown, text files and commit messages; in HTML, Vue, Svelte and Astro files it reads
+script and style blocks, not the page text. With `--stdin` the rule stays quiet in Markdown files
+(and for `<thinking>` / `</thinking>` in plain text files) because surrounding fences or paired
+tags are unknown.
+
+Catches a line whose whole trimmed text is a model control tag or special token:
+
+- `<thinking>` and `</thinking>`;
+- `<antArtifact ...>` and `</antArtifact>`;
+- `</function_calls>`;
+- `<|im_start|>`, `<|im_end|>`, `<|endoftext|>` and `<|eot_id|>`.
+
+In Markdown and text files, `<thinking>` and `</thinking>` are skipped when the whole file
+contains both outside code fences, so prompt files that pair them stay quiet. An indented line in
+a YAML file stays quiet too, because chat templates of models live there. The same tokens
+inside a string literal, docstring, inline code or Markdown code fence are not flagged.
+
+Why: agents writing files directly sometimes leave their own control tokens in the output, which
+breaks source code and leaks into published docs.
+
+```markdown
+<!-- Bad (README.md) -->
+### Setup
+</thinking>
+Run npm install.
+
+<!-- Good (README.md) -->
+### Setup
+Run npm install.
+```
+
+```python
+# Bad (a.py)
+total = 1
+<|im_end|>
+
+# Good (a.py)
+STOP = '<|im_end|>'
 ```
 
 ## placeholder-test
@@ -506,6 +559,24 @@ const user = cache.get(id);
 const user = cache.get(id);
 ```
 
+## pointer-comment
+
+Medium. On by default.
+
+Catches comments that start with a pointer arrow or pointing hand (`<-`, `<--`, `←` or `👈`) followed by an edit marker word (`add`, `added`, `new`, `change`, `changed`, `fix`, `fixed`, `update`, `updated` or `modified`, in any case).
+
+Why: chat answers often point at the changed line with an arrow such as `// <-- add this line`. Once the line is in the codebase, that marker is noise.
+
+```js
+// Bad
+app.use(cors()); // <-- add this line
+
+// Good
+app.use(cors());
+```
+
+Not flagged: arrows used for data flow or direction, such as `// request <- response` or `# <- moves the cursor left`.
+
 ## narration-comment
 
 Medium. On by default.
@@ -600,6 +671,41 @@ df.to_csv('/mnt/data/report.csv')
 df.to_csv(output_path)
 ```
 
+## home-path
+
+Medium. On by default. Code files only; skips test files, fixtures, comments and docstrings.
+In HTML, Vue, Svelte and Astro files it reads script and style blocks, not the page text.
+
+Catches quoted paths and `file://` URLs into one person's home folder:
+
+- `/Users/<name>/...`;
+- `C:\Users\<name>\...` (with `\`, `\\` or `/`, on any drive letter);
+- `/home/<name>/...` when the path ends in a file name with an extension (such as `data.csv`).
+
+`/home/` paths without a file extension stay quiet so web routes are not flagged. Common service,
+container and built-in account names such as `runner`, `node`, `app`, `ubuntu`, `user`, `Shared`,
+`Public` and `Default` are skipped, as are `$HOME`, URL routes such as `/users/:id`, and paths in
+comments. The message never prints the user name.
+
+Why: an absolute path into one machine's home folder fails on other machines and in CI, and
+publishes a local user name.
+
+```python
+# Bad
+DATA = '/home/jane/projects/shop/data.csv'
+
+# Good
+DATA = os.path.join(os.environ['SHOP_DATA_DIR'], 'data.csv')
+```
+
+```js
+// Bad
+const root = 'C:\\Users\\jane\\shop';
+
+// Good
+const root = path.join(os.homedir(), 'shop');
+```
+
 ## disclaimer-comment
 
 Medium. On by default. Skips example, sample and demo folders.
@@ -644,7 +750,8 @@ TypeScript casts (`(process.env.JWT_SECRET as string) || 'dev'`),
 Python `or 'x'`, bytes defaults (`os.getenv('SECRET_KEY', b'x')`), and `django-environ` /
 `python-decouple` calls with `default=` (`env('SECRET_KEY', default='x')`,
 `env.str('API_KEY', default='x')`, `config('SECRET_KEY', default='x')`), and Ruby's
-`ENV.fetch('NAME') { 'x' }` count too. Vue and Svelte templates, comments, or messages
+`ENV.fetch('NAME') { 'x' }` count too. In JavaScript and TypeScript the fallback can also sit on
+the next line, after or before the `||` or `??`. Vue and Svelte templates, comments, or messages
 that only name the code do not.
 A template value such as `'changeme'` belongs to `placeholder-value`, also when that rule is off.
 
@@ -672,6 +779,10 @@ In code, catches values like `your-api-key-here`, `YOUR_API_KEY`,
 `"<your-server-url>"`, `REPLACE_ME` and `"changeme"`. A name where a
 verb such as `CHANGE`, `RESET`, `CONFIRM` or `VERIFY` comes before `YOUR_`, as in
 `CHANGE_YOUR_PASSWORD`, is a translation key and is left alone.
+
+A guard that compares with the placeholder is left alone, as in
+`if (secret === 'changeme') process.exit(1);`. This covers `==`, `===`, `!=` and `!==` on
+either side. The same value in an assignment or a fallback is still flagged.
 
 In YAML (`.yml`, `.yaml`), also catches unquoted whole mapping values such as
 `password: changeme` or `token: <your-token>`, with or without a trailing comment.

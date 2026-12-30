@@ -7,6 +7,7 @@ import { commitExists, findRepoRoot, parseRange, SlopCheckError } from '../src/g
 import { checkLimits, SEVERITY_RANK } from '../src/limits.js';
 import { describeFile } from '../src/print-config.js';
 import { formatAnnotations, formatGitlab, formatJson, formatJunit, formatMarkdown, formatSarif, formatText, formatUnusedIgnores } from '../src/report.js';
+import { ruleSection } from '../src/rule-docs.js';
 import { RULES } from '../src/rules.js';
 import { repoPathOf, runCheck } from '../src/run.js';
 import { badgeMarkdown } from '../src/score.js';
@@ -21,6 +22,7 @@ Checks the lines your branch added for leftovers of unreviewed AI output.
 
 Options:
   --staged                 check staged changes only
+  --ignore-whitespace      ignore whitespace-only edits in git diffs
   --commit-msg <file>      check a commit message file (for a commit-msg hook)
   --all                    check every tracked file
   --baseline <file>        with --all, hide findings recorded in a baseline
@@ -56,6 +58,7 @@ Options:
 
 const OPTIONS = {
   staged: { type: 'boolean' },
+  'ignore-whitespace': { type: 'boolean' },
   'commit-msg': { type: 'boolean' },
   all: { type: 'boolean' },
   baseline: { type: 'string' },
@@ -173,15 +176,10 @@ function explainRule(ruleId) {
     const validIds = RULES.map((item) => item.id).join(', ');
     throw new SlopCheckError(`unknown rule "${ruleId}". Valid rules: ${validIds}`);
   }
-  const docs = readFileSync(new URL('../docs/rules.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  const heading = `## ${rule.id}\n`;
-  const start = docs.startsWith(heading) ? 0 : docs.indexOf(`\n${heading}`);
-  if (start === -1) {
+  const section = ruleSection(rule.id);
+  if (!section) {
     throw new SlopCheckError(`no documentation found for rule "${rule.id}"`);
   }
-  const sectionStart = docs.startsWith(heading) ? 0 : start + 1;
-  const next = docs.indexOf('\n## ', sectionStart + heading.length);
-  const section = (next === -1 ? docs.slice(sectionStart) : docs.slice(sectionStart, next)).trimEnd();
   return `${section}\n`;
 }
 
@@ -519,6 +517,9 @@ function main() {
   } else if (flags['commit-msg']) {
     mode = 'commit-msg';
   }
+  if (flags['ignore-whitespace'] && mode !== 'branch' && mode !== 'staged') {
+    throw new SlopCheckError('--ignore-whitespace only works with branch, range or staged diffs');
+  }
   const diffText = flags.stdin ? readFileSync(0, 'utf8') : undefined;
   const stdinText = flags['stdin-filename'] !== undefined ? readFileSync(0, 'utf8') : undefined;
   let result;
@@ -526,6 +527,7 @@ function main() {
     result = runCheck({
       baseline: flags.baseline, updateBaseline: flags['update-baseline'],
       cwd: process.cwd(), mode, ref: positionals[0], commitMsg: commitMsgFile, config, diffText, stdinText, stdinFilename: flags['stdin-filename'],
+      ignoreWhitespace: flags['ignore-whitespace'],
       reportUnusedIgnores: flags['report-unused-ignores'], paths: flags.path, extraIgnores: Boolean(flags.ignore), untracked: !flags['no-untracked'], commits: !flags['no-commits'], output: flags.output,
       notebooks: flags.format !== 'gitlab' && flags.format !== 'github' && flags.format !== 'sarif',
     });

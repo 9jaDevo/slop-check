@@ -32,7 +32,7 @@ test('--version prints the package version', () => {
 test('--help lists every flag', () => {
   const { stdout, code } = run(tmpdir(), ['--help']);
   assert.equal(code, 0);
-  for (const flag of ['--staged', '--all', '--baseline', '--update-baseline', '--report-unused-ignores', '--stdin', '--stdin-filename', '--commit-msg', '--quiet', '--stats', '--json', '--badge', '--format', '--output', '--max-score', '--fail-on', '--exit-zero', '--config', '--ignore', '--list-rules', '--init', '--print-config', '--explain', '--no-color', '--help', '--version', '--rule']) {
+  for (const flag of ['--staged', '--ignore-whitespace', '--all', '--baseline', '--update-baseline', '--report-unused-ignores', '--stdin', '--stdin-filename', '--commit-msg', '--quiet', '--stats', '--json', '--badge', '--format', '--output', '--max-score', '--fail-on', '--exit-zero', '--config', '--ignore', '--list-rules', '--init', '--print-config', '--explain', '--no-color', '--help', '--version', '--rule']) {
     assert.ok(stdout.includes(flag), flag);
   }
 });
@@ -459,6 +459,34 @@ test('positionals that are paths give a --path hint without changing base errors
   assert.equal(run(dir, ['--all', 'src']).stderr, 'slop-check: a base only works without --staged or --all\n');
 });
 
+test('--ignore-whitespace skips reindentation in branch, staged and range diffs', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'cart.js', 'console.log("debug");\n');
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  writeFileSync(join(dir, 'cart.js'), '  console.log("debug");\n');
+  git(dir, 'add', 'cart.js');
+  const gate = ['--max-score', '0'];
+  for (const scope of [[], ['--staged']]) {
+    assert.equal(run(dir, [...scope, ...gate]).code, 1);
+    assert.equal(run(dir, [...scope, ...gate, '--ignore-whitespace']).code, 0);
+  }
+  git(dir, 'commit', '-qm', 'style: indent');
+  assert.equal(run(dir, ['main...HEAD', ...gate, '--ignore-whitespace']).code, 0);
+  commitFile(dir, 'cart.js', '  console.log("debug: changed");\n');
+  const result = run(dir, ['main...HEAD', ...gate, '--ignore-whitespace']);
+  assert.equal(result.code, 1);
+  assert.match(result.stdout, /debug-leftover/);
+});
+
+test('--ignore-whitespace needs a diff from git', (t) => {
+  const dir = makeRepo(t);
+  for (const scope of [['--all'], ['--stdin'], ['--stdin-filename', 'a.js'], ['--commit-msg', 'msg']]) {
+    const result = run(dir, [...scope, '--ignore-whitespace']);
+    assert.equal(result.code, 2);
+    assert.match(result.stderr, /--ignore-whitespace only works with branch, range or staged diffs/);
+  }
+});
+
 test('--staged and --all together exit 2', (t) => {
   assert.equal(run(makeDirtyBranch(t), ['--staged', '--all']).code, 2);
 });
@@ -692,7 +720,9 @@ test('--explain documents every rule with severity, default status, why, and Bad
     assert.equal(result.code, 0, rule.id);
     assert.equal(result.stderr, '', rule.id);
     assert.ok(result.stdout.startsWith(`## ${rule.id}\n`), rule.id);
-    assert.deepEqual(result.stdout.match(/^## .+$/gm), [`## ${rule.id}`]);
+    const headings = [`## ${rule.id}`];
+    if (rule.id === 'chat-reply-markdown') headings.push('## Installation');
+    assert.deepEqual(result.stdout.match(/^## .+$/gm), headings);
     const severity = rule.weight >= 5 ? 'High' : (rule.weight >= 3 ? 'Medium' : 'Low');
     assert.match(result.stdout, new RegExp(`\\b${severity}\\.`), rule.id);
     const expectedDefault = rule.defaultOn ? 'On by default\\.' : 'Off by default\\.';
@@ -1970,7 +2000,7 @@ test('--print-config names the first reason a file is not checked (#385)', (t) =
     'binary.js': 'a\0b',
     'a.log.js': 'run();\n',
     'kept.log.js': 'run();\n',
-    'code.ipynb': JSON.stringify({ cells: [{ cell_type: 'markdown', source: 'text' }] }),
+    'code.ipynb': JSON.stringify({ cells: [{ cell_type: 'raw', source: 'text' }] }),
     'picture.png': 'x',
   };
   for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
@@ -1991,7 +2021,7 @@ test('--print-config names the first reason a file is not checked (#385)', (t) =
     'vendored.js': 'linguist-vendored in the Git attributes',
     'made.js': 'it has a generated-code header',
     'off.js': 'slop-check-ignore-file in the file',
-    'code.ipynb': 'the notebook has no code cells',
+    'code.ipynb': 'the notebook has no code or Markdown cells',
   };
   for (const [path, reason] of Object.entries(expected)) {
     assert.equal(reasonFor(path), `${path} is not checked: ${reason}`);
@@ -2026,6 +2056,13 @@ test('--print-config lists each rule with the setting that decides it (#385)', (
 
   writeFileSync(join(dir, 'n.ipynb'), JSON.stringify({ cells: [{ cell_type: 'code', source: 'x = 1' }] }));
   assert.match(run(dir, ['--print-config', 'n.ipynb']).stdout, /^n\.ipynb is checked as py\n/);
+  const prose = { cell_type: 'markdown', source: 'text' };
+  writeFileSync(join(dir, 'n.ipynb'), JSON.stringify({ cells: [prose] }));
+  assert.match(run(dir, ['--print-config', 'n.ipynb']).stdout, /^n\.ipynb is checked as md\n/);
+  writeFileSync(join(dir, 'n.ipynb'), JSON.stringify({ cells: [prose, { cell_type: 'code', source: 'x = 1' }] }));
+  const mixed = run(dir, ['--print-config', 'n.ipynb']).stdout;
+  assert.match(mixed, /^n\.ipynb is checked as py, md\n/);
+  assert.doesNotMatch(mixed, /chat-reply-markdown .*does not run/);
   // The first cell can be in another language than the notebook.
   writeFileSync(join(dir, 'n.ipynb'), JSON.stringify({ cells: ['%%bash\nls', 'x = 1'].map((source) => ({ cell_type: 'code', source })) }));
   assert.match(run(dir, ['--print-config', 'n.ipynb']).stdout, /^n\.ipynb is checked as py\n/);

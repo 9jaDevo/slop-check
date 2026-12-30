@@ -1,6 +1,7 @@
 // Prints a result as text for people or as JSON for scripts.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { ruleSection } from './rule-docs.js';
 import { RULES } from './rules.js';
 import { badgeMarkdown } from './score.js';
 
@@ -389,9 +390,18 @@ export function formatSarif(result, options = {}) {
   for (const finding of fileFindings) {
     if (!rulesById.has(finding.rule)) {
       const ruleDef = RULES_BY_ID.get(finding.rule);
+      const message = ruleDef?.message ?? finding.message;
+      const section = ruleDef && ruleSection(ruleDef.id);
+      const paragraphs = section?.split('\n\n');
+      const why = paragraphs?.find((paragraph) => paragraph.startsWith('Why'));
       rulesById.set(finding.rule, {
         id: finding.rule,
-        shortDescription: { text: ruleDef?.message ?? finding.message },
+        shortDescription: { text: message },
+        fullDescription: { text: why?.replaceAll('\n', ' ') ?? message },
+        help: {
+          text: paragraphs?.slice(1).join('\n\n') || message,
+          markdown: section ?? message,
+        },
         defaultConfiguration: { level: sarifLevel(ruleDef?.weight ?? finding.weight) },
         ...(ruleDef && { helpUri: `${REPO_URL}/blob/${rulesRef}/docs/rules.md#${finding.rule}` }),
       });
@@ -422,7 +432,7 @@ export function formatSarif(result, options = {}) {
             name: 'slop-check',
             ...(options.version ? { version: options.version } : {}),
             informationUri: REPO_URL,
-            rules: [...rulesById.values()],
+            rules: [...rulesById.values()].sort((a, b) => a.id < b.id ? -1 : 1),
           },
         },
         results,
@@ -442,9 +452,16 @@ function xmlEscape(value) {
     .replace(/'/g, '&apos;');
 }
 
-// One test case per file with findings and one per commit with findings. A file
-// with several findings holds one <failure> for each, so CI servers show every rule.
-// A `"warn"` finding never fails a run, so it goes in <system-out>.
+// Jenkins reads only the first <failure> in a test case. Keep its usual rule
+// and message for one finding and list all details together for several.
+function junitFailure(failures) {
+  if (failures.length === 0) return '';
+  const type = failures.length === 1 ? failures[0].rule : 'slop-check';
+  const message = failures.length === 1 ? failures[0].message : `${failures.length} findings`;
+  const details = failures.map((failure) => failure.text).join('\n');
+  return `<failure type="${xmlEscape(type)}" message="${xmlEscape(message)}">${details}</failure>`;
+}
+
 export function formatJunit(result) {
   const files = new Map();
   const commits = new Map();
@@ -471,12 +488,12 @@ export function formatJunit(result) {
       if (finding.level === 'warn') {
         warnings.push(text);
       } else {
-        failures.push(`<failure type="${xmlEscape(finding.rule)}" message="${xmlEscape(finding.message)}">${text}</failure>`);
+        failures.push({ rule: finding.rule, message: finding.message, text });
       }
     }
     failed += failures.length > 0 ? 1 : 0;
     const output = warnings.length > 0 ? `<system-out>${warnings.join('\n')}</system-out>` : '';
-    cases.push(`<testcase name="${xmlEscape(name)}" classname="slop-check">${failures.join('')}${output}</testcase>`);
+    cases.push(`<testcase name="${xmlEscape(name)}" classname="slop-check">${junitFailure(failures)}${output}</testcase>`);
   }
   return `<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="slop-check" tests="${cases.length}" failures="${failed}">${cases.join('')}</testsuite>\n`;
 }

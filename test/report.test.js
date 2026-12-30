@@ -19,12 +19,32 @@ const RESULT = {
   ],
 };
 
-test('JUnit report has one test case per file and commit with one failure per finding (#375)', () => {
+test('JUnit report groups all failures for a file or commit in one element (#655)', () => {
   const xml = formatJunit(RESULT);
   assert.match(xml, /^<\?xml version="1.0" encoding="UTF-8"\?>\n<testsuite name="slop-check" tests="3" failures="3">/);
-  assert.match(xml, /<testcase name="src\/user\.js" classname="slop-check"><failure type="empty-catch" message="Error swallowed\. Log it, handle it, or let it throw\.">src\/user\.js:57 empty-catch: Error swallowed\. Log it, handle it, or let it throw\.<\/failure><failure type="restating-comment"/);
-  assert.match(xml, /<testcase name="README\.md" classname="slop-check"><failure type="buzzword"/);
+  assert.equal(xml.match(/<testcase /g).length, 3);
+  assert.equal(xml.match(/<failure /g).length, 3);
+  assert.ok(xml.includes(
+    '<testcase name="src/user.js" classname="slop-check"><failure type="slop-check" message="2 findings">'
+    + 'src/user.js:57 empty-catch: Error swallowed. Log it, handle it, or let it throw.\n'
+    + 'src/user.js:42 restating-comment: Comment repeats the next line. Say why, or delete it.</failure></testcase>',
+  ));
+  assert.match(xml, /<testcase name="README\.md" classname="slop-check"><failure type="buzzword" message="Marketing words where plain words would do\."/);
   assert.match(xml, /<testcase name="commit abc1234" classname="slop-check"><failure type="em-dash"/);
+});
+
+test('JUnit keeps warnings out of the combined failure and escapes each detail once', () => {
+  const xml = formatJunit({ ...RESULT, findings: [
+    { commit: 'abc1234', rule: 'first', message: 'a & b' },
+    { commit: 'abc1234', rule: 'advice', message: 'A warning', level: 'warn' },
+    { commit: 'abc1234', rule: 'second', message: 'c < d' },
+  ] });
+  assert.match(xml, /tests="1" failures="1">/);
+  assert.ok(xml.includes(
+    '<failure type="slop-check" message="2 findings">commit abc1234: first: a &amp; b\n'
+    + 'commit abc1234: second: c &lt; d</failure>'
+    + '<system-out>commit abc1234: advice: A warning</system-out>',
+  ));
 });
 
 test('JUnit report escapes XML characters and control characters (#375)', () => {

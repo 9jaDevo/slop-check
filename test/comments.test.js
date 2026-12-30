@@ -13,6 +13,20 @@ test('finds a slash comment after code', () => {
   assert.equal(getComment('x = 1; // hi', 'slash'), 'hi');
 });
 
+test('C and C++ digit separators leave the following comment visible', () => {
+  for (const extension of ['c', 'cpp', 'h']) {
+    for (const number of ["10'000", "0xFF'FF", "0b1010'1010", "1'000'000", "0xAB'CD'EF"]) {
+      assert.equal(getComment(`int n = ${number}; // count`, 'slash', extension), 'count', number);
+    }
+  }
+});
+
+test('C++ character literals still hide comment markers', () => {
+  for (const literal of ["u8'a'", "L'x'", "'/'", String.raw`'\''`, "'//'"]) {
+    assert.equal(getComment(`auto ch = ${literal}; // character`, 'slash', 'cpp'), 'character', literal);
+  }
+});
+
 test('finds comments after regex with quote characters', () => {
   assert.equal(
     getComment(`const quotes = /["']/; // I'll clean this up later`, 'slash'),
@@ -327,6 +341,20 @@ test('a leading ! is dropped from a Zig doc comment only', () => {
   assert.equal(getComment('//! Let me check', 'slash', 'rs'), '! Let me check');
   assert.equal(getComment('//! Let me check', 'slash', 'js'), '! Let me check');
   assert.equal(getComment('//! Let me check', 'slash', 'sol'), '! Let me check');
+});
+
+test("a shell $'...' string takes backslash escapes", () => {
+  for (const extension of ['sh', 'bash', 'zsh']) {
+    const scan = (lines) => {
+      const state = { quote: null, interpolation: [], inBlock: false, heredocs: [] };
+      return lines.map((line) => getComment(line, 'hash', extension, state));
+    };
+    assert.deepEqual(scan(["sep=$'it\\'s' # keep me", '# me too']), ['keep me', 'me too']);
+    assert.deepEqual(scan(["sep=$'it\\'s", "it\\'s # not me' # keep me"]), [null, 'keep me']);
+    assert.deepEqual(scan(["echo 'C:\\' # keep me", '# me too']), ['keep me', 'me too']);
+    assert.deepEqual(scan(["echo $$'C:\\' # keep me", '# me too']), ['keep me', 'me too']);
+    assert.deepEqual(scan(["echo $'a' 'C:\\' # keep me", '# me too']), ['keep me', 'me too']);
+  }
 });
 
 test('a backtick in JSX text does not open a template literal', () => {
