@@ -13,6 +13,20 @@ test('finds a slash comment after code', () => {
   assert.equal(getComment('x = 1; // hi', 'slash'), 'hi');
 });
 
+test('C and C++ digit separators leave the following comment visible', () => {
+  for (const extension of ['c', 'cpp', 'h']) {
+    for (const number of ["10'000", "0xFF'FF", "0b1010'1010", "1'000'000", "0xAB'CD'EF"]) {
+      assert.equal(getComment(`int n = ${number}; // count`, 'slash', extension), 'count', number);
+    }
+  }
+});
+
+test('C++ character literals still hide comment markers', () => {
+  for (const literal of ["u8'a'", "L'x'", "'/'", String.raw`'\''`, "'//'"]) {
+    assert.equal(getComment(`auto ch = ${literal}; // character`, 'slash', 'cpp'), 'character', literal);
+  }
+});
+
 test('finds comments after regex with quote characters', () => {
   assert.equal(
     getComment(`const quotes = /["']/; // I'll clean this up later`, 'slash'),
