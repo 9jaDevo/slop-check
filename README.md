@@ -271,7 +271,7 @@ slop-check checks these languages and file types:
 | --- | --- |
 | `//` | JavaScript, TypeScript, Java, Kotlin, Scala, Go, Rust, Swift, Dart, C, C++ (also `.ipp`, `.tpp`, `.inl`, `.cppm`, `.ixx`, `.c++`, `.h++`, `.ino`), Objective-C and Objective-C++ (.m, .mm), C# (also `.csx`), PHP (also `#`, except `#[Attribute]`, and `{{-- --}}` in `.blade.php`), Groovy (including `Jenkinsfile`), Zig, Solidity, SCSS, Less, F#, GLSL, HLSL, WGSL, Metal, Protobuf, Prisma, Bicep |
 | `/* */` | CSS |
-| `<!-- -->`, plus `<script>` and `<style>` blocks | HTML, Vue, Svelte, Astro |
+| `<!-- -->`, plus `<script>` and `<style>` blocks | HTML, Vue, Svelte, Astro, ERB (`.erb`, plus `<%# %>` comments and Ruby `<% %>` / `<%= %>` tags), EJS (`.ejs`, plus `<%# %>` comments and JavaScript `<% %>` / `<%= %>` tags) |
 | `#` | Python (also `.pyw` and `.pyi`), Ruby (including the build files below), Shell (sh, bash, zsh, ksh, `.bashrc`, `.zshrc`, `.zshenv`), PowerShell (`.ps1`, `.psm1`, `.psd1`), YAML, TOML, Terraform and HCL (also `//` and `/* */`), R, Perl, Elixir, Julia, Dockerfile, Containerfile, Makefile (.mk), Nim, Crystal, GDScript, fish, GraphQL, CMake, Bazel and Starlark (`BUILD`, `WORKSPACE`, `.bazel`, `.bzl`, `.star`) |
 | `--` | SQL (also `/* */`, except `/*+ */` hints), Lua, Haskell |
 | Extensionless scripts | Files without an extension whose first line is a `#!` shebang for `sh`, `bash`, `zsh`, `node`, `python`, `python3`, `ruby`, `perl`, `fish` or `pwsh` (with or without `env`) |
@@ -282,7 +282,10 @@ In HTML, Vue and Svelte files, a `<script>` block is read as JavaScript (TypeScr
 `lang="ts"`) and a `<style>` block as CSS (SCSS or Less with `lang="scss"` or `lang="less"`).
 In Astro files, the frontmatter between the first two `---` lines and `<script>` blocks are read
 as TypeScript, and `<style>` blocks as CSS.
-Text and tags on the page are content, so only their `<!-- -->` comments are read.
+In ERB (`.erb`) and EJS (`.ejs`) templates, `<!-- -->` and `<%# %>` comments are read, `<% %>` and
+`<%= %>` code tags are read as Ruby in ERB and JavaScript in EJS, and literal `<%%` tags stay
+page text.
+Text and tags on the page are content, so only their comments are read.
 The block a change sits in is found from the whole file. With `--stdin` only the diff's added
 lines are seen, so a change inside a `<script>` or `<style>` block is read as script or style
 only when the diff adds its opening tag too.

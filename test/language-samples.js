@@ -45,6 +45,16 @@ export const SAMPLES = [
   { ...slash('bicep'), lines: ["var s = '''", `// ${TODO}`, 'it\'s "here \\', "'''", "var u = 'https://x.test/*'"] },
   { ...block('css', 'scss', 'less'), lines: ['a::after { content: "/*"; }', "/* don't stop */", 'b { background: url("data:image/png;base64,//8="); }'] },
   { ...page('html', 'htm', 'vue', 'svelte', 'astro'), lines: ["<p>it's a \" quote</p>", '<script src="/a.js"></script>', '<script>', "const a = '<!-- b';", '</script>', '<style>', 'a::after { content: "/*"; }', '</style>'] },
+  {
+    extensions: ['erb'],
+    comment: '<%# TODO: implement %>',
+    lines: ["<p>it's a \" quote</p>", `<p><%%# ${TODO} %></p>`, `<%= "a # ${TODO} %>" %>`, `<% s = 'a %> b' %>`],
+  },
+  {
+    extensions: ['ejs'],
+    comment: '<%# TODO: implement %>',
+    lines: ["<p>it's a \" quote</p>", `<p><%%# ${TODO} %></p>`, `<%= "a // ${TODO} %>" %>`, `<% const s = 'a %> b'; %>`],
+  },
   { ...hash('py'), lines: [`s = ${TRIPLE}`, `# ${TODO}`, `it's "here \\${TRIPLE}`, `# ${TODO}`, TRIPLE, `q = '"' # TODO: implement`, 'n = 7 // 2', "t = r'''a # b'''"] },
   { ...hash('star'), lines: [`s = ${TRIPLE}`, `# ${TODO}`, `it's "here \\${TRIPLE}`, `# ${TODO}`, TRIPLE, `q = '"' # TODO: implement`, "t = r'''a # b'''"] },
   { ...hash('rb'), lines: ['s = <<~TEXT', `  # ${TODO}`, '  it\'s "here', 'TEXT', 'r = /["\'#]/', 'u = "a#{b}#c"'] },
