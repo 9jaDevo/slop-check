@@ -979,7 +979,11 @@ comes out empty. Commit-level findings have no file and line, so they are not in
 
 ## JUnit XML report
 
-`--format junit` prints a JUnit XML report for Jenkins, CircleCI, Azure Pipelines and other CI servers that read test results. Each file with findings is one test case, with one `<failure>` per finding: the rule in `type`, the message in `message`, and `file:line` in the text. Commit findings go in one test case named after the short commit id. A `"warn"` finding does not fail its test case and is listed in `<system-out>`. A run with no findings includes one passing test case named `slop-check` so Jenkins sees a nonempty report. The exit code still comes from `--max-score` and `--fail-on`.
+`--format junit` prints a JUnit XML report for Jenkins, CircleCI, Azure Pipelines and other CI servers that read test results. Each file or commit with findings is one test case, named after the file path or short commit id.
+
+Each failing case has one `<failure>` so Jenkins shows every finding. A single finding keeps its rule in `type` and its message in `message`. For several findings, `type` is `slop-check` and `message` gives the count. The text lists each location, rule and message on its own line. A `"warn"` finding goes in `<system-out>` and does not fail the case or count toward the failure message.
+
+A run with no findings includes one passing test case named `slop-check` so Jenkins sees a nonempty report. The exit code still comes from `--max-score` and `--fail-on`.
 
 ```bash
 npx @tisankan/slop-check --all --format junit --output slop-check.xml

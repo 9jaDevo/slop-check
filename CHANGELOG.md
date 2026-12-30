@@ -65,6 +65,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `--format junit` puts all findings of a file or commit in one `<failure>`, so Jenkins shows them all
+  ([#837](https://github.com/tisankanj/slop-check/pull/837), [@ccsdsg2001](https://github.com/ccsdsg2001)).
 - `debug-leftover` skips a print inside a multi-line string in Kotlin, Java, Go and PowerShell. A print after the
   closing quotes is still flagged
   ([#834](https://github.com/tisankanj/slop-check/pull/834), [@jay23606](https://github.com/jay23606)).
