@@ -349,7 +349,7 @@ export function runCheck(options) {
       const fileEnabled = hasOverrides ? enabledRules(config, file.path) : enabled;
       const fileWarned = hasOverrides ? warnRules(config, file.path) : warned;
       if (unusedIgnores) collectUnusedIgnores(file.path, notebook.files);
-      const allLines = notebook.files.flatMap((cell) => cell.lines);
+      const allLines = notebook.files.flatMap((cell) => markerContext(cell.path, cell.lines).lines);
       // A file marker in one cell counts for the whole notebook, as it does for a source file.
       const ignored = ignoredRulesForFile(allLines, knownRuleIds);
       if (ignored === 'all') {

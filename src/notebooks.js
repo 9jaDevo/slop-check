@@ -38,10 +38,10 @@ function cellLanguagePath(path, kernelPath, firstLine) {
   return Object.hasOwn(magicExtensions, magic) ? `${path}.${magicExtensions[magic]}` : null;
 }
 
-// The code cells of `cells` that are not in `baseCells`. Only the source is compared: outputs and
+// Compare cell type and source so a switch from code to Markdown counts as a change. Outputs and
 // execution counts change on every run. A copy of a cell counts as new.
 export function changedCells(cells, baseCells) {
-  const source = (cell) => cell.lines.map((line) => line.text).join('\n');
+  const source = (cell) => cell.type + ':' + cell.lines.map((line) => line.text).join('\n');
   const known = baseCells.map(source);
   return cells.filter((cell) => {
     const index = known.indexOf(source(cell));
@@ -75,16 +75,19 @@ export function readNotebook(path, lines) {
 
   const files = [];
   for (const [index, cell] of notebook.cells.entries()) {
-    if (cell?.cell_type !== 'code') continue;
+    const type = cell?.cell_type;
+    if (type !== 'code' && type !== 'markdown') continue;
     let source = cell.source;
     if (Array.isArray(source) && source.every((line) => typeof line === 'string')) {
       source = source.join('');
     }
     if (typeof source !== 'string') continue;
-    const languagePath = cellLanguagePath(cellBase, cellPath, source.split(/\r?\n/, 1)[0]);
+    const languagePath = type === 'markdown'
+      ? `${cellBase}.md`
+      : cellLanguagePath(cellBase, cellPath, source.split(/\r?\n/, 1)[0]);
     if (!languagePath || !getLanguage(languagePath)) continue;
     const lines = source.split(/\r?\n/).map((text, index) => ({ text, number: index + 1 }));
-    files.push({ path: languagePath, lines, cell: index + 1 });
+    files.push({ path: languagePath, lines, type, cell: index + 1 });
   }
   return { files, path: cellPath };
 }
