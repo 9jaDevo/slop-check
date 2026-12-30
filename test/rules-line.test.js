@@ -2182,4 +2182,22 @@ describe('source-code-fence', () => {
     assert.deepEqual(findings('a.ts', [fence + 'ts'], undefined, false), []);
     assert.deepEqual(findings('test/fixtures/answer.ts', [fence + 'ts', 'run();', fence]), []);
   });
+  test('flags boundary fences in HTML, Vue, Svelte and Astro without running other rules on markup', () => {
+    const fence = '\x60\x60\x60';
+    assert.deepEqual(findings('page.html', [fence + 'html', '<p>Hello</p>', fence]), [1, 3]);
+    assert.deepEqual(findings('Card.vue', [fence + 'vue', '<template><p>Hi</p></template>', fence]), [1, 3]);
+    assert.deepEqual(findings('Card.svelte', ['', fence + 'svelte', '<p>Hi</p>', fence, '']), [2, 4]);
+    assert.deepEqual(findings('Page.astro', [fence + 'astro', '<p>Hi</p>', fence]), [1, 3]);
+    assert.deepEqual(findings('Page.astro', ['---', 'const a = 1;', '---', '<p>{a}</p>', fence]), [5]);
+    assert.deepEqual(findings('page.html', [fence + 'html', '<p>Hello</p>', fence], [3]), [3]);
+    assert.deepEqual(findings('page.html', ['<pre>', fence + 'html', '<p>Hello</p>', fence, '</pre>']), []);
+    assert.deepEqual(findings('page.html', [fence + 'html', '<p>Hello</p>', fence], undefined, false), []);
+    assert.deepEqual(findings('test/fixtures/page.html', [fence + 'html', '<p>Hello</p>', fence]), []);
+
+    const text = ['<p>YOUR_' + 'API_KEY ' + EM_DASH + ' ' + String.fromCodePoint(0x1f680) + '</p>', '<p>body</p>', '<p>sandbox' + ':/mnt/data/a.txt</p>'];
+    const markerLines = text.map((line, index) => ({ number: index + 1, text: line }));
+    for (const path of ['page.html', 'Card.vue', 'Card.svelte', 'Page.astro']) {
+      assert.deepEqual(checkFile({ path, lines: markerLines, markerLines, fenceKnown: true }, ALL_RULES), []);
+    }
+  });
 });

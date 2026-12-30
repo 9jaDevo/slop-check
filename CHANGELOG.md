@@ -65,6 +65,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `source-code-fence` flags leftover Markdown fences on the first or last non-blank line of HTML, Vue, Svelte and Astro
+  files, so a score can go up. Other rules still skip markup text
+  ([#831](https://github.com/tisankanj/slop-check/pull/831), [@j-w-i](https://github.com/j-w-i)).
 - `narration-comment` also flags chat text after a `Note:` label, so a score can go up. A human note after the label
   stays clean
   ([#822](https://github.com/tisankanj/slop-check/pull/822), [@jay23606](https://github.com/jay23606)).
