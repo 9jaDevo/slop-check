@@ -248,6 +248,48 @@ Bad:  Node 20 is supported :contentReference[oaicite:2]{index=2}.
 Good: Node 20 is supported.
 ```
 
+## model-control-tag
+
+High. On by default. Skips strings, docstrings, test files, fixtures and Markdown code fences.
+Reads code, Markdown, text files and commit messages; in HTML, Vue, Svelte and Astro files it reads
+script and style blocks, not the page text. With `--stdin` the rule stays quiet in Markdown files
+(and for `<thinking>` / `</thinking>` in plain text files) because surrounding fences or paired
+tags are unknown.
+
+Catches a line whose whole trimmed text is a model control tag or special token:
+
+- `<thinking>` and `</thinking>`;
+- `<antArtifact ...>` and `</antArtifact>`;
+- `</function_calls>`;
+- `<|im_start|>`, `<|im_end|>`, `<|endoftext|>` and `<|eot_id|>`.
+
+In Markdown and text files, `<thinking>` and `</thinking>` are skipped when the whole file
+contains both outside code fences, so prompt files that pair them stay quiet. The same tokens
+inside a string literal, docstring, inline code or Markdown code fence are not flagged.
+
+Why: agents writing files directly sometimes leave their own control tokens in the output, which
+breaks source code and leaks into published docs.
+
+```markdown
+<!-- Bad (README.md) -->
+### Setup
+</thinking>
+Run npm install.
+
+<!-- Good (README.md) -->
+### Setup
+Run npm install.
+```
+
+```python
+# Bad (a.py)
+total = 1
+<|im_end|>
+
+# Good (a.py)
+STOP = '<|im_end|>'
+```
+
 ## placeholder-test
 
 Medium. On by default. Test files only, in JavaScript, TypeScript, Python, Java, Kotlin, C#,
