@@ -280,6 +280,15 @@
           ],
           "description": "Link or path into a chat sandbox."
         },
+        "home-path": {
+          "type": "string",
+          "enum": [
+            "on",
+            "off",
+            "warn"
+          ],
+          "description": "Path into a local home folder. Use a relative path or an environment variable."
+        },
         "disclaimer-comment": {
           "type": "string",
           "enum": [

@@ -182,6 +182,187 @@ function hasSandboxPath(text) {
   return SANDBOX_LINK.test(text) || hasQuotedSandboxPath(text);
 }
 
+// Absolute paths into one person's home folder fail on other machines and expose a user name.
+// Service, CI, container and built-in account names are excluded because configs use them on purpose.
+const HOME_PATH_SERVICE_USERS = new Set([
+  'runner', 'runneradmin', 'node', 'app', 'appuser', 'ubuntu', 'user', 'shared',
+  'root', 'admin', 'administrator', 'default', 'public', 'guest', 'nobody', 'nonroot',
+  'www-data', 'nginx', 'apache', 'postgres', 'mysql', 'redis', 'docker', 'vscode',
+  'codespace', 'devcontainer', 'gitpod', 'circleci', 'jenkins', 'gitlab-runner',
+  'ec2-user', 'azureuser', 'debian', 'alpine', 'centos', 'fedora', 'linuxbrew',
+  'vagrant', 'builder', 'build', 'ci', 'deploy', 'dev', 'test', 'worker', 'service',
+  'system', 'username', 'yourname', 'your-name', 'your_name', 'example',
+]);
+const FILE_URL_PREFIX = /^file:\/\/(?:localhost)?/i;
+const FILE_URL_TOKEN = /\bfile:\/\/(?:localhost)?[^\s"'`<>()[\]{};,]+/gi;
+const MACOS_HOME_PATH = /^\/Users\/([A-Za-z][A-Za-z0-9._-]{0,31})\//;
+const WINDOWS_HOME_PATH = /^[A-Za-z]:(?:\\\\|\\|\/)[Uu]sers(?:\\\\|\\|\/)([A-Za-z][A-Za-z0-9._-]{0,31})(?:\\\\|\\|\/)/;
+const LINUX_HOME_PATH = /^\/home\/([A-Za-z][A-Za-z0-9._-]{0,31})\/(.+)$/;
+const HOME_FILE_WITH_EXT = /^[^\s.?*<>|:"'\\][^?\r\n<>|:"'\\]*\.[A-Za-z][A-Za-z0-9]{0,9}$/;
+const HOME_CODE_END = /[;)\]{},]/;
+
+function mayHaveHomePath(text) {
+  return text.includes('/home/')
+    || text.includes('/Users/')
+    || ((text.includes(':\\') || text.includes(':/')) && /users/i.test(text));
+}
+
+function isPersonalHomePath(path) {
+  let raw = path;
+  if (FILE_URL_PREFIX.test(raw)) {
+    raw = raw.replace(FILE_URL_PREFIX, '');
+    if (/^\/[A-Za-z]:/.test(raw)) {
+      raw = raw.slice(1);
+    }
+  }
+  const mac = MACOS_HOME_PATH.exec(raw);
+  if (mac) {
+    return !HOME_PATH_SERVICE_USERS.has(mac[1].toLowerCase());
+  }
+  const win = WINDOWS_HOME_PATH.exec(raw);
+  if (win) {
+    return !HOME_PATH_SERVICE_USERS.has(win[1].toLowerCase());
+  }
+  const linux = LINUX_HOME_PATH.exec(raw);
+  if (!linux || HOME_PATH_SERVICE_USERS.has(linux[1].toLowerCase())) {
+    return false;
+  }
+  const rest = linux[2];
+  if (rest.includes('\n') || rest.includes('\r')) {
+    return false;
+  }
+  const lastSlash = rest.lastIndexOf('/');
+  const base = lastSlash === -1 ? rest : rest.slice(lastSlash + 1);
+  return HOME_FILE_WITH_EXT.test(base);
+}
+
+function findQuotedEnd(text, start, quote, openLen, verbatim) {
+  const delimiter = quote.repeat(openLen);
+  let j = start + openLen;
+  while (j < text.length) {
+    if (verbatim && text[j] === '"' && text[j + 1] === '"') {
+      j += 2;
+      continue;
+    }
+    if (!verbatim && quote !== '`' && openLen === 1 && text[j] === '\\') {
+      j += 2;
+      continue;
+    }
+    if (text.startsWith(delimiter, j)) {
+      return j;
+    }
+    j += 1;
+  }
+  return -1;
+}
+
+function stripTrailingComments(text, style, extension) {
+  const hasSlash = style === 'slash' || extension === 'tf' || extension === 'tfvars' || extension === 'hcl'
+    || (style !== 'hash' && style !== 'dash' && style !== 'css' && style !== 'text');
+  const hasBlock = hasSlash || style === 'css' || extension === 'sql';
+  const hasHash = style === 'hash' || extension === 'php' || extension === 'phtml' || extension === 'blade.php';
+  const hasDash = style === 'dash';
+  let out = '';
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch === '\'' || ch === '"' || ch === '`') {
+      const prev = i > 0 ? text[i - 1] : '';
+      if (ch === '\'' && /[A-Za-z0-9_&<]/.test(prev) && !QUOTE_PREFIX.test(text.slice(0, i))) {
+        out += ch;
+        continue;
+      }
+      const verbatim = ch === '"' && prev === '@';
+      const openLen = (ch === '"' || ch === '\'') && text.startsWith(ch.repeat(3), i) ? 3 : 1;
+      const end = findQuotedEnd(text, i, ch, openLen, verbatim);
+      if (end !== -1) {
+        out += text.slice(i, end + openLen);
+        i = end + openLen - 1;
+        continue;
+      }
+    }
+    if (hasSlash && ch === '/' && text[i + 1] === '/') {
+      const prev = i > 0 ? text[i - 1] : '';
+      if (i === 0 || /\s/.test(prev) || HOME_CODE_END.test(prev)) {
+        break;
+      }
+    }
+    if (hasBlock && ch === '/' && text[i + 1] === '*') {
+      const close = text.indexOf('*/', i + 2);
+      if (close === -1) {
+        break;
+      }
+      out += ' ';
+      i = close + 1;
+      continue;
+    }
+    if (hasHash && ch === '#' && !((extension === 'php' || extension === 'phtml' || extension === 'blade.php') && text[i + 1] === '[')) {
+      break;
+    }
+    if (hasDash && ch === '-' && text[i + 1] === '-') {
+      break;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function hasQuotedHomePath(text) {
+  if (!mayHaveHomePath(text)) {
+    return false;
+  }
+  for (let i = 0; i < text.length; i += 1) {
+    const quote = text[i];
+    if (quote !== '\'' && quote !== '"' && quote !== '`') {
+      continue;
+    }
+    if (quote === '\'' && i > 0 && /[A-Za-z]/.test(text[i - 1]) && !QUOTE_PREFIX.test(text.slice(0, i))) {
+      continue;
+    }
+    const verbatim = quote === '"' && i > 0 && text[i - 1] === '@';
+    let openLen = 1;
+    if (!verbatim && (quote === '"' || quote === '\'') && text.startsWith(quote.repeat(3), i)) {
+      openLen = 3;
+    } else if (quote === '`') {
+      while (text[i + openLen] === '`') {
+        openLen += 1;
+      }
+    }
+    const end = findQuotedEnd(text, i, quote, openLen, verbatim);
+    if (end === -1) {
+      continue;
+    }
+    const inner = text.slice(i + openLen, end);
+    if (isPersonalHomePath(inner) || hasQuotedHomePath(inner)) {
+      return true;
+    }
+    i = end + openLen - 1;
+  }
+  return false;
+}
+
+function hasHomePath(ctx) {
+  if (ctx.isCommentLine || ctx.isDocstring || ctx.isMarkup || !mayHaveHomePath(ctx.text)) {
+    return false;
+  }
+  const code = ctx.comment !== null
+    ? stripTrailingComments(ctx.text, ctx.file.style, ctx.blockExtension || ctx.file.extension)
+    : ctx.text;
+  if (!mayHaveHomePath(code)) {
+    return false;
+  }
+  if (hasQuotedHomePath(code)) {
+    return true;
+  }
+  if (code.includes('://')) {
+    for (const match of code.matchAll(FILE_URL_TOKEN)) {
+      if (isPersonalHomePath(match[0])) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 const PLACEHOLDER_CODE = [
   /^(?:\.{3}|…)\s*[([]?\s*(?:rest of|keep (?:the )?rest)\b/i,
   /^(?:\.{3}|…)\s*[([]?\s*(?:existing|remaining|other|previous|unchanged)\s+(?:code|methods?|functions?|fields?|properties|props|imports?|exports?|styles?|routes?|handlers?|tests?|cases?|steps?|items?|options?|config|configuration|setup|logic|implementation|helpers?|components?|modules?|classes?|types?|interfaces?|endpoints?|rules?|lines?|statements?|checks?|validators?|middleware|hooks?|reducers?|actions?|selectors?|columns?|rows?|tables?|queries|schemas?|models?|views?|templates?|blocks?|sections?|branches?|args?|arguments?|params?|parameters?|vars?|variables?|constants?|definitions?|declarations?|members?|attributes?|entries|values?|keys?|elements?|nodes?|tokens?|patterns?|callbacks?|listeners?|events?|commands?|tasks?|jobs?|stages?|targets?|deps|dependencies|plugins?|presets?|scripts?|files?|paths?|headers?|body|content|markup|html|css|jsx|tsx|stuff)(?:,?\s*[([]?(?:(?:remains?|stays?|is|are|goes)\s+)?(?:the same|unchanged|as[- ]is|here|above|below))?\s*[)\]]?\s*(?:\.{1,3}|…)?$/i,
@@ -1771,6 +1952,15 @@ export const RULES = [
     appliesTo: (file) => !file.isTest && !file.isFixture,
     // The page text of an HTML file is content, so only its comments are read.
     check: (ctx) => hasSandboxPath(ctx.isMarkup ? ctx.comment ?? '' : ctx.text),
+  },
+  {
+    id: 'home-path',
+    weight: MEDIUM,
+    defaultOn: true,
+    scope: 'line',
+    message: 'Path into a local home folder. Use a relative path or an environment variable.',
+    appliesTo: (file) => isCodeFile(file) && !file.isTest && !file.isFixture,
+    check: hasHomePath,
   },
   {
     id: 'disclaimer-comment',
