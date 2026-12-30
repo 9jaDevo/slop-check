@@ -65,6 +65,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `debug-leftover` skips a print inside a multi-line string in Kotlin, Java, Go and PowerShell. A print after the
+  closing quotes is still flagged
+  ([#834](https://github.com/tisankanj/slop-check/pull/834), [@jay23606](https://github.com/jay23606)).
 - C and C++ digit separators such as `10'000` no longer hide the comment after them, so a score can go up
   ([#830](https://github.com/tisankanj/slop-check/pull/830), [@Brax99](https://github.com/Brax99)).
 - A shell `$'...'` string with `\'` in it no longer hides the comments after it, so a score can go up
