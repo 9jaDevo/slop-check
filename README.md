@@ -1174,8 +1174,9 @@ Thank you to everyone who has made slop-check better:
 [J_W_I_](https://github.com/j-w-i),
 [MarkCNathan](https://github.com/MarkCNathan),
 [ame](https://github.com/ame-ml-ai),
-[SuNeK9](https://github.com/SuNeK9) and
-[hijane](https://github.com/Brax99).
+[SuNeK9](https://github.com/SuNeK9),
+[hijane](https://github.com/Brax99) and
+[Satya Srinivas Anandh](https://github.com/SatyaA27).
 
 Want your name here? Pick up a [good first issue](https://github.com/tisankanj/slop-check/labels/good%20first%20issue).
 If you have already contributed, starring the repo also helps other developers find it.
