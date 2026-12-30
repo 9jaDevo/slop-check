@@ -7,6 +7,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- New rule `model-control-tag` flags standalone model control tags and special tokens (`<thinking>`, `</thinking>`,
+  `<antArtifact ...>`, `</antArtifact>`, `</function_calls>`, `<|im_start|>`, `<|im_end|>`, `<|endoftext|>` and
+  `<|eot_id|>`) left in code, Markdown, text files or commit messages, while skipping strings, docstrings, code fences
+  and paired `<thinking>` / `</thinking>` tags in Markdown and text files, so a score can go up
+  ([#843](https://github.com/tisankanj/slop-check/pull/843), [@j-w-i](https://github.com/j-w-i)).
 - New rule `source-code-fence` flags a Markdown code fence left on the first or last non-blank line of a code file, so a
   score can go up
   ([#823](https://github.com/tisankanj/slop-check/pull/823), [@senarais](https://github.com/senarais)).
