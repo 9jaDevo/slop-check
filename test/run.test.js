@@ -2256,3 +2256,20 @@ test('baseline v2 keeps findings hidden on rename, reports copies and loads v1 f
   assert.equal(fromV1.baselined, 1);
   assert.deepEqual(fromV1.findings.map((f) => f.file).sort(), ['0_copy.js', 'z_copy.js']);
 });
+
+test('a renamed file uses each baseline entry once, and the saved order is stable (#743)', (t) => {
+  const cwd = makeRepo(t);
+  const line = 'try { work(); } catch (e) {}\n';
+  commitFile(cwd, 'b.js', line, 'add b');
+  commitFile(cwd, 'a.js', line + line, 'add a');
+  const scan = (extra) => runCheck({ cwd, mode: 'all', ...extra });
+  scan({ updateBaseline: 'base.json' });
+  const saved = JSON.parse(readFileSync(join(cwd, 'base.json'), 'utf8'));
+  assert.deepEqual(saved.findings.map((entry) => entry.file), ['a.js', 'a.js', 'b.js']);
+
+  git(cwd, 'mv', 'a.js', 'c.js');
+  commitFile(cwd, 'c.js', line + line + line, 'rename a and add one line');
+  const result = scan({ baseline: 'base.json' });
+  assert.equal(result.baselined, 3);
+  assert.deepEqual(result.findings.map(({ file, line: number }) => [file, number]), [['c.js', 3]]);
+});

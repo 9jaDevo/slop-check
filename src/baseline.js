@@ -5,16 +5,9 @@ import { SlopCheckError } from './git.js';
 
 const HEX64 = /^[a-f0-9]{64}$/;
 
-export function baselineKey(rule, text) {
-  return createHash('sha256').update(JSON.stringify([rule, text.trim()])).digest('hex');
-}
-
-// Non-enumerable so --json and the Node API keep the same shape while rename matching can read it.
-export function attachBaselineKey(finding, key) {
-  if (typeof key === 'string') {
-    Object.defineProperty(finding, 'baselineKey', { value: key, enumerable: false });
-  }
-  return finding;
+function hash(...parts) {
+  // Keep source text out of the file and leave line numbers free to change.
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 }
 
 export function isBaselinePath(file) {
@@ -62,7 +55,7 @@ function readBaseline(path, updating) {
   }
   if (data?.version === 1 && Object.keys(data).length === 2 && Array.isArray(data.findings)
       && data.findings.every((id) => typeof id === 'string' && HEX64.test(id))) {
-    return { version: 1, entries: data.findings.map((id) => ({ id, file: null, key: null })) };
+    return { version: 1, entries: data.findings.map((id) => ({ id })) };
   }
   if (data?.version === 2 && Object.keys(data).length === 2 && Array.isArray(data.findings)
       && data.findings.every(isV2Entry)) {
@@ -89,18 +82,17 @@ export function openBaseline({ cwd, mode, baseline, updateBaseline }) {
   if (!updating) {
     for (const entry of previous.entries) {
       remaining.set(entry.id, (remaining.get(entry.id) || 0) + 1);
-      if (!entriesById.has(entry.id)) entriesById.set(entry.id, entry);
+      entriesById.set(entry.id, entry);
     }
   }
   const findings = [];
   return {
     hidden: 0,
     hides(rule, file, text) {
-      // Keep source text out of the file and leave line numbers free to change.
-      const id = createHash('sha256').update(JSON.stringify([rule, file, text.trim()])).digest('hex');
-      const key = baselineKey(rule, text);
+      const id = hash(rule, file, text.trim());
       if (updating) {
-        findings.push({ id, file, key });
+        // The key has no path, so it still matches after a rename.
+        findings.push({ id, file, key: hash(rule, text.trim()) });
         return false;
       }
       const count = remaining.get(id);
@@ -109,33 +101,25 @@ export function openBaseline({ cwd, mode, baseline, updateBaseline }) {
       this.hidden += 1;
       return true;
     },
-    applyRenames(currentFindings, fileExists) {
-      if (previous.version !== 2 || currentFindings.length === 0) return currentFindings;
-      const missingByKey = new Map();
+    // Hides the findings of a renamed file. This runs after every path match, so a copy cannot take
+    // the entry of a file that is still there.
+    hideRenamed(found, fileExists) {
+      const gone = new Map();
       for (const [id, count] of remaining) {
-        if (count <= 0) continue;
         const entry = entriesById.get(id);
-        if (!entry || fileExists(entry.file)) continue;
-        let bucket = missingByKey.get(entry.key);
-        if (!bucket) {
-          bucket = [];
-          missingByKey.set(entry.key, bucket);
-        }
-        for (let i = 0; i < count; i += 1) bucket.push(id);
+        if (count === 0 || !entry.key || fileExists(entry.file)) continue;
+        const ids = gone.get(entry.key) ?? [];
+        for (let i = 0; i < count; i += 1) ids.push(id);
+        gone.set(entry.key, ids);
       }
-      if (missingByKey.size === 0) return currentFindings;
-      const kept = [];
-      for (const finding of currentFindings) {
-        const bucket = finding.baselineKey ? missingByKey.get(finding.baselineKey) : undefined;
-        if (bucket && bucket.length > 0) {
-          const id = bucket.pop();
-          remaining.set(id, remaining.get(id) - 1);
-          this.hidden += 1;
-          continue;
-        }
-        kept.push(finding);
-      }
-      return kept;
+      if (gone.size === 0) return found;
+      return found.filter((finding) => {
+        const id = finding.file && gone.get(hash(finding.rule, finding.lineText))?.pop();
+        if (!id) return true;
+        remaining.set(id, remaining.get(id) - 1);
+        this.hidden += 1;
+        return false;
+      });
     },
     // Recorded findings that this run did not see. A line that comes back would be hidden again.
     countStale() {
@@ -149,9 +133,9 @@ export function openBaseline({ cwd, mode, baseline, updateBaseline }) {
       if (fileCount === 0) {
         throw new SlopCheckError(`no files were checked, so baseline ${path} was not saved`);
       }
-      const sorted = [...findings].sort((a, b) =>
-        a.file.localeCompare(b.file) || a.id.localeCompare(b.id) || a.key.localeCompare(b.key),
-      );
+      // A plain compare gives the same order on every machine, so the file has small diffs.
+      const order = (entry) => `${entry.file}\n${entry.id}`;
+      const sorted = [...findings].sort((a, b) => (order(a) < order(b) ? -1 : 1));
       try {
         writeFileSync(path, JSON.stringify({ version: 2, findings: sorted }, null, 2) + '\n');
       } catch (error) {

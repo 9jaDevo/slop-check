@@ -2,7 +2,7 @@
 
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { attachBaselineKey, openBaseline, openRepoBaseline } from './baseline.js';
+import { openBaseline, openRepoBaseline } from './baseline.js';
 import { attachLineText, checkCommit, checkFile, findUnusedIgnores, ignoredRulesForFile, knownIdsFor, markerContext, MAX_LINE_LENGTH } from './check.js';
 import { tracksMultilineStrings } from './comments.js';
 import { customRulesOf, enabledRules, globMatches, isIgnored, loadConfig, warnRules } from './config.js';
@@ -21,7 +21,7 @@ export function tagWarnings(findings, warned) {
   if (warned.size === 0) {
     return findings;
   }
-  return findings.map((finding) => (warned.has(finding.rule) ? attachLineText(attachBaselineKey({ ...finding, level: 'warn' }, finding.baselineKey), finding.lineText) : finding));
+  return findings.map((finding) => (warned.has(finding.rule) ? attachLineText({ ...finding, level: 'warn' }, finding.lineText) : finding));
 }
 
 // The added lines at the top of the file. A hunk further down says nothing about the header.
@@ -363,12 +363,12 @@ export function runCheck(options) {
       checkedFiles.push({ path: file.path, lines: cells.flatMap((cell) => cell.lines) });
       for (const cell of cells) {
         for (const finding of checkFile({ ...cell, fileIgnored: ignored }, fileEnabled, baseline, file.path, stats, customRules)) {
-          findings.push(attachLineText(attachBaselineKey({
+          findings.push(attachLineText({
             ...finding,
             file: file.path,
             cell: cell.cell,
             ...(fileWarned.has(finding.rule) && { level: 'warn' }),
-          }, finding.baselineKey), finding.lineText));
+          }, finding.lineText));
         }
       }
       continue;
@@ -417,7 +417,7 @@ export function runCheck(options) {
   const readsBaseline = baseline && options.updateBaseline === undefined;
   if (readsBaseline) {
     const checkedPaths = new Set(checkedFiles.map((file) => file.path));
-    findings = baseline.applyRenames(findings, (filePath) => checkedPaths.has(filePath) || existsSync(join(root, filePath)));
+    findings = baseline.hideRenamed(findings, (path) => checkedPaths.has(path) || existsSync(join(root, path)));
   }
   // An entry for a file or a rule this run left out looks stale and is not.
   const checksAll = !hasPaths && !options.extraIgnores && !config.onlyRules && options.notebooks
