@@ -481,11 +481,15 @@ Then run this in CI:
 slop-check --all --baseline .slop-baseline.json --max-score 0
 ```
 
-The baseline stores a fingerprint of each rule, file path and trimmed line.
-Moving a line or changing its indentation keeps the match. Adding a second
-copy still raises a finding. The text report shows how many findings were
-hidden, and `--json` includes that count in `baselined`. Both `--max-score`
-and `--fail-on` check the remaining findings.
+The baseline stores a fingerprint of each rule, file path and trimmed line,
+and the path of that entry. Moving a line or changing its indentation keeps
+the match. Adding a second copy still raises a finding. If a file is renamed
+and the old path is gone, the same rule and trimmed line stay hidden, once
+per recorded copy. A copy of a file is still reported, because the old path
+is still there. Run `--update-baseline` once so an older file keeps each path.
+An older file still loads and still matches by path. The text report shows how
+many findings were hidden, and `--json` includes that count in `baselined`.
+Both `--max-score` and `--fail-on` check the remaining findings.
 
 When a recorded finding is fixed, its entry stays in the file and would hide the
 same line if it came back. The report counts such entries (`1 baseline entry no

@@ -1623,6 +1623,58 @@ test('all scans and baseline updates count a conflicted path once (#458)', (t) =
   ]);
 });
 
+test('a baseline still hides findings after a plain rename', (t) => {
+  const cwd = makeRepo(t);
+  writeFileSync(join(cwd, 'a.js'), '} catch (err) {}\n');
+  git(cwd, 'add', 'a.js');
+  const baseline = 'known.json';
+  const scan = (flags) => runCheck({ cwd, mode: 'all', ...flags });
+  assert.equal(scan({ updateBaseline: baseline }).findings.length, 1);
+  git(cwd, 'mv', 'a.js', 'b.js');
+  const result = scan({ baseline });
+  assert.equal(result.baselined, 1);
+  assert.deepEqual(result.findings, []);
+  assert.equal(result.score, 0);
+});
+
+test('a baseline reports a copied file', (t) => {
+  const cwd = makeRepo(t);
+  writeFileSync(join(cwd, 'a.js'), '} catch (err) {}\n');
+  git(cwd, 'add', 'a.js');
+  const baseline = 'known.json';
+  const scan = (flags) => runCheck({ cwd, mode: 'all', ...flags });
+  assert.equal(scan({ updateBaseline: baseline }).findings.length, 1);
+  writeFileSync(join(cwd, 'b.js'), readFileSync(join(cwd, 'a.js')));
+  git(cwd, 'add', 'b.js');
+  const result = scan({ baseline });
+  assert.equal(result.baselined, 1);
+  assert.deepEqual(result.findings.map(({ rule, file, line }) => [rule, file, line]), [
+    ['empty-catch', 'b.js', 1],
+  ]);
+});
+
+test('a version 1 baseline file still loads', (t) => {
+  const cwd = makeRepo(t);
+  writeFileSync(join(cwd, 'a.js'), '} catch (err) {}\n');
+  git(cwd, 'add', 'a.js');
+  const baseline = 'known.json';
+  const scan = (flags) => runCheck({ cwd, mode: 'all', ...flags });
+  scan({ updateBaseline: baseline });
+  const saved = JSON.parse(readFileSync(join(cwd, baseline), 'utf8'));
+  writeFileSync(join(cwd, baseline), JSON.stringify({
+    version: 1,
+    findings: saved.findings.map((entry) => entry.id),
+  }, null, 2) + '\n');
+  const result = scan({ baseline });
+  assert.equal(result.baselined, 1);
+  assert.deepEqual(result.findings, []);
+  assert.equal(result.score, 0);
+  git(cwd, 'mv', 'a.js', 'b.js');
+  const renamed = scan({ baseline });
+  assert.equal(renamed.baselined, 0);
+  assert.equal(renamed.findings.length, 1);
+});
+
 test('a baseline matches trimmed lines by rule and file, once per recorded copy', (t) => {
   const cwd = makeRepo(t);
   const file = join(cwd, 'clean.js');
