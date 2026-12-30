@@ -7,6 +7,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- New option `--ignore-whitespace` skips whitespace-only edits in branch, range and staged checks
+  ([#841](https://github.com/tisankanj/slop-check/pull/841), [@aprasad-atlassian](https://github.com/aprasad-atlassian)).
 - `placeholder-code` flags Rust `todo!()` calls outside test code, so a score can go up
   ([#840](https://github.com/tisankanj/slop-check/pull/840), [@aprasad-atlassian](https://github.com/aprasad-atlassian)).
 - New rule `source-code-fence` flags a Markdown code fence left on the first or last non-blank line of a code file, so a

@@ -22,6 +22,7 @@ Checks the lines your branch added for leftovers of unreviewed AI output.
 
 Options:
   --staged                 check staged changes only
+  --ignore-whitespace      ignore whitespace-only edits in git diffs
   --commit-msg <file>      check a commit message file (for a commit-msg hook)
   --all                    check every tracked file
   --baseline <file>        with --all, hide findings recorded in a baseline
@@ -57,6 +58,7 @@ Options:
 
 const OPTIONS = {
   staged: { type: 'boolean' },
+  'ignore-whitespace': { type: 'boolean' },
   'commit-msg': { type: 'boolean' },
   all: { type: 'boolean' },
   baseline: { type: 'string' },
@@ -515,6 +517,9 @@ function main() {
   } else if (flags['commit-msg']) {
     mode = 'commit-msg';
   }
+  if (flags['ignore-whitespace'] && mode !== 'branch' && mode !== 'staged') {
+    throw new SlopCheckError('--ignore-whitespace only works with branch, range or staged diffs');
+  }
   const diffText = flags.stdin ? readFileSync(0, 'utf8') : undefined;
   const stdinText = flags['stdin-filename'] !== undefined ? readFileSync(0, 'utf8') : undefined;
   let result;
@@ -522,6 +527,7 @@ function main() {
     result = runCheck({
       baseline: flags.baseline, updateBaseline: flags['update-baseline'],
       cwd: process.cwd(), mode, ref: positionals[0], commitMsg: commitMsgFile, config, diffText, stdinText, stdinFilename: flags['stdin-filename'],
+      ignoreWhitespace: flags['ignore-whitespace'],
       reportUnusedIgnores: flags['report-unused-ignores'], paths: flags.path, extraIgnores: Boolean(flags.ignore), untracked: !flags['no-untracked'], commits: !flags['no-commits'], output: flags.output,
       notebooks: flags.format !== 'gitlab' && flags.format !== 'github' && flags.format !== 'sarif',
     });

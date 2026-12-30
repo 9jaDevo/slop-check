@@ -32,7 +32,7 @@ test('--version prints the package version', () => {
 test('--help lists every flag', () => {
   const { stdout, code } = run(tmpdir(), ['--help']);
   assert.equal(code, 0);
-  for (const flag of ['--staged', '--all', '--baseline', '--update-baseline', '--report-unused-ignores', '--stdin', '--stdin-filename', '--commit-msg', '--quiet', '--stats', '--json', '--badge', '--format', '--output', '--max-score', '--fail-on', '--exit-zero', '--config', '--ignore', '--list-rules', '--init', '--print-config', '--explain', '--no-color', '--help', '--version', '--rule']) {
+  for (const flag of ['--staged', '--ignore-whitespace', '--all', '--baseline', '--update-baseline', '--report-unused-ignores', '--stdin', '--stdin-filename', '--commit-msg', '--quiet', '--stats', '--json', '--badge', '--format', '--output', '--max-score', '--fail-on', '--exit-zero', '--config', '--ignore', '--list-rules', '--init', '--print-config', '--explain', '--no-color', '--help', '--version', '--rule']) {
     assert.ok(stdout.includes(flag), flag);
   }
 });
@@ -457,6 +457,34 @@ test('positionals that are paths give a --path hint without changing base errors
   git(dir, 'branch', 'src');
   assert.equal(run(dir, ['src']).code, 0);
   assert.equal(run(dir, ['--all', 'src']).stderr, 'slop-check: a base only works without --staged or --all\n');
+});
+
+test('--ignore-whitespace skips reindentation in branch, staged and range diffs', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'cart.js', 'console.log("debug");\n');
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  writeFileSync(join(dir, 'cart.js'), '  console.log("debug");\n');
+  git(dir, 'add', 'cart.js');
+  const gate = ['--max-score', '0'];
+  for (const scope of [[], ['--staged']]) {
+    assert.equal(run(dir, [...scope, ...gate]).code, 1);
+    assert.equal(run(dir, [...scope, ...gate, '--ignore-whitespace']).code, 0);
+  }
+  git(dir, 'commit', '-qm', 'style: indent');
+  assert.equal(run(dir, ['main...HEAD', ...gate, '--ignore-whitespace']).code, 0);
+  commitFile(dir, 'cart.js', '  console.log("debug: changed");\n');
+  const result = run(dir, ['main...HEAD', ...gate, '--ignore-whitespace']);
+  assert.equal(result.code, 1);
+  assert.match(result.stdout, /debug-leftover/);
+});
+
+test('--ignore-whitespace needs a diff from git', (t) => {
+  const dir = makeRepo(t);
+  for (const scope of [['--all'], ['--stdin'], ['--stdin-filename', 'a.js'], ['--commit-msg', 'msg']]) {
+    const result = run(dir, [...scope, '--ignore-whitespace']);
+    assert.equal(result.code, 2);
+    assert.match(result.stderr, /--ignore-whitespace only works with branch, range or staged diffs/);
+  }
 });
 
 test('--staged and --all together exit 2', (t) => {
