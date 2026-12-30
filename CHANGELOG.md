@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- New rule `home-path` flags quoted paths and `file://` URLs into a local home folder (`/Users/<name>/`,
+  `/home/<name>/...` ending in a file name with an extension, or `C:\Users\<name>\`) left in code files, so a score can
+  go up ([#842](https://github.com/tisankanj/slop-check/pull/842), [@j-w-i](https://github.com/j-w-i)).
 - New rule `source-code-fence` flags a Markdown code fence left on the first or last non-blank line of a code file, so a
   score can go up
   ([#823](https://github.com/tisankanj/slop-check/pull/823), [@senarais](https://github.com/senarais)).
