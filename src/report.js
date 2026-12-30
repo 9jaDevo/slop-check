@@ -1,6 +1,7 @@
 // Prints a result as text for people or as JSON for scripts.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { ruleSection } from './rule-docs.js';
 import { RULES } from './rules.js';
 import { badgeMarkdown } from './score.js';
 
@@ -389,9 +390,18 @@ export function formatSarif(result, options = {}) {
   for (const finding of fileFindings) {
     if (!rulesById.has(finding.rule)) {
       const ruleDef = RULES_BY_ID.get(finding.rule);
+      const message = ruleDef?.message ?? finding.message;
+      const section = ruleDef && ruleSection(ruleDef.id);
+      const paragraphs = section?.split('\n\n');
+      const why = paragraphs?.find((paragraph) => paragraph.startsWith('Why'));
       rulesById.set(finding.rule, {
         id: finding.rule,
-        shortDescription: { text: ruleDef?.message ?? finding.message },
+        shortDescription: { text: message },
+        fullDescription: { text: why?.replaceAll('\n', ' ') ?? message },
+        help: {
+          text: paragraphs?.slice(1).join('\n\n') || message,
+          markdown: section ?? message,
+        },
         defaultConfiguration: { level: sarifLevel(ruleDef?.weight ?? finding.weight) },
         ...(ruleDef && { helpUri: `${REPO_URL}/blob/${rulesRef}/docs/rules.md#${finding.rule}` }),
       });
@@ -422,7 +432,7 @@ export function formatSarif(result, options = {}) {
             name: 'slop-check',
             ...(options.version ? { version: options.version } : {}),
             informationUri: REPO_URL,
-            rules: [...rulesById.values()],
+            rules: [...rulesById.values()].sort((a, b) => a.id < b.id ? -1 : 1),
           },
         },
         results,

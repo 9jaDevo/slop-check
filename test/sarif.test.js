@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { formatSarif } from '../src/report.js';
+import { RULES } from '../src/rules.js';
 import { makeDirtyBranch } from './helpers.js';
 
 const BIN = fileURLToPath(new URL('../bin/slop-check.js', import.meta.url));
@@ -72,10 +73,38 @@ test('formatSarif uses canonical rule metadata and version-tagged helpUri (#250)
   assert.equal(rule.helpUri, 'https://github.com/tisankanj/slop-check/blob/v1.6.0/docs/rules.md#placeholder-value');
 });
 
-test('a SARIF rule entry does not depend on the order of the findings (#250)', () => {
+test('SARIF includes the explanation and examples for each built-in rule (#662)', () => {
+  const findings = RULES.map(({ id }) => ({ file: 'app.js', line: 1, rule: id, message: 'Specific finding' }));
+  const { rules } = JSON.parse(formatSarif({ findings })).runs[0].tool.driver;
+  assert.equal(rules.length, RULES.length);
+  for (const rule of rules) {
+    assert.match(rule.fullDescription.text, /Why(?: it is off)?:/, rule.id);
+    assert.match(rule.help.text, /\bBad\b/, rule.id);
+    assert.match(rule.help.text, /\bGood\b/, rule.id);
+    assert.ok(rule.help.markdown.startsWith(`## ${rule.id}\n`), rule.id);
+  }
+  const chat = rules.find((rule) => rule.id === 'chat-reply-markdown');
+  const explain = spawnSync(process.execPath, [BIN, '--explain', chat.id], { encoding: 'utf8' });
+  assert.equal(explain.status, 0, explain.stderr);
+  assert.equal(chat.help.markdown, explain.stdout.trimEnd());
+  assert.match(chat.help.markdown, /## Installation/);
+  assert.doesNotMatch(chat.help.markdown, /## sandbox-path/);
+});
+
+test('SARIF uses the configured message for custom rules without a docs section', () => {
+  const message = 'Use the project logger.';
+  const findings = [{ file: 'app.js', line: 1, rule: 'local-logger', custom: true, weight: 3, message }];
+  const [rule] = JSON.parse(formatSarif({ findings })).runs[0].tool.driver.rules;
+  assert.equal(rule.fullDescription.text, message);
+  assert.equal(rule.help.text, message);
+  assert.equal(rule.helpUri, undefined);
+});
+
+test('SARIF rule entries do not depend on the order of the findings (#250, #662)', () => {
   const docs = { file: 'README.md', line: 2, rule: 'placeholder-value', weight: 2, message: 'Template blank left in the docs.' };
   const code = { file: 'app.js', line: 1, rule: 'placeholder-value', weight: 2, message: 'Placeholder value left in real code.' };
   const read = (findings) => JSON.parse(formatSarif({ findings }, { version: '1.6.0' })).runs[0];
-  assert.deepEqual(read([docs, code]).tool.driver.rules, read([code, docs]).tool.driver.rules);
+  const other = { file: 'app.js', line: 3, rule: 'empty-catch', weight: 5, message: 'Empty catch block' };
+  assert.deepEqual(read([docs, code, other]).tool.driver.rules, read([other, code, docs]).tool.driver.rules);
   assert.deepEqual(read([docs, code]).results.map((result) => result.message.text), [docs.message, code.message]);
 });

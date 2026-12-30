@@ -65,6 +65,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- SARIF reports hold the explanation and the examples of each rule, the same text as `--explain`
+  ([#828](https://github.com/tisankanj/slop-check/pull/828), [@SuNeK9](https://github.com/SuNeK9)).
 - `secret-fallback` flags a fallback that a formatter wrapped onto the next line, so a score can go up
   ([#827](https://github.com/tisankanj/slop-check/pull/827), [@cxi09l](https://github.com/cxi09l)).
 - Files with the headers of six more generators are skipped, such as NAPI-RS and the FlatBuffers compiler
