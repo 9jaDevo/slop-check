@@ -65,6 +65,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `placeholder-value` leaves a guard such as `if (secret === 'changeme')` alone. The same value in an assignment or a
+  fallback is still flagged
+  ([#839](https://github.com/tisankanj/slop-check/pull/839), [@DonFazen](https://github.com/DonFazen)).
 - `narration-comment` also flags chat text after a `Note:` label, so a score can go up. A human note after the label
   stays clean
   ([#822](https://github.com/tisankanj/slop-check/pull/822), [@jay23606](https://github.com/jay23606)).
