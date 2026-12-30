@@ -8,7 +8,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 ### Added
 
 - Jupyter Markdown cells now get the same checks as Markdown files. A branch check skips cells with
-  unchanged type and source.
+  unchanged type and source
+  ([#832](https://github.com/tisankanj/slop-check/pull/832), [@SatyaA27](https://github.com/SatyaA27)).
 
 - New rule `source-code-fence` flags a Markdown code fence left on the first or last non-blank line of a code file, so a
   score can go up
