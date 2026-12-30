@@ -442,9 +442,16 @@ function xmlEscape(value) {
     .replace(/'/g, '&apos;');
 }
 
-// One test case per file with findings and one per commit with findings. A file
-// with several findings holds one <failure> for each, so CI servers show every rule.
-// A `"warn"` finding never fails a run, so it goes in <system-out>.
+// Jenkins reads only the first <failure> in a test case. Keep its usual rule
+// and message for one finding and list all details together for several.
+function junitFailure(failures) {
+  if (failures.length === 0) return '';
+  const type = failures.length === 1 ? failures[0].rule : 'slop-check';
+  const message = failures.length === 1 ? failures[0].message : `${failures.length} findings`;
+  const details = failures.map((failure) => failure.text).join('\n');
+  return `<failure type="${xmlEscape(type)}" message="${xmlEscape(message)}">${details}</failure>`;
+}
+
 export function formatJunit(result) {
   const files = new Map();
   const commits = new Map();
@@ -471,12 +478,12 @@ export function formatJunit(result) {
       if (finding.level === 'warn') {
         warnings.push(text);
       } else {
-        failures.push(`<failure type="${xmlEscape(finding.rule)}" message="${xmlEscape(finding.message)}">${text}</failure>`);
+        failures.push({ rule: finding.rule, message: finding.message, text });
       }
     }
     failed += failures.length > 0 ? 1 : 0;
     const output = warnings.length > 0 ? `<system-out>${warnings.join('\n')}</system-out>` : '';
-    cases.push(`<testcase name="${xmlEscape(name)}" classname="slop-check">${failures.join('')}${output}</testcase>`);
+    cases.push(`<testcase name="${xmlEscape(name)}" classname="slop-check">${junitFailure(failures)}${output}</testcase>`);
   }
   return `<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="slop-check" tests="${cases.length}" failures="${failed}">${cases.join('')}</testsuite>\n`;
 }
