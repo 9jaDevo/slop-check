@@ -415,6 +415,15 @@ export function runCheck(options) {
   const addedLines = countScannedLines(checkedFiles);
   baseline?.save(checkedFiles.length);
   const readsBaseline = baseline && options.updateBaseline === undefined;
+  // Path matches run first, so a copy cannot take an entry from a file that is still there.
+  if (readsBaseline) {
+    const kept = [];
+    for (const finding of findings) {
+      if (finding.file && baseline.hidesMoved(finding.rule, finding.file, finding.lineText ?? '')) continue;
+      kept.push(finding);
+    }
+    findings.splice(0, findings.length, ...kept);
+  }
   // An entry for a file or a rule this run left out looks stale and is not.
   const checksAll = !hasPaths && !options.extraIgnores && !config.onlyRules && options.notebooks
     && !scanStats.skippedLarge && !scanStats.missing && notebookWarnings.length === 0;
