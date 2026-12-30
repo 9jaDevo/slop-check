@@ -8,7 +8,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 ### Added
 
 - `--ignore-whitespace` skips whitespace-only edits in branch, range and staged diffs
-  ([#737](https://github.com/tisankanj/slop-check/issues/737), [@aprasad-atlassian](https://github.com/aprasad-atlassian)).
+  ([#841](https://github.com/tisankanj/slop-check/pull/841), [@aprasad-atlassian](https://github.com/aprasad-atlassian)).
 
 - New rule `source-code-fence` flags a Markdown code fence left on the first or last non-blank line of a code file, so a
   score can go up
