@@ -139,6 +139,10 @@ function isModelControlTag(ctx) {
   if (!MODEL_CONTROL_TAG.test(trimmed)) {
     return false;
   }
+  // An indented line in YAML is text of a block value, such as the chat template of a model.
+  if (['yml', 'yaml'].includes(ctx.file.extension) && /^\s/.test(ctx.text)) {
+    return false;
+  }
   if (ctx.file.style === 'text' && THINKING_TAG.test(trimmed)) {
     if (ctx.fenceKnown === false || ctx.hasPairedThinking) {
       return false;
@@ -215,6 +219,7 @@ const HOME_PATH_SERVICE_USERS = new Set([
   'root', 'admin', 'administrator', 'default', 'public', 'guest', 'nobody', 'nonroot',
   'www-data', 'nginx', 'apache', 'postgres', 'mysql', 'redis', 'docker', 'vscode',
   'codespace', 'devcontainer', 'gitpod', 'circleci', 'jenkins', 'gitlab-runner',
+  'appveyor', 'travis', 'vsts',
   'ec2-user', 'azureuser', 'debian', 'alpine', 'centos', 'fedora', 'linuxbrew',
   'vagrant', 'builder', 'build', 'ci', 'deploy', 'dev', 'test', 'worker', 'service',
   'system', 'username', 'yourname', 'your-name', 'your_name', 'example',

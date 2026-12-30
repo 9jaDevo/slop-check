@@ -474,3 +474,9 @@ test('handles ERB and EJS multiline comments, strings, mixed lines, script block
     '6:placeholder-code',
   ]);
 });
+
+test('page text between two template tags fills a catch block (#750)', () => {
+  const ids = (path, text) => checkFile(makeFile(path, text), ALL_ENABLED).map((finding) => finding.rule);
+  assert.deepEqual(ids('views/a.ejs', '<% } catch (e) { %><p>Error</p><% } %>'), []);
+  assert.deepEqual(ids('views/a.ejs', '<% } catch (e) { %> <% } %>'), ['empty-catch']);
+});

@@ -1029,6 +1029,7 @@ function scanTemplateTags(lines, extension) {
     const templateComments = [];
     let hasCode = mode === 'code';
     let hasMarkupOutsideTag = false;
+    let textSinceCode = false;
     let inLineComment = false;
     let i = 0;
 
@@ -1102,6 +1103,9 @@ function scanTemplateTags(lines, extension) {
           }
         }
         const closeLen = i < text.length ? templateCloseLength(text, i, isErb) : 0;
+        // Page text between two tags is output, so `{ %><p>Error</p><% }` is not an empty block.
+        if (textSinceCode && codeSpans.length > 0) codeSpans.push('page_text');
+        textSinceCode = false;
         codeSpans.push(text.slice(codeStart, i));
         const spanLen = i + closeLen - codeStart;
         htmlText += ' '.repeat(spanLen);
@@ -1120,6 +1124,7 @@ function scanTemplateTags(lines, extension) {
       const plain = text.slice(i, stop);
       if (plain.trim() !== '') {
         hasMarkupOutsideTag = true;
+        textSinceCode = true;
       }
       htmlText += plain;
       commentMask += ' '.repeat(plain.length);

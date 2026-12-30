@@ -2387,6 +2387,13 @@ describe('model-control-tag', () => {
       .map((finding) => finding.line);
   }
 
+  test('skips an indented tag in YAML, where a block value holds a chat template', () => {
+    for (const path of ['model.yml', 'model.yaml']) {
+      assert.deepEqual(findings(path, ['template: |', '  <|im_start|>', '  {{ .Prompt }}', '  <|im_end|>']), []);
+      assert.deepEqual(findings(path, ['name: demo', '<|im_end|>']), [2]);
+    }
+  });
+
   test('flags standalone model control tags in code, Markdown and text files', () => {
     for (const line of [
       '<thinking>',

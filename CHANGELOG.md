@@ -17,7 +17,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
   edit, so a score can go up
   ([#838](https://github.com/tisankanj/slop-check/pull/838), [@j-w-i](https://github.com/j-w-i)).
 - ERB (`.erb`) and EJS (`.ejs`) templates are checked, so a score can go up. Comments are read, and code tags are read
-  as Ruby in ERB and JavaScript in EJS. Page text stays quiet
+  as Ruby in ERB and JavaScript in EJS. Page text stays quiet. A `<script>` block in HTML gets the same `.catch()` check
+  as a JavaScript file
   ([#833](https://github.com/tisankanj/slop-check/pull/833), [@j-w-i](https://github.com/j-w-i)).
 - Markdown cells in Jupyter notebooks get the same checks as Markdown files, so a score can go up. A branch check
   reads only cells whose type or source changed

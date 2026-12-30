@@ -274,7 +274,8 @@ Catches a line whose whole trimmed text is a model control tag or special token:
 - `<|im_start|>`, `<|im_end|>`, `<|endoftext|>` and `<|eot_id|>`.
 
 In Markdown and text files, `<thinking>` and `</thinking>` are skipped when the whole file
-contains both outside code fences, so prompt files that pair them stay quiet. The same tokens
+contains both outside code fences, so prompt files that pair them stay quiet. An indented line in
+a YAML file stays quiet too, because chat templates of models live there. The same tokens
 inside a string literal, docstring, inline code or Markdown code fence are not flagged.
 
 Why: agents writing files directly sometimes leave their own control tokens in the output, which
