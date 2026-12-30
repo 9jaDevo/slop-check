@@ -152,10 +152,12 @@ Catches comments such as `// ... existing code ...`, `// ... rest of the code`,
 `// [existing code]`, `// ... keep the rest as is`, `// TODO: implement`,
 `// your code here` and `# implementation goes here`. Also catches Kotlin `TODO()`
 stubs (in `.kt` and `.kts` files), C# `throw new NotImplementedException()`
-stubs (in `.cs` files) and Go `panic("implement me")` and
+stubs (in `.cs` files), Rust `todo!()` and `todo!("reason")` calls (in `.rs` files),
+and Go `panic("implement me")` and
 `panic("TODO: implement")` stubs (in `.go` files) outside test files. A Go
 `panic("unimplemented")` or `panic("not implemented")` is left alone, because
-people write those on purpose for methods that must never run.
+people write those on purpose for methods that must never run. Rust `unimplemented!()`
+and calls inside `#[cfg(test)]` modules are also left alone.
 
 Also flags notes like `// error handling omitted for brevity`, `// imports elided
 for clarity`, `// (code unchanged)`, `// implementation same as above` and
@@ -176,6 +178,14 @@ export function saveUser(user) {
 export function saveUser(user) {
   return db.users.save(user);
 }
+```
+
+```rust
+// Bad
+fn total(items: &[u32]) -> u32 { todo!("sum the cart") }
+
+// Good
+fn total(items: &[u32]) -> u32 { items.iter().sum() }
 ```
 
 ```kotlin
