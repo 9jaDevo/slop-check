@@ -731,6 +731,7 @@ and the wrapper) avoids that.
 slop-check [base]          check the current branch against base
 slop-check <A>..<B>        check the commits from the merge base of A and B up to B
   --staged                 check staged changes only
+  --ignore-whitespace      ignore whitespace-only edits in git diffs
   --commit-msg <file>      check a commit message file (for a commit-msg hook)
   --all                    check every tracked file
   --baseline <file>        with --all, hide findings recorded in a baseline
@@ -763,6 +764,11 @@ slop-check <A>..<B>        check the commits from the merge base of A and B up t
   -h, --help               show help
   -v, --version            show the version
 ```
+
+`--ignore-whitespace` passes `--ignore-all-space` to `git diff` for branch, range and `--staged` checks.
+Use it after reformatting to avoid scoring old lines again. It is off by default because whitespace can
+change the meaning of Python, YAML and string literals. It cannot be combined with `--all`, `--stdin`,
+`--stdin-filename` or `--commit-msg`.
 
 In branch mode slop-check also reads the files git does not track yet (an assistant just wrote them), so an
 untracked file is checked as if every line were new. Files in `.gitignore` and your `ignore` patterns stay
