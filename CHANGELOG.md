@@ -66,7 +66,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 ### Fixed
 
 - `source-code-fence` now flags leftover Markdown code fences on the first or last non-blank line of HTML, Vue, Svelte
-  and Astro files, without running other rules on markup lines.
+  and Astro files, without running other rules on markup lines
+  ([#845](https://github.com/tisankanj/slop-check/pull/845), [@omerdeb](https://github.com/omerdeb)).
 - `narration-comment` also flags chat text after a `Note:` label, so a score can go up. A human note after the label
   stays clean
   ([#822](https://github.com/tisankanj/slop-check/pull/822), [@jay23606](https://github.com/jay23606)).
