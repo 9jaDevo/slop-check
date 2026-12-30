@@ -488,7 +488,7 @@ const DESTRUCTURED_SECRET_BINDING = new RegExp(
 );
 // Most lines do not read the environment. This check first keeps the rule fast.
 const READS_ENVIRONMENT = /(?:process|Bun|import\.meta|Deno)\??\.env|environ|getenv|ENV|\b(?:env(?:\.str)?|config)\(/;
-const SECRET_FALLBACK_EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'vue', 'svelte', 'astro', 'py', 'rb'];
+const SECRET_FALLBACK_EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'vue', 'svelte', 'astro', 'erb', 'ejs', 'py', 'rb'];
 
 // False when `index` is in a comment or in the text of a string, so a message that only names the
 // code does not count. Code inside `${...}` or `#{...}` does. Scanning left to right keeps
@@ -686,8 +686,9 @@ function hasSecretFallback(ctx) {
   if (!READS_ENVIRONMENT.test(ctx.text)) {
     return false;
   }
-  const isJs = JAVASCRIPT_EXTENSIONS.includes(ctx.file.extension);
-  const isPy = ctx.file.extension === 'py';
+  const extension = ctx.blockExtension || ctx.file.extension;
+  const isJs = JAVASCRIPT_EXTENSIONS.includes(extension);
+  const isPy = extension === 'py';
   const commentMarker = isJs ? '//' : '#';
   const patterns = isPy ? [...SECRET_FALLBACKS, PYTHON_SECRET_FALLBACK] : SECRET_FALLBACKS;
   for (const pattern of patterns) {
@@ -1062,32 +1063,33 @@ function hasCommentAfterBrace(text, comment) {
 }
 
 function isEmptyCatch(ctx) {
-  if (ctx.isCommentLine || ctx.isStringLine) {
+  if (ctx.isCommentLine || ctx.isStringLine || ctx.isMarkup) {
     return false;
   }
+  const extension = ctx.blockExtension || ctx.file.extension;
   const code = withoutStrings(ctx.text);
   // Blank lines are not a body, so the block is read without them.
   const nonBlank = ctx.lookahead.filter((line) => line.text.trim() !== '');
   const [nextObj, afterNextObj] = nonBlank;
   const nextLine = nextObj?.text.trim() ?? '';
   const lineAfterNext = afterNextObj?.text.trim() ?? '';
-  if (ctx.file.extension === 'ps1' || ctx.file.extension === 'psm1') {
+  if (extension === 'ps1' || extension === 'psm1') {
     return emptyBroadCatch(ctx, code, POWERSHELL_BROAD_CATCH);
   }
-  if (ctx.file.extension === 'swift') {
+  if (extension === 'swift') {
     return emptyBroadCatch(ctx, code, SWIFT_BROAD_CATCH);
   }
-  if (ctx.file.extension === 'py') {
+  if (extension === 'py') {
     return PYTHON_EXCEPT_PASS.test(code) || (PYTHON_BROAD_EXCEPT_OPENS.test(code) && nextLine === 'pass');
   }
-  if (ctx.file.extension === 'go') {
+  if (extension === 'go') {
     return (GO_EMPTY_ERR_SAME_LINE.test(code) && !hasCommentAfterBrace(code, ctx.comment))
       || (GO_ERR_OPENS_BLOCK.test(code) && nextLine === '}');
   }
-  if (ctx.file.extension === 'rb') {
+  if (extension === 'rb') {
     return isEmptyRubyRescue(ctx, code);
   }
-  if (JAVASCRIPT_EXTENSIONS.includes(ctx.file.extension) && !ctx.previousIsComment && !ctx.previous?.isCommentLine && !JS_COMMENT_MARKER.test(code) &&
+  if (JAVASCRIPT_EXTENSIONS.includes(extension) && !ctx.previousIsComment && !ctx.previous?.isCommentLine && !JS_COMMENT_MARKER.test(code) &&
       !promiseResultIsUsed(code)) {
     if (EMPTY_PROMISE_CATCH.test(code) || (PROMISE_CATCH_OPENS_BLOCK.test(code) &&
         PROMISE_CATCH_CLOSES_BLOCK.test(nextLine) && !JS_COMMENT_MARKER.test(withoutStrings(nextLine)))) {
@@ -1095,16 +1097,16 @@ function isEmptyCatch(ctx) {
     }
   }
   const sameLine = EMPTY_CATCH_SAME_LINE.exec(code);
-  if (sameLine && !isDeliberateCatchName(sameLine[1], ctx.file.extension) && !hasCommentAfterBrace(code, ctx.comment)) {
+  if (sameLine && !isDeliberateCatchName(sameLine[1], extension) && !hasCommentAfterBrace(code, ctx.comment)) {
     return true;
   }
   const opensBlock = CATCH_OPENS_BLOCK.exec(code);
-  if (opensBlock !== null && !isDeliberateCatchName(opensBlock[1], ctx.file.extension) && nextLine.startsWith('}') && !hasCommentAfterBrace(nextLine, nextObj?.comment)) {
+  if (opensBlock !== null && !isDeliberateCatchName(opensBlock[1], extension) && nextLine.startsWith('}') && !hasCommentAfterBrace(nextLine, nextObj?.comment)) {
     return true;
   }
   // Allman style: `catch (...)` with `{` on the next line.
   const noBrace = CATCH_NO_BRACE.exec(code);
-  if (noBrace !== null && !isDeliberateCatchName(noBrace[1], ctx.file.extension)) {
+  if (noBrace !== null && !isDeliberateCatchName(noBrace[1], extension)) {
     return nextLine === '{' && lineAfterNext.startsWith('}') && !hasCommentAfterBrace(lineAfterNext, afterNextObj?.comment);
   }
   return false;
@@ -1655,14 +1657,15 @@ export const RULES = [
     // An example prints to show its output, so its `console.log` is the point (#73).
     appliesTo: (file) => hasCatchAndDebugRules(file) && !file.isTest && !file.isExample && !isScriptFile(file),
     check: (ctx) => {
-      if (ctx.isCommentLine || ctx.isStringLine) {
+      if (ctx.isCommentLine || ctx.isStringLine || ctx.isMarkup) {
         return false;
       }
       if (matchesAny(ctx.text, DEBUG_OUTPUT_TEXT)) {
         return true;
       }
-      const isPython = ctx.file.extension === 'py';
-      if (isPython || JAVASCRIPT_EXTENSIONS.includes(ctx.file.extension)) {
+      const extension = ctx.blockExtension || ctx.file.extension;
+      const isPython = extension === 'py';
+      if (isPython || JAVASCRIPT_EXTENSIONS.includes(extension)) {
         const code = codeBeforeComment(ctx.code ?? withoutStrings(ctx.text), isPython ? '#' : '//')
           .replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '');
         if (matchesAny(code, isPython ? DEBUG_OUTPUT_CODE_ONLY.py : DEBUG_OUTPUT_CODE_ONLY.js)) {
@@ -1671,34 +1674,34 @@ export const RULES = [
       } else if (matchesAny(ctx.text, DEBUG_OUTPUT_RAW)) {
         return true;
       }
-      const marker = ['rb', 'ps1', 'psm1'].includes(ctx.file.extension) ? '#' : '//';
-      const printCall = DEBUG_PRINT_BY_EXTENSION[ctx.file.extension];
+      const marker = ['rb', 'ps1', 'psm1'].includes(extension) ? '#' : '//';
+      const printCall = DEBUG_PRINT_BY_EXTENSION[extension];
       if (printCall && printCall.test(codeBeforeComment(ctx.text, marker))) {
         return true;
       }
-      const pattern = DEBUG_BY_EXTENSION[ctx.file.extension];
+      const pattern = DEBUG_BY_EXTENSION[extension];
       if (!pattern) {
         return false;
       }
       // Keep string contents for print(f"{x=}") and print("here"), but blank them
       // for debugger calls so a quoted example stays quiet.
-      if (ctx.file.extension === 'py') {
+      if (extension === 'py') {
         const code = codeBeforeComment(ctx.text, '#');
         return pattern.test(code) || (!ctx.startsInString && PYTHON_DEBUGGER_CALL.test(withoutStrings(code)));
       }
-      if (ctx.startsInString && ['rb', 'cs', 'go', 'dart', 'ps1', 'psm1'].includes(ctx.file.extension)) {
+      if (ctx.startsInString && ['rb', 'cs', 'go', 'dart', 'ps1', 'psm1'].includes(extension)) {
         return false;
       }
-      const code = ctx.file.extension === 'php'
+      const code = extension === 'php'
         ? maskStrings(ctx.text).split(marker)[0]
         : withoutStrings(ctx.text).split(marker)[0];
-      const source = ['cs', 'go', 'dart'].includes(ctx.file.extension)
+      const source = ['cs', 'go', 'dart'].includes(extension)
         ? code.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, ' ')
         : code;
       if (!pattern.test(source)) {
         return false;
       }
-      return ctx.file.extension !== 'php' || isPhpDebugCallOutsideWrapper(code, ctx.debugWrappers);
+      return extension !== 'php' || isPhpDebugCallOutsideWrapper(code, ctx.debugWrappers);
     },
   },
   {
@@ -1807,8 +1810,8 @@ export const RULES = [
     message: 'Secret with a public fallback. Stop when the variable is missing.',
     appliesTo: (file) => SECRET_FALLBACK_EXTENSIONS.includes(file.extension) && !file.isTest && !file.isExample,
     check: (ctx) => {
-      if (['vue', 'svelte', 'astro'].includes(ctx.file.extension)
-        && (ctx.isMarkup || !JAVASCRIPT_EXTENSIONS.includes(ctx.blockExtension))) {
+      if (['vue', 'svelte', 'astro', 'erb', 'ejs'].includes(ctx.file.extension)
+        && (ctx.isMarkup || !SECRET_FALLBACK_EXTENSIONS.includes(ctx.blockExtension))) {
         return false;
       }
       return !ctx.isCommentLine && hasSecretFallback(ctx) && !isPlaceholderValue(ctx.text);
@@ -1843,7 +1846,7 @@ export const RULES = [
       if (ctx.comment !== null && EMOJI_AT_START.test(ctx.comment)) {
         return true;
       }
-      const isLogCall = LOG_CALL.test(ctx.text) || LOG_STATEMENT_BY_EXTENSION[ctx.file.extension]?.test(ctx.text);
+      const isLogCall = LOG_CALL.test(ctx.text) || LOG_STATEMENT_BY_EXTENSION[ctx.blockExtension || ctx.file.extension]?.test(ctx.text);
       return !ctx.isCommentLine && isLogCall && EMOJI.test(ctx.text);
     },
   },

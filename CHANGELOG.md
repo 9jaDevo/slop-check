@@ -7,6 +7,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- ERB (`.erb`) and EJS (`.ejs`) templates are checked, so a score can go up. `<!-- -->` and `<%# %>` comments are read,
+  `<% %>` and `<%= %>` tags are read as Ruby in ERB and JavaScript in EJS, and `<%%` literal tags and page text stay
+  quiet
+  ([#833](https://github.com/tisankanj/slop-check/pull/833), [@j-w-i](https://github.com/j-w-i)).
 - New rule `source-code-fence` flags a Markdown code fence left on the first or last non-blank line of a code file, so a
   score can go up
   ([#823](https://github.com/tisankanj/slop-check/pull/823), [@senarais](https://github.com/senarais)).
