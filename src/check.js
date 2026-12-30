@@ -1150,6 +1150,9 @@ export function checkFile(file, allEnabled, baseline, path = file.path, stats = 
   const docInfo = { ...info, style: 'text' };
   const allRules = customRules.length > 0 ? [...RULES, ...customRules] : RULES;
   const rules = allRules.filter((rule) => rule.scope === 'line' && allEnabled.has(rule.id) && rule.appliesTo(info));
+  const boundaryMarkupRules = MARKUP_STYLES.has(info.style) && boundaryLines.size > 0
+    ? rules.filter((rule) => rule.id === 'source-code-fence')
+    : [];
   const docRules = rules.filter((rule) => rule.appliesTo(docInfo));
   const testInfo = { ...info, isTest: true };
   const testRules = allRules.filter((rule) => rule.scope === 'line' && allEnabled.has(rule.id) && rule.appliesTo(testInfo));
@@ -1185,7 +1188,9 @@ export function checkFile(file, allEnabled, baseline, path = file.path, stats = 
     if (line.text.length > MAX_LINE_LENGTH) {
       continue;
     }
-    if (comments[i].isMarkup && comments[i].comment === null) {
+    const isBoundaryMarkup = comments[i].isMarkup && comments[i].comment === null
+      && boundaryMarkupRules.length > 0 && boundaryLines.has(line.number);
+    if (comments[i].isMarkup && comments[i].comment === null && !isBoundaryMarkup) {
       continue;
     }
 
@@ -1207,6 +1212,10 @@ export function checkFile(file, allEnabled, baseline, path = file.path, stats = 
       activeInfo = testInfo;
       activeRules = testRules;
     }
+    // Only `source-code-fence` reads comment-free markup boundaries so other rules never read page text.
+    if (isBoundaryMarkup) {
+      activeRules = boundaryMarkupRules;
+    }
     // The line right above in the whole file, when the caller has it. A rule that reads a
     // header (a Python `def test_...:`) needs it; of the comment data it only says if the line is a comment.
     const contextIndex = contextIndexByNumber ? contextIndexByNumber.get(line.number) : i;
@@ -1224,7 +1233,7 @@ export function checkFile(file, allEnabled, baseline, path = file.path, stats = 
     const commentBlock = () => (contextIndex === undefined
       ? readCommentBlock(file.lines, comments, i, isNewLine)
       : readCommentBlock(contextLines, contextComments, contextIndex, isNewLine));
-    const text = comments[i].markupText ?? line.text;
+    const text = isBoundaryMarkup ? line.text : (comments[i].markupText ?? line.text);
     const baseCtx = { text, ...comments[i], previousIsComment, previous: above, next, lookahead, codeBelow, commentBlock, file: activeInfo, debugWrappers: debugWrappers ? debugWrappers[i] : null, inFence: Boolean(fenced && fenced.has(line.number)), fenceKnown: file.fenceKnown, isFileBoundary: boundaryLines.has(line.number) };
     const lineComments = comments[i].comments;
     const contexts = lineComments && lineComments.length > 1
