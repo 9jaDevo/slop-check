@@ -2300,3 +2300,77 @@ describe('source-code-fence', () => {
     assert.deepEqual(result.map((f) => [f.rule, f.line]), [['source-code-fence', 1], ['source-code-fence', 3]]);
   });
 });
+
+describe('home-path', () => {
+  test('flags quoted and file:// home folder paths in code files', () => {
+    for (const [path, line] of [
+      ['src/a.py', "DATA = '/home/jane/projects/shop/data.csv'"],
+      ['src/a.py', 'DATA = "/home/jane/data.csv"'],
+      ['src/a.py', "DATA = '/home/jane/projects/shop/data.csv'  # local copy"],
+      ['src/a.py', "ROOT = '/Users/jane/projects/shop'"],
+      ['src/a.py', "ROOT = '/Users/jane/'"],
+      ['src/b.js', "const root = 'C:\\\\Users\\\\jane\\\\shop';"],
+      ['src/b.js', 'const root = "C:/Users/jane/shop";'],
+      ['src/b.js', 'const root = `C:\\Users\\jane\\shop`;'],
+      ['src/b.py', "ROOT = r'C:\\Users\\jane\\shop'"],
+      ['src/b.cs', 'var root = @"C:\\Users\\jane\\";'],
+      ['src/b.js', "const url = 'file:///Users/jane/projects/shop';"],
+      ['src/b.js', "const url = 'file:///home/jane/projects/shop/data.csv';"],
+      ['src/b.js', "const url = 'file:///C:/Users/jane/shop';"],
+      ['src/b.sh', 'curl file:///Users/jane/projects/shop'],
+      ['src/b.sh', 'curl file:///home/jane/projects/shop/data.csv'],
+      ['src/b.css', 'background: url(file:///Users/jane/bg.png);'],
+      ['src/b.js', 'const p = `/Users/jane/${repo}`; // local'],
+      ['src/b.py', `exec("cat '/home/jane/data.csv'")`],
+    ]) {
+      assertFlags('home-path', path, line);
+    }
+    const findings = checkFile({ path: 'src/a.py', lines: [{ number: 1, text: "DATA = '/home/jane/projects/shop/data.csv'" }] }, DEFAULT_RULES);
+    assert.deepEqual(findings.map((finding) => finding.rule), ['home-path']);
+    assert.ok(!findings[0].message.includes('jane'));
+    assert.deepEqual(ruleIds('src/a.vue', ['<script>', "const p = '/Users/jane/shop';", '</script>'], DEFAULT_RULES), ['home-path']);
+  });
+
+  test('does not flag service names, /home/ routes without extension, env vars, URL routes, comments, docstrings, tests or fixtures', () => {
+    for (const [path, line] of [
+      ['src/c.py', "HOME = '/home/runner/work'"],
+      ['src/c.py', "DATA = '/home/runner/work/data.csv'"],
+      ['src/c.py', "DATA = '/home/node/app/index.js'"],
+      ['src/c.py', "DATA = '/home/app/config.json'"],
+      ['src/c.py', "DATA = '/home/ubuntu/server.py'"],
+      ['src/c.py', "DATA = '/home/user/data.csv'"],
+      ['src/c.js', "const dir = '/Users/Shared/config';"],
+      ['src/c.js', "const dir = 'C:\\\\Users\\\\Public\\\\Documents';"],
+      ['src/c.js', "const dir = 'C:\\\\Users\\\\Default\\\\AppData';"],
+      ['src/c.js', "const dir = 'C:\\\\Users\\\\runneradmin\\\\work';"],
+      ['src/d.sh', '# logs went to /home/alice/logs/app.log'],
+      ['src/d.sh', 'cache="$HOME/.cache/shop"'],
+      ['src/e.js', "app.get('/users/:id', show);"],
+      ['src/e.js', "app.get('/Users/:id/profile', show);"],
+      ['src/e.js', "app.get('/home/jane/projects/shop', show);"],
+      ['src/e.js', "app.get('/home/dashboard/settings', show);"],
+      ['src/e.js', "const url = 'https://example.com/home/jane/data.csv';"],
+      ['src/e.js', "const p = '/home/jane/.bashrc';"],
+      ['src/e.js', "const p = '/Users/${name}/shop';"],
+      ['src/e.js', "const p = 'C:\\\\Users\\\\%USERNAME%\\\\shop';"],
+      ['src/e.js', "// const p = '/Users/jane/shop';"],
+      ['src/e.js', "const x = 1; // '/Users/jane/shop'"],
+      ['src/e.js', "const x = 1; /* '/Users/jane/shop' */"],
+      ['src/e.py', "x = 1  # '/home/jane/data.csv'"],
+      ['src/e.sh', 'curl file:///home/jane/projects/shop'],
+      ['src/e.sh', 'curl file:///home/runner/data.csv'],
+      ['src/e.html', '<a href="file:///Users/jane/shop">shop</a>'],
+      ['src/e.html', '<!-- /Users/jane/shop -->'],
+      ['README.md', "DATA = '/home/jane/projects/shop/data.csv'"],
+      ['test/a.py', "DATA = '/home/jane/projects/shop/data.csv'"],
+      ['src/a.test.js', "const root = 'C:\\\\Users\\\\jane\\\\shop';"],
+      ['test/fixtures/a.py', "DATA = '/home/jane/projects/shop/data.csv'"],
+    ]) {
+      assertClean('home-path', path, line);
+    }
+    assert.deepEqual(
+      ruleIds('src/a.py', ['def load():', '    """', "    Example: '/home/jane/projects/shop/data.csv'", '    """', '    return 1'], new Set(['home-path'])),
+      [],
+    );
+  });
+});

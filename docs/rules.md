@@ -628,6 +628,41 @@ df.to_csv('/mnt/data/report.csv')
 df.to_csv(output_path)
 ```
 
+## home-path
+
+Medium. On by default. Code files only; skips test files, fixtures, comments and docstrings.
+In HTML, Vue, Svelte and Astro files it reads script and style blocks, not the page text.
+
+Catches quoted paths and `file://` URLs into one person's home folder:
+
+- `/Users/<name>/...`;
+- `C:\Users\<name>\...` (with `\`, `\\` or `/`, on any drive letter);
+- `/home/<name>/...` when the path ends in a file name with an extension (such as `data.csv`).
+
+`/home/` paths without a file extension stay quiet so web routes are not flagged. Common service,
+container and built-in account names such as `runner`, `node`, `app`, `ubuntu`, `user`, `Shared`,
+`Public` and `Default` are skipped, as are `$HOME`, URL routes such as `/users/:id`, and paths in
+comments. The message never prints the user name.
+
+Why: an absolute path into one machine's home folder fails on other machines and in CI, and
+publishes a local user name.
+
+```python
+# Bad
+DATA = '/home/jane/projects/shop/data.csv'
+
+# Good
+DATA = os.path.join(os.environ['SHOP_DATA_DIR'], 'data.csv')
+```
+
+```js
+// Bad
+const root = 'C:\\Users\\jane\\shop';
+
+// Good
+const root = path.join(os.homedir(), 'shop');
+```
+
 ## disclaimer-comment
 
 Medium. On by default. Skips example, sample and demo folders.

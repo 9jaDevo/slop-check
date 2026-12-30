@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- New rule `home-path` flags a quoted or `file://` path into one person's home folder, such as
+  `/home/jane/shop/data.csv`, so a score can go up
+  ([#842](https://github.com/tisankanj/slop-check/pull/842), [@j-w-i](https://github.com/j-w-i)).
 - New rule `pointer-comment` flags a comment such as `// <-- add this line`, where an arrow or pointing hand marks an
   edit, so a score can go up
   ([#838](https://github.com/tisankanj/slop-check/pull/838), [@j-w-i](https://github.com/j-w-i)).
