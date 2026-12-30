@@ -965,6 +965,38 @@ describe('change-history-comment', () => {
   });
 });
 
+describe('pointer-comment', () => {
+  test('flags pointer comments that mark an edit (#746)', () => {
+    assertFlags('pointer-comment', 'a.js', 'app.use(cors()); // <-- add this line');
+    assertFlags('pointer-comment', 'b.py', 'timeout = 30  # <-- CHANGED');
+    assertFlags('pointer-comment', 'a.js', '// <- added');
+    assertFlags('pointer-comment', 'a.js', '// <--- New line');
+    assertFlags('pointer-comment', 'a.ts', 'return ok; // \u2190 fix');
+    assertFlags('pointer-comment', 'a.py', 'retries = 3  # \u2190 FIXED');
+    assertFlags('pointer-comment', 'a.go', 'port := 8080 // \u{1F448} update this');
+    assertFlags('pointer-comment', 'a.rb', 'ssl = true # \u{1F448} updated');
+    assertFlags('pointer-comment', 'a.js', '// \u{1F448}\u{1F3FD} modified');
+    assertFlags('pointer-comment', 'a.js', '// <-- change this value');
+    assert.ok(ruleIds('a.js', ['app.use(cors()); // <-- add this line'], DEFAULT_RULES).includes('pointer-comment'));
+    assert.ok(ruleIds('a.js', ['// Enable CORS', 'app.use(cors()); // <-- add this line']).includes('pointer-comment'));
+  });
+
+  test('does not flag direction arrows, data flow, strings or non-edit words (#746)', () => {
+    assertClean('pointer-comment', 'c.js', '// request <- response');
+    assertClean('pointer-comment', 'd.py', 'move()  # <- moves the cursor left');
+    assertClean('pointer-comment', 'a.go', '// <-updated');
+    assertClean('pointer-comment', 'a.js', '// <-- address of the buffer');
+    assertClean('pointer-comment', 'a.js', '// <-- newline separates entries');
+    assertClean('pointer-comment', 'a.js', '// <-- fixture data');
+    assertClean('pointer-comment', 'a.js', '// <-- retry count');
+    assertClean('pointer-comment', 'a.js', '// \u2190 back to the previous step');
+    assertClean('pointer-comment', 'a.js', 'const note = "// <-- add this line";');
+    assertClean('pointer-comment', 'README.md', '// <-- add this line');
+    const docstring = ['def f():', '    """', '    <-- add this line', '    """', '    return 1'];
+    assert.deepEqual(ruleIds('a.py', docstring, new Set(['pointer-comment'])), []);
+  });
+});
+
 describe('narration-comment', () => {
   test('checks build file comments but leaves quoted text alone', () => {
     assertFlags('narration-comment', 'Podfile', '# Let me add this');

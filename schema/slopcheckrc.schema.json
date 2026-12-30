@@ -253,6 +253,15 @@
           ],
           "description": "Comments describe the code, not your edit. Put history in the commit."
         },
+        "pointer-comment": {
+          "type": "string",
+          "enum": [
+            "on",
+            "off",
+            "warn"
+          ],
+          "description": "Remove the pointer comment marking an edit from a chat answer."
+        },
         "narration-comment": {
           "type": "string",
           "enum": [

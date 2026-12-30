@@ -329,6 +329,10 @@ const HISTORY_NEXT_WORDS = [
 ];
 const HISTORY_ACTION_NOUNS = ['handling', 'logging', 'checking', 'caching', 'parsing', 'rendering', 'tracking', 'limiting', 'testing'];
 
+// Pointer comments copied from a chat answer mark which line to edit (#746).
+// ASCII arrows require whitespace before the keyword so channel receives such as `<-updated` stay quiet.
+const POINTER_COMMENT = /^(?:<-+\s+|(?:\u2190|\u{1F448}[\u{1F3FB}-\u{1F3FF}]?)\s*)(?:add|added|new|change|changed|fix|fixed|update|updated|modified)\b/iu;
+
 const NARRATION_PAST_VERBS = 'added|updated|fixed|removed|changed|implemented|created|refactored|modified|replaced|moved|adjusted|ensured|handled|wrapped|extracted|simplified|cleaned|restored|rewritten|switched|introduced|made|renamed|converted|included|optimized|corrected|improved';
 const NARRATION_FUTURE_VERBS = 'add|update|fix|remove|change|implement|create|refactor|modify|replace|move|adjust|ensure|handle|wrap|extract|simplify|clean|restore|rewrite|switch|introduce|make|rename|convert|include|optimize|correct|improve';
 // The assistant often puts a word such as "also" or "now" before the verb.
@@ -1741,6 +1745,15 @@ export const RULES = [
     // A docstring may record API history on purpose, such as the text under a
     // Sphinx `.. versionchanged::` line.
     check: (ctx) => ctx.comment !== null && !ctx.isDocstring && !ctx.previousIsComment && isHistoryComment(ctx.comment),
+  },
+  {
+    id: 'pointer-comment',
+    weight: MEDIUM,
+    defaultOn: true,
+    scope: 'line',
+    message: 'Remove the pointer comment marking an edit from a chat answer.',
+    appliesTo: isCodeFile,
+    check: (ctx) => ctx.comment !== null && !ctx.isDocstring && POINTER_COMMENT.test(ctx.comment),
   },
   {
     id: 'narration-comment',
