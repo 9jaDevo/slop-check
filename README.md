@@ -482,10 +482,12 @@ slop-check --all --baseline .slop-baseline.json --max-score 0
 ```
 
 The baseline stores a fingerprint of each rule, file path and trimmed line.
-Moving a line or changing its indentation keeps the match. Adding a second
-copy still raises a finding. The text report shows how many findings were
-hidden, and `--json` includes that count in `baselined`. Both `--max-score`
-and `--fail-on` check the remaining findings.
+Moving a line or changing its indentation keeps the match. Moving a file (a
+rename) also keeps version 2 entries hidden when the old path no longer exists;
+copying a file still reports the copy. Version 1 baseline files continue to
+load. Adding a second copy still raises a finding. The text report shows how
+many findings were hidden, and `--json` includes that count in `baselined`. Both
+`--max-score` and `--fail-on` check the remaining findings.
 
 When a recorded finding is fixed, its entry stays in the file and would hide the
 same line if it came back. The report counts such entries (`1 baseline entry no
