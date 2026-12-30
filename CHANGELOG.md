@@ -65,7 +65,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
-- `--format junit` puts all findings for each failing file or commit in one `<failure>` so Jenkins shows them all.
+- `--format junit` puts all findings for each failing file or commit in one `<failure>` so Jenkins shows them all
+  ([#837](https://github.com/tisankanj/slop-check/pull/837), [@ccsdsg2001](https://github.com/ccsdsg2001)).
 - `narration-comment` also flags chat text after a `Note:` label, so a score can go up. A human note after the label
   stays clean
   ([#822](https://github.com/tisankanj/slop-check/pull/822), [@jay23606](https://github.com/jay23606)).
