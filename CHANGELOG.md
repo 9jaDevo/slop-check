@@ -29,7 +29,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
   score can go up
   ([#806](https://github.com/tisankanj/slop-check/pull/806), [@binaryguru101](https://github.com/binaryguru101)).
 - Baseline format version 2 keeps recorded findings hidden when a file is renamed and the old path no longer exists.
-  Copies of a file are still reported, and version 1 baseline files continue to load.
+  Copies of a file are still reported, and version 1 baseline files continue to load
+  ([#844](https://github.com/tisankanj/slop-check/pull/844), [@omerdeb](https://github.com/omerdeb)).
 - New option `--no-commits` skips commit messages in branch and range mode. File findings stay the same
   ([#784](https://github.com/tisankanj/slop-check/pull/784), [@omerdeb](https://github.com/omerdeb)).
 - Bazel and Starlark files are checked: `BUILD`, `WORKSPACE`, `.bazel`, `.bzl` and `.star`, so a score can go up
