@@ -65,7 +65,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
-- C and C++ digit separators such as `10'000` no longer hide comments later on the line.
+- C and C++ digit separators such as `10'000` no longer hide comments later on the line
+  ([#830](https://github.com/tisankanj/slop-check/pull/830), [@Brax99](https://github.com/Brax99)).
 - `narration-comment` also flags chat text after a `Note:` label, so a score can go up. A human note after the label
   stays clean
   ([#822](https://github.com/tisankanj/slop-check/pull/822), [@jay23606](https://github.com/jay23606)).
