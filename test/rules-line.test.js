@@ -2374,3 +2374,82 @@ describe('home-path', () => {
     );
   });
 });
+
+describe('model-control-tag', () => {
+  const rule = new Set(['model-control-tag']);
+  function findings(path, text, changed, fenceKnown = true) {
+    const markerLines = text.map((lineText, index) => ({ number: index + 1, text: lineText }));
+    const lines = changed ? markerLines.filter((line) => changed.includes(line.number)) : markerLines;
+    return checkFile({ path, lines, sourceLines: fenceKnown ? markerLines : null, markerLines: fenceKnown ? markerLines : null, fenceKnown }, rule)
+      .map((finding) => finding.line);
+  }
+
+  test('flags standalone model control tags in code, Markdown and text files', () => {
+    for (const line of [
+      '<thinking>',
+      '</thinking>',
+      '  </thinking>  ',
+      '<antArtifact identifier="plan" type="text/markdown" title="Plan">',
+      '<antArtifact>',
+      '</antArtifact>',
+      '</function_calls>',
+      '<|im_start|>',
+      '<|im_end|>',
+      '<|endoftext|>',
+      '<|eot_id|>',
+    ]) {
+      assertFlags('model-control-tag', 'src/a.py', line);
+      assertFlags('model-control-tag', 'src/a.js', line);
+      assertFlags('model-control-tag', 'README.md', line);
+      assertFlags('model-control-tag', 'notes.txt', line);
+    }
+    assert.deepEqual(ruleIds('README.md', ['## Setup', '</thinking>', 'Run npm install.'], DEFAULT_RULES), ['model-control-tag']);
+    assert.deepEqual(ruleIds('src/a.py', ['total = 1', '<|im_end|>'], DEFAULT_RULES), ['model-control-tag']);
+    // Paired <thinking> / </thinking> is only skipped in Markdown and text files, not code files.
+    assert.deepEqual(findings('src/a.py', ['<thinking>', 'total = 1', '</thinking>']), [1, 3]);
+    // A <thinking> inside a Markdown code fence does not pair with a stray </thinking> outside.
+    const fence = '\x60\x60\x60';
+    assert.deepEqual(findings('README.md', [fence + 'xml', '<thinking>', fence, '</thinking>']), [4]);
+    // Paired thinking tags do not hide other control tags in the same prompt file.
+    assert.deepEqual(findings('prompts/review.md', ['<thinking>', 'step', '</thinking>', '<|im_end|>']), [4]);
+    assert.deepEqual(ruleIds('src/a.vue', ['<script>', '<|im_end|>', '</script>'], DEFAULT_RULES), ['model-control-tag']);
+  });
+
+  test('does not flag tokens in strings, docstrings, inline code, fences, paired thinking in Markdown/text, tests or fixtures', () => {
+    const fence = '\x60\x60\x60';
+    for (const [path, line] of [
+      ['src/b.py', "STOP = '<|im_end|>'"],
+      ['src/b.js', "const tag = '</thinking>';"],
+      ['src/b.js', '// </thinking>'],
+      ['src/b.py', '# <|im_end|>'],
+      ['README.md', 'Reasoning models wrap text in `<thinking>` tags.'],
+      ['README.md', 'Stop token: `<|im_end|>`'],
+      ['README.md', 'Some text </thinking> more text'],
+      ['src/a.html', '<div></thinking></div>'],
+      ['src/a.html', '<!-- </thinking> -->'],
+      ['test/a.py', '<|im_end|>'],
+      ['src/a.test.js', '</thinking>'],
+      ['test/fixtures/a.md', '</thinking>'],
+    ]) {
+      assertClean('model-control-tag', path, line);
+    }
+    // Multiline strings and docstrings stay quiet.
+    assert.deepEqual(findings('src/a.py', ['PROMPT = """', '<thinking>', '<|im_end|>', '"""']), []);
+    assert.deepEqual(findings('src/a.py', ['def f():', '    """', '    </thinking>', '    """', '    return 1']), []);
+    assert.deepEqual(findings('src/a.js', ['const p = `', '</thinking>', '<|im_end|>', '`;']), []);
+    assert.deepEqual(findings('src/a.js', ['/*', '</thinking>', '*/']), []);
+    // Markdown code fences stay quiet.
+    assert.deepEqual(findings('README.md', [fence + 'text', '</thinking>', '<|im_end|>', fence]), []);
+    // Paired <thinking> and </thinking> in Markdown and text files stay quiet, even on partial diffs.
+    assert.deepEqual(findings('prompts/review.md', ['<thinking>', 'reason here', '</thinking>']), []);
+    assert.deepEqual(findings('prompts/review.md', ['<thinking>', 'reason here', '</thinking>'], [1]), []);
+    assert.deepEqual(findings('prompts/review.txt', ['<thinking>', 'reason here', '</thinking>']), []);
+    assert.deepEqual(findings('prompts/review.txt', ['<thinking>', 'reason here', '</thinking>'], [3]), []);
+    // With unknown file context (--stdin), Markdown stays quiet and thinking tags in text stay quiet.
+    assert.deepEqual(findings('README.md', ['</thinking>'], undefined, false), []);
+    assert.deepEqual(findings('README.md', ['<|im_end|>'], undefined, false), []);
+    assert.deepEqual(findings('prompts/review.txt', ['</thinking>'], undefined, false), []);
+    assert.deepEqual(findings('prompts/review.txt', ['<|im_end|>'], undefined, false), [1]);
+    assert.deepEqual(findings('src/a.py', ['<|im_end|>'], undefined, false), [1]);
+  });
+});

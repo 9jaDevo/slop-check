@@ -160,6 +160,12 @@ test('sandbox-path runs on commit messages', () => {
   assert.deepEqual(ruleIds('docs: describe container sandbox', DEFAULT_RULES), []);
 });
 
+test('model-control-tag runs on commit messages', () => {
+  assert.deepEqual(ruleIds('fix: keep retries capped\n\n</thinking>', DEFAULT_RULES), ['model-control-tag']);
+  assert.deepEqual(ruleIds('fix: keep retries capped\n\n<|im_end|>', DEFAULT_RULES), ['model-control-tag']);
+  assert.deepEqual(ruleIds('fix: strip `<|im_end|>` token', DEFAULT_RULES), []);
+});
+
 test('code rules do not run on commit messages', () => {
   assert.deepEqual(ruleIds('fix: remove debugger; and console.log("debug", x)', DEFAULT_RULES), []);
 });

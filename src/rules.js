@@ -121,6 +121,32 @@ const CHAT_CITATIONS = [
   /\b(?:filecite|navlist|cite)?(?:turn\d+(?:search|view|news|file)\d+)+\b/i,
 ];
 
+// Model control tags and special tokens left behind when an agent writes output directly to a file.
+const THINKING_TAG = /^<\/?thinking>$/;
+const MODEL_CONTROL_TAG = /^(?:<\/?thinking>|<antArtifact(?:\s[^<>]*)?>|<\/antArtifact>|<\/function_calls>|<\|(?:im_start|im_end|endoftext|eot_id)\|>)$/;
+
+function isModelControlTag(ctx) {
+  if (ctx.isMarkup || ctx.isCommentLine || ctx.isDocstring || ctx.isDoc || ctx.startsInString || ctx.isStringLine) {
+    return false;
+  }
+  if (isMarkdownFile(ctx.file) && (ctx.fenceKnown === false || ctx.inFence)) {
+    return false;
+  }
+  const trimmed = ctx.text.trim();
+  if (trimmed[0] !== '<' || trimmed[trimmed.length - 1] !== '>') {
+    return false;
+  }
+  if (!MODEL_CONTROL_TAG.test(trimmed)) {
+    return false;
+  }
+  if (ctx.file.style === 'text' && THINKING_TAG.test(trimmed)) {
+    if (ctx.fenceKnown === false || ctx.hasPairedThinking) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // Links and paths into a chat code sandbox (ChatGPT /mnt/data, Claude /mnt/user-data/outputs).
 // Pasted into a project, the link is dead and the path does not exist.
 const SANDBOX_LINK = /\bsandbox:\/(?:\/\/)?mnt\//i;
@@ -1855,6 +1881,15 @@ export const RULES = [
     appliesTo: (file) => !file.isTest && !file.isFixture,
     // The page text of an HTML file is content, so only its comments are read.
     check: (ctx) => matchesAny(ctx.isMarkup ? ctx.comment ?? '' : ctx.text, CHAT_CITATIONS),
+  },
+  {
+    id: 'model-control-tag',
+    weight: HIGH,
+    defaultOn: true,
+    scope: 'line',
+    message: 'Model control tag left in the file.',
+    appliesTo: (file) => !file.isTest && !file.isFixture,
+    check: isModelControlTag,
   },
   {
     id: 'placeholder-test',

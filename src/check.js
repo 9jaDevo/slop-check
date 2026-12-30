@@ -1148,6 +1148,30 @@ export function checkFile(file, allEnabled, baseline, path = file.path, stats = 
   const nextLine = findNextLineIgnored(ignoreLines, knownRuleIds);
 
   const info = fileInfo(file.path, firstLine);
+  let hasPairedThinking = false;
+  if (allEnabled.has('model-control-tag') && info.style === 'text' && file.fenceKnown !== false
+    && file.lines.some((line) => {
+      const trimmed = line.text.trim();
+      return trimmed === '<thinking>' || trimmed === '</thinking>';
+    })) {
+    let hasOpen = false;
+    let hasClose = false;
+    for (const line of markerLines) {
+      if (fenced?.has(line.number)) {
+        continue;
+      }
+      const trimmed = line.text.trim();
+      if (trimmed === '<thinking>') {
+        hasOpen = true;
+      } else if (trimmed === '</thinking>') {
+        hasClose = true;
+      }
+      if (hasOpen && hasClose) {
+        hasPairedThinking = true;
+        break;
+      }
+    }
+  }
   const docInfo = { ...info, style: 'text' };
   const allRules = customRules.length > 0 ? [...RULES, ...customRules] : RULES;
   const rules = allRules.filter((rule) => rule.scope === 'line' && allEnabled.has(rule.id) && rule.appliesTo(info));
@@ -1235,7 +1259,7 @@ export function checkFile(file, allEnabled, baseline, path = file.path, stats = 
       ? readCommentBlock(file.lines, comments, i, isNewLine)
       : readCommentBlock(contextLines, contextComments, contextIndex, isNewLine));
     const text = isBoundaryMarkup ? line.text : (comments[i].markupText ?? line.text);
-    const baseCtx = { text, ...comments[i], previousIsComment, previous: above, next, lookahead, codeBelow, commentBlock, file: activeInfo, debugWrappers: debugWrappers ? debugWrappers[i] : null, inFence: Boolean(fenced && fenced.has(line.number)), fenceKnown: file.fenceKnown, isFileBoundary: boundaryLines.has(line.number) };
+    const baseCtx = { text, ...comments[i], previousIsComment, previous: above, next, lookahead, codeBelow, commentBlock, file: activeInfo, debugWrappers: debugWrappers ? debugWrappers[i] : null, inFence: Boolean(fenced && fenced.has(line.number)), fenceKnown: file.fenceKnown, isFileBoundary: boundaryLines.has(line.number), hasPairedThinking };
     const lineComments = comments[i].comments;
     const contexts = lineComments && lineComments.length > 1
       ? lineComments.map((comment) => ({ ...baseCtx, comment }))
